@@ -54,6 +54,10 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+// "! NEL" and "! Report-To" ask Cloudflare to drop its own network-error
+// reporting headers, which would let the browser send failed-request reports
+// (addresses only, never file contents) to Cloudflare. Hosts that don't add
+// them ignore these lines.
 export const HEADERS_FILE = `/*
   Content-Security-Policy: ${CONTENT_SECURITY_POLICY}; frame-ancestors 'none'
   X-Frame-Options: DENY
@@ -62,6 +66,8 @@ export const HEADERS_FILE = `/*
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
+  ! NEL
+  ! Report-To
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
