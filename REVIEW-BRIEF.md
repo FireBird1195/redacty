@@ -47,8 +47,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (193 tests)
-  e2e/        Playwright (78 tests), fixtures are generated fake PDFs
+  unit/       Vitest (194 tests)
+  e2e/        Playwright (81 tests), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```

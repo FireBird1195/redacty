@@ -88,6 +88,14 @@ function Policy() {
           is included, and nothing is sent until you press send. If you write, your email is used only to reply to you.
         </p>
       </Part>
+      <Part title="Sharing the redacted copy">
+        <p>
+          When the redacted file is ready, "Send it" offers WhatsApp, Gmail and email. On a phone it opens your phone's own
+          share menu with the redacted copy attached; you pick the app and the person. On a computer it saves the redacted
+          copy to your downloads and opens the app, so you attach it yourself. Either way, only the redacted copy can be
+          shared, never the original, and {BRAND.name} doesn't see where it goes. Those apps have their own privacy policies.
+        </p>
+      </Part>
       <Part title="Links to other sites">
         <p>
           The LinkedIn icon opens the maker's LinkedIn profile in a new tab. LinkedIn is a separate site with its own privacy

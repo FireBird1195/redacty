@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { openPdf, type OpenedPdf } from '../../pdf/load';
 import type { ExportResult } from '../../types/export';
@@ -7,6 +7,7 @@ import { btn } from '../kit';
 import { BRAND } from '../../brand';
 import { Icon } from '../Icon';
 import type { VerificationCheck } from '../../types/export';
+import { ShareBar } from './ShareBar';
 
 interface Props {
   result: ExportResult;
@@ -55,6 +56,9 @@ export function OutputPreview({ result, onBack }: Props) {
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     setSaved(true);
   }
+
+  /** The same bytes as a named file, for the device's share menu. */
+  const file = useMemo(() => new File([result.bytes as BlobPart], result.fileName, { type: 'application/pdf' }), [result]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -114,6 +118,7 @@ export function OutputPreview({ result, onBack }: Props) {
             {saved ? 'Download again' : 'Download'}
           </button>
         )}
+        {passed && <ShareBar file={file} onSave={() => !saved && download()} />}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* The verification report reads like a receipt: what was checked, and what was found. */}

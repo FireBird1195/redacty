@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newId } from '../../lib/newId';
+import { isOpeningExternalApp } from '../../lib/leaveGuard';
 import type { OpenedPdf } from '../../pdf/load';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
@@ -283,7 +284,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   // Reloading or closing the tab would lose the same work.
   useEffect(() => {
     if (!mustConfirmClose) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!isOpeningExternalApp()) e.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [mustConfirmClose]);

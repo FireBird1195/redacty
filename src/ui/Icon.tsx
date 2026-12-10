@@ -35,6 +35,9 @@ const PATHS = {
   clearAll: 'M8 7V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3M4 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM7.5 12.5l4 4M11.5 12.5l-4 4',
   /** A box with a plus: place a box you can move with the keyboard. */
   addBox: 'M4 8h16v8H4zM12 10v4M10 12h4',
+  /** Arrow out of a tray: the phone's own share menu. */
+  share: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2',
+  mail: 'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM3.5 7l8.5 6.5L20.5 7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -72,3 +72,30 @@ test('findings open as a bottom sheet on phones', async ({ page }) => {
   await panel.getByRole('button', { name: 'Redact all 7' }).tap();
   await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
 });
+
+test('on a phone, Share hands the redacted PDF to the phone share menu', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: { name: string; type: string; size: number; head: string }[] };
+    w.shared = [];
+    navigator.canShare = () => true;
+    navigator.share = async (data?: ShareData) => {
+      for (const f of data?.files ?? []) {
+        const head = new TextDecoder().decode((await f.arrayBuffer()).slice(0, 5));
+        w.shared.push({ name: f.name, type: f.type, size: f.size, head });
+      }
+    };
+  });
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: /^Review/ }).tap();
+  await page.getByRole('button', { name: 'Redact all 7' }).tap();
+  await page.getByRole('button', { name: 'Done' }).tap();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+
+  await page.getByTestId('share-menu').tap();
+  await expect(page.getByTestId('share').getByRole('status')).toContainText('Only the redacted copy went out');
+  const shared = await page.evaluate(() => (window as unknown as { shared: unknown[] }).shared);
+  expect(shared).toEqual([expect.objectContaining({ name: '05-fake-pii-redacted.pdf', type: 'application/pdf', head: '%PDF-' })]);
+});

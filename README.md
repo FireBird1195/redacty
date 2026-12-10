@@ -6,7 +6,7 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 193 unit tests and 78 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 194 unit tests and 81 browser tests pass.
 
 ![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
@@ -26,6 +26,8 @@ download it.
   remove pages, undo and redo everything, page thumbnails.
 - **Export** a new PDF made of images only, then **verify** it: opens correctly, right page count and sizes, no text
   layer, no metadata, no scripts, attachments, forms or links.
+- **Send it**: share the redacted copy to WhatsApp, Gmail or email. Phones use their own share menu with the file
+  attached; computers save the file and open the app.
 - **Remember my boxes** (optional, off by default): keeps box positions on this device for 7 days. Never the PDF.
 - **Try it without your own file**: the home page has a sample payslip and bank statement with invented details.
 - The brand name and headline live in [`src/brand.ts`](src/brand.ts).

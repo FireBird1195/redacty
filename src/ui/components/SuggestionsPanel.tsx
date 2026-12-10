@@ -5,6 +5,7 @@ import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
 import { btn, link, notice } from '../kit';
+import { openingExternalApp } from '../../lib/leaveGuard';
 
 /**
  * "What did we miss?" opens a pre-filled email to the maker. Nothing
@@ -228,7 +229,7 @@ export function SuggestionsPanel(props: Props) {
               Suggestions come from patterns checked on this device. A match doesn't prove a number is real, and some
               details can be missed, especially names, addresses and amounts. Look over every page before exporting.
             </p>
-            <a href={MISSED_URL} className={link} data-testid="report-missed">
+            <a href={MISSED_URL} onClick={openingExternalApp} className={link} data-testid="report-missed">
               Did we miss something? Tell us what kind (never the details)
             </a>
           </div>
@@ -364,7 +365,7 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
         <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
       </ol>
       <div className="mt-2 flex items-center justify-between gap-3">
-        <a href={MISSED_URL} className={`${link} text-[13px]`}>
+        <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`}>
           Tell us what kind we missed (never the details)
         </a>
         <button type="button" onClick={onClose} className={`${btn.quiet} ${btn.small}`}>

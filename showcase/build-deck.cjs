@@ -47,13 +47,13 @@ pres.title = 'Redacty: black it out, for real';
 pres.theme = { headFontFace: SANS, bodyFontFace: SANS };
 
 // Layouts: a dark desk, and a dark desk with a cream case sheet on it.
-const footer = (dark) => [
+const footer = () => [
   { text: { text: 'REDACTY  ·  CASE FILE', options: { x: 0.6, y: H - 0.55, w: 4, h: 0.3, fontFace: TYPE, fontSize: 10, color: K.chalkDim, charSpacing: 2, margin: 0 } } },
 ];
 pres.defineSlideMaster({
   title: 'DESK',
   background: { color: K.night },
-  objects: footer(true),
+  objects: footer(),
   slideNumber: { x: W - 1.1, y: H - 0.55, w: 0.5, h: 0.3, fontFace: TYPE, fontSize: 10, color: K.chalkDim, align: 'right' },
 });
 pres.defineSlideMaster({
@@ -61,7 +61,7 @@ pres.defineSlideMaster({
   background: { color: K.night },
   objects: [
     { rect: { x: 0.35, y: 0.4, w: W - 0.7, h: H - 1.15, fill: { color: K.cream }, line: { color: K.cream } } },
-    ...footer(true),
+    ...footer(),
   ],
   slideNumber: { x: W - 1.1, y: H - 0.55, w: 0.5, h: 0.3, fontFace: TYPE, fontSize: 10, color: K.chalkDim, align: 'right' },
 });
@@ -311,7 +311,7 @@ const ICONS = {
     const stats = [
       ['0', 'files uploaded, ever'],
       ['6', 'safety checks on every export'],
-      ['271', 'automated tests'],
+      ['275', 'automated tests'],
       ['AA', 'colour contrast (WCAG)'],
     ];
     stats.forEach(([n, l], i) => {
@@ -327,7 +327,7 @@ const ICONS = {
     ];
     s.addText(notes.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < notes.length - 1 } })), { x: 0.6, y: 6.55, w: 6.3, h: 1.55, fontFace: SANS, fontSize: 14, color: K.chalk, paraSpaceAfter: 6, valign: 'top', margin: 0, isTextBox: true });
     s.addText('React · TypeScript · PDF.js · pdf-lib · Tesseract OCR · Playwright', { x: 0.6, y: 8.15, w: 6.3, h: 0.35, fontFace: TYPE, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
-    s.addNotes('Craft: 193 unit tests and 78 browser tests at the time of writing. Contrast checked against WCAG AA.');
+    s.addNotes('Craft: 194 unit tests and 81 browser tests at the time of writing. Contrast checked against WCAG AA.');
   }
 
   // 9. Close ────────────────────────────────────────────────────────────────
