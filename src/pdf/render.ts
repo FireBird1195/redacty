@@ -1,4 +1,14 @@
-import type { PDFDocumentProxy, RenderTask } from './pdfjs';
+import { pdfjs, type PDFDocumentProxy, type RenderTask } from './pdfjs';
+import type { Rotation } from '../types/pdf';
+
+/**
+ * Draw annotation and form-field appearances into the page image.
+ * PDF.js's default leaves form fields out of the canvas (a web viewer would
+ * show real HTML inputs instead). We want what-you-see-is-what-you-export:
+ * a filled-in form field is visible in the editor, can be boxed, and ends up
+ * as pixels in the export, never as a live, editable field.
+ */
+export const RENDER_ANNOTATIONS = pdfjs.AnnotationMode.ENABLE;
 
 export interface RenderHandle {
   promise: Promise<void>;
@@ -22,6 +32,7 @@ export function renderPageToCanvas(
   canvas: HTMLCanvasElement,
   scale: number,
   pixelRatio: number,
+  rotation?: Rotation,
 ): RenderHandle {
   let task: RenderTask | null = null;
   let cancelled = false;
@@ -29,10 +40,10 @@ export function renderPageToCanvas(
   const promise = (async () => {
     const page = await doc.getPage(pageIndex + 1);
     if (cancelled) return;
-    const viewport = page.getViewport({ scale: scale * pixelRatio });
+    const viewport = page.getViewport({ scale: scale * pixelRatio, rotation: rotation ?? page.rotate });
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    task = page.render({ canvas, viewport });
+    task = page.render({ canvas, viewport, annotationMode: RENDER_ANNOTATIONS });
     try {
       await task.promise;
     } catch (err) {

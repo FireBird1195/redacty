@@ -7,6 +7,10 @@ import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
 import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
 import { useScan } from '../../state/useScan';
+import { ExportDialog } from './ExportDialog';
+import { OutputPreview } from './OutputPreview';
+import { ExportError, exportRedactedPdf } from '../../export/exportPipeline';
+import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
 import type { DetectionCandidate } from '../../types/detection';
 import {
   boxesOnPage,
@@ -54,6 +58,51 @@ export function Viewer({ doc, onClose }: Props) {
     acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
   const candidates = scan.status === 'done' ? scan.result.candidates : [];
   const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
+
+  // Export state. The result lives only in memory until the user downloads it.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
+
+  async function startExport(quality: ExportQuality) {
+    const controller = new AbortController();
+    exportAbort.current = controller;
+    setExportError(null);
+    setExportProgress({ phase: 'rendering', done: 0, total: info.pageCount });
+    try {
+      const result = await exportRedactedPdf({
+        proxy,
+        sourcePages: info.pages,
+        pages: info.pages.map((p) => ({ index: p.index, rotation: p.rotation })),
+        boxes: redactions.present,
+        quality,
+        fileName: info.fileName,
+        signal: controller.signal,
+        onProgress: setExportProgress,
+      });
+      setExportResult(result);
+      setExportOpen(false);
+      setExportProgress(null);
+    } catch (err) {
+      if (err instanceof ExportError && err.kind === 'cancelled') {
+        setExportProgress(null);
+        setExportOpen(false);
+        return;
+      }
+      setExportError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      exportAbort.current = null;
+    }
+  }
+
+  function closeExport() {
+    exportAbort.current?.abort();
+    setExportOpen(false);
+    setExportProgress(null);
+    setExportError(null);
+  }
 
   function accept(list: DetectionCandidate[]) {
     // One undo step for the whole batch.
@@ -178,6 +227,13 @@ export function Viewer({ doc, onClose }: Props) {
         </div>
         <button type="button" onClick={onClose} className="rounded-md px-3 py-1 text-stone-700 hover:bg-stone-100">
           Close
+        </button>
+        <button
+          type="button"
+          onClick={() => setExportOpen(true)}
+          className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700"
+        >
+          Export
         </button>
       </div>
 
@@ -313,6 +369,19 @@ export function Viewer({ doc, onClose }: Props) {
         />
       </aside>
       </div>
+      {exportOpen && (
+        <ExportDialog
+          pageCount={info.pageCount}
+          boxCount={redactions.present.length}
+          pendingSuggestions={pendingCount}
+          progress={exportProgress}
+          error={exportError}
+          onStart={startExport}
+          onCancel={() => exportAbort.current?.abort()}
+          onClose={closeExport}
+        />
+      )}
+      {exportResult && <OutputPreview result={exportResult} onBack={() => setExportResult(null)} />}
     </div>
   );
 }
