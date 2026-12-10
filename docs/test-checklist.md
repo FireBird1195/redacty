@@ -1,0 +1,180 @@
+# Redacty: end-to-end test checklist
+
+Use this before launch. Every test file named here is in `tests/fixtures/` and contains **fake data only**. Never
+test with a real ID or statement you wouldn't want on a stranger's screen.
+
+How to mark results: tick the box when it behaves as **Expected**. If not, write what happened next to it and take a
+screenshot. "Decision" notes are things to decide, not bugs.
+
+---
+
+## 0. Setup
+
+- [ ] **Desktop:** in the project folder run `npm install`, then `npm run build`, then `npx vite preview --port 4173`.
+  Open http://localhost:4173. (Test the built version, not `npm run dev`; only the build has the security policy.)
+- [ ] **Phone on the same Wi-Fi:** run `npx vite preview --port 4173 --host`, note the `Network:` address it prints
+  (like `http://192.168.1.20:4173`) and open it on the phone. Copy a few fixtures to the phone first (email them to
+  yourself or use a cloud drive).
+  - Note: over a plain `http://192.168...` address, "Remember my boxes" can't recognise files (browsers only allow
+    the fingerprint on secure sites). Test that feature on desktop `localhost` or after deploying.
+- [ ] Automated suites still pass: `npm test` and `npm run test:e2e` (Chromium).
+
+## 1. Start screen and opening files
+
+| # | Do this | Expected |
+|---|---|---|
+| 1.1 | Open the site | Heading "Redact PDFs privately.", a drop area, "How do we know your file stays private?" |
+| 1.2 | Drag `01-one-page-text.pdf` onto the drop area | Opens the editor with the page shown |
+| 1.3 | Click the drop area and pick `02-multi-page.pdf` | Opens; "Page 1 of 5" |
+| 1.4 | Open `14-not-a-pdf.pdf` | "This doesn't look like a PDF" with a hint; you can pick another file |
+| 1.5 | Open `15-corrupt.pdf` | "This PDF can't be read" |
+| 1.6 | Open `16-empty.pdf` | "This file is empty" |
+| 1.7 | Open `13-too-many-pages-101.pdf` | "Too many pages" (limit 100) |
+| 1.8 | Open `12-large-100-pages.pdf` | Opens; scrolling stays smooth; pages load as you reach them |
+| 1.9 | Open any real PDF bigger than 50 MB (not sensitive) | "This file is too large" before anything loads |
+| 1.10 | Open `11-password-protected.pdf`, type a wrong password | "That password is incorrect" |
+| 1.11 | Type `redacty-test` | Opens |
+| 1.12 | On the password screen press Cancel | Back to the start screen |
+| 1.13 | Open a file, then click the Redacty logo | Back to the start screen, file closed |
+
+## 2. Viewing
+
+| # | Do this | Expected |
+|---|---|---|
+| 2.1 | `02-multi-page.pdf`: use ‹ and › | Page indicator and scroll position follow |
+| 2.2 | Scroll with the mouse or finger | "Page X of 5" updates to the page mostly on screen |
+| 2.3 | Zoom − and + through all steps (50% to 400%) | Page scales; text stays sharp after a moment |
+| 2.4 | Click the % number | Back to fit-width (100%) |
+| 2.5 | Resize the window narrow and wide | Pages refit; nothing overflows sideways at 100% |
+| 2.6 | `03-rotated-pages.pdf` | Pages show at 0°, 90°, 180°, 270° as stored; the red bar is the same on each, rotated |
+| 2.7 | `04-mixed-page-sizes.pdf` | Each page keeps its own shape (A4, Letter, A3 landscape, receipt) |
+| 2.8 | Phone: rotate the phone while a file is open | Page refits; boxes stay on the same words |
+
+## 3. Drawing and editing boxes
+
+| # | Do this | Expected |
+|---|---|---|
+| 3.1 | Desktop: drag on the page | Dashed preview while dragging, solid black box after; "1 box" |
+| 3.2 | Tiny accidental drag (under ~4 px) | No box |
+| 3.3 | Draw boxes, then zoom in and out | Boxes stay exactly over the same content |
+| 3.4 | Click a box | Blue outline, 4 round handles, × above it |
+| 3.5 | Drag a selected box | It moves; it can't leave the page |
+| 3.6 | Drag a corner handle | It resizes; can't turn inside out or shrink to nothing |
+| 3.7 | With a box selected: Delete or Backspace, or click × | Box removed |
+| 3.8 | Escape, or click empty page with drawing off | Deselects |
+| 3.9 | Undo / Redo buttons, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y | Steps back and forward through every add, move, resize, delete, clear, page turn and page removal |
+| 3.10 | Clear page; Clear all | Removes boxes on the current page / everywhere; both undoable |
+| 3.11 | Toggle "Drawing boxes" off, drag on the page | Nothing drawn (page scrolls on phones) |
+| 3.12 | Phone: by default you're in scroll mode | Finger drag scrolls. Tap "Draw boxes", then drag: draws |
+| 3.13 | Phone: tap a box, then drag it / its handles | Moves / resizes without scrolling the page |
+| 3.14 | Keyboard only: Tab to "Add box", Enter | Box appears mid-page with focus |
+| 3.15 | Arrow keys / Shift+arrows / Alt+arrows on the focused box | Moves a little / moves more / resizes |
+
+## 4. Page tools
+
+| # | Do this | Expected |
+|---|---|---|
+| 4.1 | Click ⟳ above a page, then ⟲ | Page turns right then back; existing boxes turn with the content |
+| 4.2 | "Black out" | One box covering the whole page |
+| 4.3 | `02-multi-page.pdf`: Remove page 2 | Page greys out with "Removed from the export" and "Put page 2 back" |
+| 4.4 | `01-one-page-text.pdf`: try to Remove | Button disabled (an export needs at least one page) |
+| 4.5 | Desktop: click "Pages" | Thumbnail strip; boxes show as black on thumbnails; removed pages faded; clicking jumps |
+
+## 5. Suggestions (automatic detection)
+
+The panel is on the right on desktop; on phones tap "Suggestions (N)".
+
+| # | File | Expected |
+|---|---|---|
+| 5.1 | `05-fake-pii.pdf` | 7 suggestions: name Asha Testuser, email, PAN ABCPT1234Q, Aadhaar 2345 6789 0124, phone, card 4111 1111 1111 1111, SSN. **Not** suggested: the card ending 1112 (bad checksum) or 1234 5678 9012 (Aadhaar can't start with 1) |
+| 5.2 | Same | Aadhaar and card say "Format + checksum"; PAN, email, phone say "Format match"; name says "Next to a label" |
+| 5.3 | Same | Every suggestion shows a dashed amber outline on the page, over the value only (never the label) |
+| 5.4 | Click a suggestion's text | Jumps to its page |
+| 5.5 | Redact one; Ignore one; then "Ignored. Restore" | Box appears / row greys out / back to pending |
+| 5.6 | Redact a suggestion, then Undo | Box gone and the suggestion is pending again |
+| 5.7 | "Redact all N" and "Redact these N" | Adds boxes for all pending (or that category) in one undo step |
+| 5.8 | `06-split-identifiers.pdf` | Numbers split across text pieces or lines are still found and fully covered |
+| 5.9 | `17-other-fonts.pdf` | Found in Times, Courier and bold fonts; boxes cover the whole value |
+| 5.10 | `21-investment-statement.pdf` | Masked PAN (ABXXXXXX4Q), both DP IDs, both client IDs, folio, bank account, GSTIN, UPI ID, address, the long reference number, and the name. Labels like "DP ID" and "Folio No" are not covered. IFSC is not suggested (it identifies a bank branch, not a person) |
+| 5.11 | `20-codes-and-photos.pdf` | After a moment: 3 "QR code or barcode" suggestions (two QR codes showing their content, one Code 128) and 1 "Photo or image". The rotated page 2's QR is covered correctly |
+| 5.12 | `07-scanned-image-only.pdf` | "Page 1 is a scan, so we can't check it. Please box sensitive areas yourself." plus the OCR button |
+| 5.13 | `18-scanned-payslip.pdf` → "Read text in images (OCR)" | Progress, then PAN, email and card found and marked "Read from image"; the 1112 decoy is not |
+| 5.14 | `19-mixed-text-and-card-image.pdf` | Before OCR: PAN from the text, the card image outlined "Image: not checked", and a photo suggestion. After OCR: PAN, ASHA TESTUSER and 14/08/1995 from inside the image |
+| 5.15 | `02-multi-page.pdf` | "No sensitive data detected. Please box anything we missed." |
+| 5.16 | Any file: "Did we miss something?" link | Opens a GitHub issue form in a new tab with tick boxes only. Nothing from your file is in it |
+
+## 6. Export and verification (the most important section)
+
+| # | Do this | Expected |
+|---|---|---|
+| 6.1 | Export with pending suggestions | Dialog warns that N suggestions aren't reviewed |
+| 6.2 | Balanced, then High resolution | Progress per page; High gives a sharper, larger file |
+| 6.3 | Cancel during export (use `12-large-100-pages.pdf`) | Stops; back to editing; boxes intact |
+| 6.4 | After export | "Your redacted PDF is ready", a preview **of the new file** and 6 green checks: opens, page count, page sizes, no text, no metadata, no active content |
+| 6.5 | Download and open in Chrome, Edge, Adobe Reader, phone viewer | Looks like the preview; black boxes where you put them |
+| 6.6 | In the downloaded file: Ctrl+A, Ctrl+F for a redacted value, drag-select under a box | No text at all; search finds nothing |
+| 6.7 | File > Properties in Adobe Reader | No title, author, subject or keywords. Producer "Redacty" |
+| 6.8 | `22-hidden-text-tricks.pdf`: export without drawing anything | In the output: no white text, no text under the black box, no invisible text, no off-page text, nothing. (Open the original and Ctrl+A to see what was hiding) |
+| 6.9 | `08-annotations-and-javascript.pdf` | Output has no comments, links or scripts; their look is kept as pixels |
+| 6.10 | `09-form-fields.pdf` with a box over the PAN field | Output: field is flat, PAN covered, nothing to type into |
+| 6.11 | `10-metadata-and-attachment.pdf` | Output has no attachments (paperclip panel empty) and no metadata |
+| 6.12 | Turned and removed pages, then export | Output pages turned, removed ones missing, count matches the check |
+| 6.13 | Rename a fixture to `Asha_PAN_ABCPT1234Q.pdf` and export | Download is called `redacted-document.pdf`. A normal name like `payslip.pdf` becomes `payslip-redacted.pdf` |
+| 6.14 | "Back to editing" | Your boxes are all still there |
+| 6.15 | `11-password-protected.pdf` export | Output opens **without** a password. *Decision:* is that what users expect? Options: keep, or warn in the dialog |
+
+## 7. Privacy guardrails
+
+| # | Do this | Expected |
+|---|---|---|
+| 7.1 | DevTools (F12) > Network > tick "Preserve log". Open `05-fake-pii.pdf`, run OCR, export, download | Every request goes to your own address (localhost or your domain). No request contains the file or its text |
+| 7.2 | Load the start screen, wait 5 seconds, switch off Wi-Fi, then open, redact and export a file | Everything works. (QR reader and OCR need to have downloaded once, so on a first visit they may say they failed) |
+| 7.3 | DevTools > Application > Local storage, Session storage, IndexedDB, Cookies, after using a file | Empty (with "Remember my boxes" off) |
+| 7.4 | Tick "Remember my boxes", draw 2 boxes, Close, reopen the same file | Banner "Bring back your 2 boxes?" → Restore works. Local storage has an entry with numbers only, no text |
+| 7.5 | Open a different file | No banner |
+| 7.6 | "Forget all saved boxes"; untick the setting | Entries deleted; unticking deletes everything too |
+| 7.7 | Click "Stays on your device" | Privacy page with "Check it yourself" steps; Escape closes it |
+| 7.8 | After deploying: run the URL through securityheaders.com | CSP, X-Frame-Options, HSTS, Referrer-Policy, nosniff present |
+
+## 8. Phones and browsers
+
+Run sections 1.2, 3.1–3.13, 5.1, 5.13, 6.4–6.6 on each:
+
+- [ ] Android, Chrome
+- [ ] Android, Samsung Internet
+- [ ] iPhone, Safari
+- [ ] Desktop Chrome
+- [ ] Desktop Edge
+- [ ] Desktop Firefox
+- [ ] Desktop Safari (Mac, if available)
+- [ ] An older or low-memory phone with `12-large-100-pages.pdf`: no crash; export completes
+
+## 9. Accessibility
+
+- [ ] Whole flow with keyboard only: open file (Enter on the drop area), Add box, move it, accept a suggestion,
+  export, download. Focus is always visible.
+- [ ] Browser zoom 200%: nothing overlaps or gets cut off.
+- [ ] Screen reader (NVDA on Windows, TalkBack on Android): buttons have names ("Turn page 1 right", "Redact
+  ABCPT1234Q"); progress is announced.
+
+## 10. UI review (your design pass)
+
+For each screen, note what feels off: start, password, editor (desktop), editor (phone), suggestions panel, export
+dialog, output preview, privacy page. Questions to ask yourself:
+
+- Is it obvious what to do first? Is the primary action the most visible thing?
+- Do labels use everyday words? ("Black out", "Put back", "Format match": do they make sense to a non-technical user?)
+- Phone: are the two toolbar rows too heavy? Is the suggestions sheet easy to open and close?
+- Suggestions list: with 12+ items, is it scannable? Should categories collapse?
+- Is "Remember my boxes" in the right place, or is it distracting at the top of the panel?
+- Do the warnings feel trustworthy without being scary?
+- Colours, spacing, font sizes, icons (⟲ ⟳ are text symbols today; proper icons could replace them).
+
+## 11. Known limits (not bugs)
+
+- Suggestions can miss things without a pattern or label (unusual names, free-form addresses, handwriting, amounts).
+- OCR is slower on phones and can misread blurry text.
+- The exported PDF has no selectable text and is usually larger than the original.
+- Only Chromium is covered by the automated browser tests; the other browsers rely on section 8.
+- A file name containing code (like `<img onerror=...>`) is covered by an automated test only, because Windows
+  doesn't allow those characters in file names.

@@ -2,14 +2,74 @@
 
 Privacy-first PDF redaction that runs entirely in your browser. Your file is never uploaded.
 
-> Status: in development (Phase 4 of 7: manual boxes and automatic suggestions). Export of redacted PDFs is not built yet.
+Most "redaction" tools draw a black rectangle on top of the text and leave the text underneath, where anyone can
+copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
+download it.
+
+> Status: feature-complete, in final testing before public launch. 183 unit tests and 72 browser tests pass.
+
+## What it does
+
+- **Open** any PDF up to 50 MB and 100 pages, including password-protected ones. Nothing is uploaded.
+- **Suggest** what to hide, for you to accept or ignore. Nothing is removed until you say so.
+  - Indian IDs: PAN, Aadhaar (with checksum), passport, voter ID, driving licence, GSTIN (with checksum), ABHA,
+    vehicle numbers
+  - Money: card numbers (with checksum), bank, folio, policy and demat account numbers, DP and client IDs, UPI IDs,
+    IBAN (with checksum), partly hidden IDs
+  - Personal: names and dates of birth next to their labels, addresses, phone numbers, emails, US SSNs, other long
+    numbers
+  - Images: QR codes and barcodes (decoded so you can see what's inside), photos, and, on request, text inside images
+    and scans (OCR)
+- **Edit**: draw, move, resize and delete boxes (mouse, touch, pen or keyboard), black out a page, turn pages,
+  remove pages, undo and redo everything, page thumbnails.
+- **Export** a new PDF made of images only, then **verify** it: opens correctly, right page count and sizes, no text
+  layer, no metadata, no scripts, attachments, forms or links.
+- **Remember my boxes** (optional, off by default): keeps box positions on this device for 7 days. Never the PDF.
+
+## Privacy, and how to check it yourself
+
+- There is no server that receives files, no account and no analytics.
+- A strict Content Security Policy (`connect-src 'self'`) makes the browser block any request to another site.
+- Every helper (PDF engine, fonts, OCR, barcode reader) is served from Redacty's own site, never a CDN.
+- Automated tests record every network request while fake sensitive PDFs are processed, and fail on any third-party
+  request or upload. Another test turns the network off and redacts a file end to end.
+- Check it yourself: open DevTools, Network tab, and redact a file. Or load the page, switch off Wi-Fi, and use it.
+
+The in-app privacy page (the "Stays on your device" badge) lists every claim with a way to verify it.
+
+## How it works
+
+```mermaid
+flowchart LR
+  F[Your PDF file] -->|File API, in memory| L[PDF.js: open and render]
+  L --> T[Text and positions]
+  L --> I[Page pictures]
+  T --> D[Pattern rules + checksums]
+  I --> Q[QR/barcode reader]
+  I -->|on request| O[OCR]
+  D & Q & O --> S[Suggestions you review]
+  S --> B[Boxes, stored as page fractions]
+  B --> X[Export: render page to pixels, paint boxes, JPEG]
+  X --> N[New PDF of images only]
+  N --> V[Re-open and verify]
+  V --> DL[Download]
+```
+
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Limits, honestly
+
+- Suggestions come from patterns. They can miss things (unusual names, unlabelled addresses, handwriting) and can
+  flag harmless things. Always review every page.
+- OCR can misread blurry text. It runs only when you ask.
+- The exported file has no selectable text (on purpose) and is usually larger than the original.
 
 ## Run it locally (Windows, macOS or Linux)
 
 Requires Node.js 22.13 or newer.
 
 ```bash
-npm install          # also copies PDF.js assets into public/pdfjs
+npm install          # also copies PDF.js, OCR and barcode assets into public/
 npm run dev          # open the URL it prints, e.g. http://localhost:5173
 ```
 
@@ -19,19 +79,22 @@ npm run dev          # open the URL it prints, e.g. http://localhost:5173
 npm test                         # unit + integration tests (Vitest)
 npx playwright install chromium  # once
 npm run test:e2e                 # builds, then runs browser tests (Playwright)
-npm run fixtures                 # regenerate the synthetic test PDFs
+npm run fixtures                 # regenerate the synthetic test PDFs (fake data only)
 ```
 
-## How privacy is enforced
+Manual end-to-end checklist: [docs/test-checklist.md](docs/test-checklist.md).
 
-- PDFs are read with the browser File API and processed in memory, in this tab.
-- There is no backend. The production build ships a Content Security Policy with
-  `connect-src 'self'`, so the browser blocks requests to any other server.
-- PDF.js assets (worker, fonts, character maps) are served from our own origin, never a CDN.
-- Automated tests record every network request while a PDF containing fake sensitive data is
-  opened, and fail on any third-party request or upload.
+## Deploy
 
-Design and threat model: [docs/phase-1-spec.md](docs/phase-1-spec.md).
+Any static host works: the build is plain files in `dist/`. Cloudflare Pages is recommended because it sends the
+security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
+
+## Docs
+
+- [Product spec and threat model](docs/phase-1-spec.md)
+- [Architecture](docs/architecture.md)
+- [Build reports](docs/) (phases 2 to 7)
+- [Case study](docs/case-study.md) and [launch kit](docs/launch-kit.md)
 
 ## License
 

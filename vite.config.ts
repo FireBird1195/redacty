@@ -41,8 +41,27 @@ function contentSecurityPolicy(): Plugin {
         `<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}" />`,
       );
     },
+    // Hosts like Cloudflare Pages and Netlify read a _headers file and send
+    // these as real HTTP headers, which are stronger than the meta tag: they
+    // also stop other sites from framing Redacty (clickjacking).
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_headers', source: HEADERS_FILE });
+    },
   };
 }
+
+export const HEADERS_FILE = `/*
+  Content-Security-Policy: ${CONTENT_SECURITY_POLICY}; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+`;
 
 export default defineConfig({
   // Relative base so the same build works at a domain root or a sub-path
