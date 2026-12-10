@@ -110,3 +110,14 @@ test('split and wrapped identifiers are found', async ({ page }) => {
   await expect(panel.getByText(FAKE.pan, { exact: true })).toBeVisible();
   await expect(panel.getByText(FAKE.email, { exact: true })).toBeVisible();
 });
+
+test('tapping a dashed suggestion on the page redacts it', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  const outlines = page.getByTestId('suggestion-outline');
+  await expect(outlines).toHaveCount(7);
+  await outlines.first().click();
+  await expect(page.getByTestId('redaction-box')).toHaveCount(1);
+  await expect(outlines).toHaveCount(6);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(outlines).toHaveCount(7);
+});

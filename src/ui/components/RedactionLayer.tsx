@@ -18,6 +18,8 @@ interface Props {
   onAdd: (rect: NormalizedRect) => void;
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
+  /** Tapping a dashed suggestion on the page redacts it. */
+  onAcceptSuggestion?: (c: DetectionCandidate) => void;
   /** Called once when a move or resize ends, with the new stored rect. */
   onUpdate: (id: string, rect: NormalizedRect) => void;
 }
@@ -37,7 +39,7 @@ const MIN_BOX_CSS_PX = 4;
  * In draw mode we set `touch-action: none`, which tells mobile browsers
  * "a finger drag here draws, it does not scroll the page".
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate, onAcceptSuggestion }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
@@ -163,11 +165,19 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         c.rects.map((rect, i) => {
           const d = toDisplayedRect(rect, page.rotation);
           return (
-            <div
+            <button
+              type="button"
               key={`${c.id}-${i}`}
               data-testid="suggestion-outline"
-              title={`Suggested: ${CATEGORY_LABELS[c.category]}`}
-              className="pointer-events-none absolute rounded-sm border-2 border-dashed border-amber-500 bg-amber-300/25"
+              title={`${CATEGORY_LABELS[c.category]}: tap to redact`}
+              aria-label={`Redact suggested ${CATEGORY_LABELS[c.category]} on page ${page.index + 1}`}
+              // Tapping a suggestion is the user's explicit choice to redact it.
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onAcceptSuggestion?.(c);
+              }}
+              className="absolute cursor-pointer rounded-sm border-2 border-dashed border-amber-500 bg-amber-300/25 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-sky-500"
               style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
             />
           );

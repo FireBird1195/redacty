@@ -488,6 +488,7 @@ export function Viewer({ doc, onClose }: Props) {
                       onSelect={(id) => edit({ type: 'select', id })}
                       onDelete={(id) => edit({ type: 'delete', id })}
                       onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
+                      onAcceptSuggestion={(c) => accept([c])}
                     />
                   </PageView>
                   {isRemoved(page.index) && (
