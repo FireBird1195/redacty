@@ -1,10 +1,11 @@
 /**
  * Builds the "try a sample" files on the home page, in public/sample/:
- *   sample-payslip.pdf         a payslip from a certain metal-masked villain
- *   sample-bank-statement.pdf  a bank statement with a lot of 3 AM biryani
- * Every name and number is invented (parody names, fake IDs that only pass
+ *   sample-payslip.pdf         an ordinary-looking payslip
+ *   sample-bank-statement.pdf  an ordinary-looking bank statement
+ * Both look real at first glance; the jokes are small and only show on a
+ * second look. Every name and number is invented (fake IDs that only pass
  * format checks), so people can try the tool before trusting it with a real
- * document. No real people, photos or artwork.
+ * document. No real people, brands, photos or artwork.
  * Run with:  node scripts/make-sample.ts
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,6 @@ const AADHAAR = '2345 6789 0124';
 const ink = rgb(0.1, 0.1, 0.1);
 const grey = rgb(0.4, 0.4, 0.4);
 const rule = rgb(0.8, 0.8, 0.8);
-const accent = rgb(0.7, 0.15, 0.12);
 const L = 50;
 const R = 545;
 
@@ -53,18 +53,18 @@ async function save(doc: PDFDocument, name: string) {
 // ── 1. Payslip ──────────────────────────────────────────────────────────────
 {
   const { doc, text, line, right } = await sheet('Sample payslip (invented data)');
-  text('Stork Industries Pvt. Ltd.', L, 780, { size: 16, b: true });
-  text('Plot 3000, Love You Lane, Bandra Kurla Complex, Mumbai 400051', L, 762, { c: grey });
+  text('Kettle Systems Pvt. Ltd.', L, 780, { size: 16, b: true });
+  text('4th Floor, Tower B, Baner Road, Pune 411045', L, 762, { c: grey });
   text('Payslip for November 2026', L, 730, { size: 13, b: true });
   line(718);
 
   const details: [string, string, string, string][] = [
-    ['Employee name', 'Victor Von Dhoom', 'Employee ID', 'EMP-03000'],
-    ['Date of birth', '14/08/1995', 'Designation', 'Chief Villain Officer'],
-    ['PAN', 'ABCPD1234Q', 'UAN', '100987654321'],
+    ['Employee name', 'Rohan Mehta', 'Employee ID', 'KS-02041'],
+    ['Date of birth', '14/08/1995', 'Designation', 'Senior Associate'],
+    ['PAN', 'ABCPM1234Q', 'UAN', '100987654321'],
     ['Aadhaar', AADHAAR, 'Bank account no', '50100123456789'],
-    ['Mobile', '+91 98765 43210', 'IFSC', 'STRK0003000'],
-    ['Email', 'victor.dhoom@example.com', 'Pay date', '30/11/2026'],
+    ['Mobile', '+91 98765 43210', 'IFSC', 'BHRS0000412'],
+    ['Email', 'rohan.mehta@example.com', 'Pay date', '30/11/2026'],
   ];
   let y = 698;
   for (const [k1, v1, k2, v2] of details) {
@@ -75,7 +75,7 @@ async function save(doc: PDFDocument, name: string) {
     y -= 20;
   }
   text('Address', L, y, { c: grey });
-  text('Flat 13, Villain Vista, Juhu Tara Road, Mumbai 400049', L + 95, y);
+  text('Flat 402, Sunshine Heights, Kalyani Nagar, Pune 411006', L + 95, y);
   y -= 28;
   line(y + 12);
 
@@ -84,8 +84,8 @@ async function save(doc: PDFDocument, name: string) {
   text('Deductions', 305, y - 6, { b: true });
   right('Amount (INR)', R, y - 6, true);
   y -= 26;
-  const earn = [['Basic', '76,000'], ['Hideout rent allowance', '30,400'], ['Cape dry-cleaning allowance', '12,000'], ['Special allowance', '35,600']];
-  const ded = [['Provident fund', '9,120'], ['Professional tax', '200'], ['Income tax (TDS)', '14,850'], ['Mask polish (company store)', '1,000']];
+  const earn = [['Basic', '76,000'], ['House rent allowance', '30,400'], ['Work from home allowance (chai)', '1,200'], ['Special allowance', '46,400']];
+  const ded = [['Provident fund', '9,120'], ['Professional tax', '200'], ['Income tax (TDS)', '14,850'], ['Group health insurance', '763']];
   for (let i = 0; i < earn.length; i++) {
     text(earn[i][0], L, y);
     right(earn[i][1], 290, y);
@@ -98,29 +98,36 @@ async function save(doc: PDFDocument, name: string) {
   text('Gross earnings', L, y, { b: true });
   right('1,54,000', 290, y, true);
   text('Total deductions', 305, y, { b: true });
-  right('25,170', R, y, true);
+  right('24,933', R, y, true);
   y -= 30;
-  text('Net pay: INR 1,28,830', L, y, { size: 12, b: true });
+  text('Net pay: INR 1,29,067', L, y, { size: 12, b: true });
   y -= 34;
-  text('Note from HR: please stop calling the interns "minions". It is not in the handbook.', L, y, { i: true, c: accent });
+  text('Leave balance', L, y, { b: true });
+  y -= 18;
+  text('Earned leave', L, y, { c: grey });
+  text('6', L + 95, y);
+  text('Casual leave', 305, y, { c: grey });
+  text('0.5 (used: Monday)', 305 + 95, y);
+  y -= 34;
+  text('This is a computer-generated payslip. No signature required.', L, y, { c: grey });
 
-  text('Sample document. Every name and number is invented. Any resemblance to a metal-masked monarch is purely coincidental.', L, 60, { size: 8, c: grey });
+  text('Sample document. Every name and number on it is invented, for trying out Redacty.', L, 60, { size: 8, c: grey });
   await save(doc, 'sample-payslip.pdf');
 }
 
 // ── 2. Bank statement ───────────────────────────────────────────────────────
 {
   const { doc, text, line, right } = await sheet('Sample bank statement (invented data)');
-  text('Bank of Bharosa', L, 780, { size: 16, b: true });
-  text('Sharmaji Nagar Branch, Pune 411001  ·  "We trust you. Mostly."', L, 762, { c: grey });
-  text('Account statement: 1 to 30 November 2026', L, 730, { size: 13, b: true });
+  text('Bharosa Co-operative Bank', L, 780, { size: 16, b: true });
+  text('Koregaon Park Branch, Pune 411001', L, 762, { c: grey });
+  text('Account statement: 1 January to 31 March 2026', L, 730, { size: 13, b: true });
   line(718);
 
   const details: [string, string, string, string][] = [
-    ['Customer name', 'Binod Kumar', 'Customer ID', 'CUST-77777'],
+    ['Customer name', 'Neha Kulkarni', 'Customer ID', 'CUST-30411'],
     ['PAN', 'ABCPK6789L', 'Account no', '912010045678901'],
     ['Mobile', '+91 91234 56789', 'IFSC', 'BHRS0001995'],
-    ['Email', 'binod.kumar@example.com', 'Account type', 'Savings (mostly spending)'],
+    ['Email', 'neha.kulkarni@example.com', 'Account type', 'Savings'],
   ];
   let y = 698;
   for (const [k1, v1, k2, v2] of details) {
@@ -131,44 +138,53 @@ async function save(doc: PDFDocument, name: string) {
     y -= 20;
   }
   text('Address', L, y, { c: grey });
-  text('House 7, Moye Moye Road, Koregaon Park, Pune 411001', L + 90, y);
+  text('House 7, Lane 5, Koregaon Park, Pune 411001', L + 90, y);
   y -= 30;
   line(y + 14);
 
   const cols = { date: L, desc: L + 62, debit: 410, credit: 470, bal: R };
   text('Date', cols.date, y, { b: true });
-  text('Description', cols.desc, y, { b: true });
+  text('Narration', cols.desc, y, { b: true });
   right('Debit', cols.debit, y, true);
   right('Credit', cols.credit, y, true);
   right('Balance', cols.bal, y, true);
   y -= 8;
   line(y);
   y -= 16;
-  const rows: [string, string, string, string, string][] = [
-    ['01/11', 'Opening balance', '', '', '42,000.00'],
-    ['01/11', 'NEFT salary from Stork Industries', '', '1,28,830.00', '1,70,830.00'],
-    ['03/11', 'UPI biryani.at.3am@okbharosa  Biryani (again)', '649.00', '', '1,70,181.00'],
-    ['07/11', 'UPI sharmajikabeta@upi  Returned his cricket bat', '1,200.00', '', '1,68,981.00'],
-    ['12/11', 'UPI rasode@okbharosa  Rasode mein kaun tha? Catering', '3,400.00', '', '1,65,581.00'],
-    ['15/11', 'POS Chai Tapri  Cutting chai x 27', '540.00', '', '1,65,041.00'],
-    ['21/11', 'UPI fitclub@upi  Gym membership (visited once)', '2,999.00', '', '1,62,042.00'],
-    ['28/11', 'UPI mummy@okbharosa  Ghar ka kharcha', '15,000.00', '', '1,47,042.00'],
+  // The story is told only through ordinary-looking entries.
+  // [date, narration, second line, debit, credit, balance]
+  const rows: [string, string, string, string, string, string][] = [
+    ['01/01', 'Opening balance', '', '', '', '64,250.00'],
+    ['01/01', 'UPI/DR/600112/IRONWORKS GYM', 'ironworks.gym@okbharosa  GYM ANNUAL PLAN', '18,000.00', '', '46,250.00'],
+    ['14/01', 'UPI/CR/601877/MUMMY', 'kulkarni.asha@okbharosa  for books', '', '2,000.00', '48,250.00'],
+    ['14/01', 'UPI/DR/601902/MOVIE TICKETS', 'screen4.cinema@okbharosa', '1,040.00', '', '47,210.00'],
+    ['31/01', 'NEFT/CR/BHIDE AND SONS/SALARY JAN 2026', '', '', '92,400.00', '1,39,610.00'],
+    ['02/02', 'UPI/DR/603020/RENT FEB', 'landlord.joshi@okbharosa', '22,000.00', '', '1,17,610.00'],
+    ['06/02', 'UPI/DR/603311/SHARMA TEA STALL', '', '20.00', '', '1,17,590.00'],
+    ['06/02', 'UPI/DR/603318/SHARMA TEA STALL', '', '20.00', '', '1,17,570.00'],
+    ['06/02', 'UPI/DR/603342/SHARMA TEA STALL', '', '20.00', '', '1,17,550.00'],
+    ['06/02', 'UPI/DR/603367/SHARMA TEA STALL', '', '20.00', '', '1,17,530.00'],
+    ['06/02', 'UPI/DR/603390/SHARMA TEA STALL', '', '20.00', '', '1,17,510.00'],
+    ['06/02', 'UPI/DR/603402/SHARMA TEA STALL', '', '20.00', '', '1,17,490.00'],
+    ['31/03', 'INTEREST CREDITED', '', '', '0.67', '1,17,490.67'],
   ];
-  for (const [d, desc, dr, cr, bal] of rows) {
+  for (const [d, desc, note, dr, cr, bal] of rows) {
     text(d, cols.date, y);
-    text(desc, cols.desc, y, { size: 9.5 });
+    text(desc, cols.desc, y, { size: 9 });
     if (dr) right(dr, cols.debit, y);
     if (cr) right(cr, cols.credit, y);
     right(bal, cols.bal, y);
-    y -= 19;
+    if (note) {
+      y -= 12;
+      text(note, cols.desc, y, { size: 8.5, c: grey });
+    }
+    y -= 18;
   }
   line(y + 8);
   y -= 8;
   text('Closing balance', cols.desc, y, { b: true });
-  right('1,47,042.00', cols.bal, y, true);
-  y -= 34;
-  text('Spending insight: you ordered biryani after midnight 11 times this month. We are not judging.', L, y, { i: true, c: accent });
+  right('1,17,490.67', cols.bal, y, true);
 
-  text('Sample statement. Every name, number and biryani on it is invented, for trying out Redacty.', L, 60, { size: 8, c: grey });
+  text('Sample statement. Every name and number on it is invented, for trying out Redacty.', L, 60, { size: 8, c: grey });
   await save(doc, 'sample-bank-statement.pdf');
 }

@@ -94,14 +94,15 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
           </div>
 
           <p className="mt-6 text-[16px] text-chalk/85">
-            Just looking? Try a sample:{' '}
+            Just looking? Try a{' '}
             <button type="button" onClick={() => onSample('payslip')} className="font-semibold text-chalk underline decoration-gold decoration-2 underline-offset-4 hover:text-gold">
-              a villain's payslip
+              sample payslip
             </button>{' '}
             or{' '}
             <button type="button" onClick={() => onSample('statement')} className="font-semibold text-chalk underline decoration-gold decoration-2 underline-offset-4 hover:text-gold">
-              a biryani-heavy bank statement
+              bank statement
             </button>
+            . Everything on them is made up.
           </p>
           {sampleError && (
             <p role="alert" className="mt-2 font-semibold text-[#ff8a80]">

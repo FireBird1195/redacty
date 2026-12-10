@@ -14,7 +14,7 @@ for (const [w, h] of sizes) {
   await page.goto('http://localhost:4173/');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/${w}-1-home.png` });
-  await page.getByRole('button', { name: /a villain's payslip/ }).click();
+  await page.getByRole('button', { name: 'sample payslip' }).click();
   await page.getByTestId('findings-summary').waitFor({ state: 'attached', timeout: 20000 });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/${w}-2-workspace.png` });

@@ -46,6 +46,7 @@ describe('names (only after a name label)', () => {
     const found = findMatches('Employee name Asha Testuser Employee ID EMP-00417');
     expect(found.find((m) => m.rule.category === 'name')?.text).toBe('Asha Testuser');
     expect(findMatches('Name Ravi Kumar Date of joining 01/02/2020').find((m) => m.rule.category === 'name')?.text).toBe('Ravi Kumar');
+    expect(findMatches('Customer name Neha Kulkarni Customer ID CUST-30411').find((m) => m.rule.category === 'name')?.text).toBe('Neha Kulkarni');
   });
 
   it('redacts the value, not the label', () => {
