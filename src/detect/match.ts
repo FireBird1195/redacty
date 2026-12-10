@@ -29,7 +29,10 @@ export function findMatches(text: string): RawMatch[] {
   for (const rule of RULES) {
     for (const m of text.matchAll(rule.pattern)) {
       // Context rules match "label + value" but only the value is sensitive.
-      const [start, end] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
+      const [start, rawEnd] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
+      // Sentence punctuation after a value ("… ASHA TESTUSER.") isn't part of it.
+      let end = rawEnd;
+      while (end > start + 1 && '.,;:'.includes(text[end - 1])) end--;
       const value = text.slice(start, end);
       const validation = rule.validate(value);
       if (validation) all.push({ start, end, text: value, rule, validation });

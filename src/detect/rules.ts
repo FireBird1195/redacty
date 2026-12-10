@@ -50,7 +50,10 @@ const NOT_NAME_WORDS = new Set(
   'name date birth father mother spouse signature permanent account number income tax department government india card address gender male female dob of the and'.split(' '),
 );
 const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME)|पिता का नाम|नाम`;
-const NAME_VALUE = `[A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){1,4}`;
+// A word, or an initial like "A." — so a full stop ends the name instead of
+// pulling in the next sentence.
+const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
+const NAME_VALUE = `${NAME_WORD}(?: ${NAME_WORD}){1,4}`;
 
 const SEP = '[ -]?';
 

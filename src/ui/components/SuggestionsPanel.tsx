@@ -3,6 +3,26 @@ import type { ScanState } from '../../state/useScan';
 import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 
+/**
+ * "What did we miss?" opens a pre-filled GitHub issue in a new tab. Nothing
+ * from the document is included: the user only ticks what KIND of detail was
+ * missed. This is the only learning loop, and it's fully voluntary.
+ */
+const MISSED_BODY = `Which kind of detail did Redacty miss? Tick any that apply. Please do NOT paste the actual details.
+
+- [ ] Name
+- [ ] Date of birth
+- [ ] Address
+- [ ] Phone or email
+- [ ] Government ID (which one?)
+- [ ] Bank, card or investment account number
+- [ ] Something inside an image or scan
+- [ ] Other:
+
+What kind of document was it? (for example: payslip, bank statement, ID card)
+`;
+const MISSED_URL = `https://github.com/FireBird1195/redacty/issues/new?labels=missed-detection&title=${encodeURIComponent('Missed detection: ')}&body=${encodeURIComponent(MISSED_BODY)}`;
+
 export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
 
 export type OcrState =
@@ -138,6 +158,15 @@ export function SuggestionsPanel({ scan, barcodes, candidates, ocr, onRunOcr, st
         Suggestions come from patterns checked on this device. Matching a format doesn't prove a number is real, and
         some details can be missed, especially names, addresses and amounts. Review every page before exporting.
       </p>
+      <a
+        href={MISSED_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-xs text-stone-600 underline"
+        data-testid="report-missed"
+      >
+        Did we miss something? Tell us what kind (never the details)
+      </a>
     </div>
   );
 }

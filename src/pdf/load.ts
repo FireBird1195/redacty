@@ -90,6 +90,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
     return {
       info: {
         id: crypto.randomUUID(),
+        fingerprint: await fingerprintOf(bytes),
         fileName: options.fileName,
         fileSizeBytes: bytes.length,
         pageCount: proxy.numPages,
@@ -104,32 +105,15 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
   }
 }
 
-/** Plain-English messages for every load error. Shown directly in the UI. */
-export function describeLoadError(kind: LoadError['kind']): { title: string; detail: string } {
-  switch (kind) {
-    case 'empty-file':
-      return { title: 'This file is empty', detail: 'Choose a PDF that has content in it.' };
-    case 'too-large':
-      return {
-        title: 'This file is too large',
-        detail: 'Redacty supports PDFs up to 50 MB, so your browser does not run out of memory.',
-      };
-    case 'not-pdf':
-      return {
-        title: "This doesn't look like a PDF",
-        detail: 'The file does not start like a PDF. If it is a Word file or an image, save it as PDF first.',
-      };
-    case 'too-many-pages':
-      return { title: 'Too many pages', detail: 'Redacty supports up to 100 pages. Split the PDF and try again.' };
-    case 'password-required':
-      return { title: 'This PDF is password-protected', detail: 'Enter its password to open it. The password stays on your device.' };
-    case 'password-incorrect':
-      return { title: 'That password is incorrect', detail: 'Check the password and try again.' };
-    case 'corrupt':
-      return { title: "This PDF can't be read", detail: 'The file may be damaged or incomplete. Try re-saving it from the original app.' };
-    case 'cancelled':
-      return { title: 'Cancelled', detail: 'Loading was cancelled.' };
-    default:
-      return { title: 'Something went wrong opening this PDF', detail: 'Try again, or try a different file.' };
-  }
+export { describeLoadError } from './loadErrors';
+
+/**
+ * SHA-256 of the file, used only to recognise the same file again on this
+ * device if the user turned on "Remember my boxes". Never sent anywhere.
+ * Returns undefined where the browser has no Web Crypto (non-HTTPS pages).
+ */
+async function fingerprintOf(bytes: Uint8Array): Promise<string | undefined> {
+  if (!globalThis.crypto?.subtle) return undefined;
+  const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describeLoadError } from '../../pdf/load';
+import { describeLoadError } from '../../pdf/loadErrors';
 
 interface Props {
   fileName: string;

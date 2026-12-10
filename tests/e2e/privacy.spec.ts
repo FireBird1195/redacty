@@ -72,3 +72,19 @@ test('nothing about the document is stored in the browser', async ({ page }) => 
   }));
   expect(stored).toEqual({ local: 0, session: 0, cookies: '', idb: 0 });
 });
+
+test('works offline even if the connection drops before the first file is opened', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Redact PDFs privately.' })).toBeVisible();
+  // Background warm-up downloads the editor, PDF engine and writer.
+  await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('05-fake-pii.pdf'));
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Black out page 1' }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your redacted PDF is ready' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-check][data-passed=false]')).toHaveCount(0);
+  await context.setOffline(false);
+});

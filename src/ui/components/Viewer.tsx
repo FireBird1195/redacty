@@ -13,7 +13,6 @@ import { useBarcodeScan } from '../../state/useBarcodeScan';
 import { imageCandidates } from '../../detect/imageCandidates';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
-import { ExportError, exportRedactedPdf } from '../../export/exportPipeline';
 import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
 import type { DetectionCandidate } from '../../types/detection';
 import {
@@ -26,6 +25,8 @@ import {
   redactionReducer,
 } from '../../state/redactionReducer';
 import { PageActions } from './PageActions';
+import { RememberSetting } from './RememberSetting';
+import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
 
 interface Props {
@@ -56,6 +57,17 @@ export function Viewer({ doc, onClose }: Props) {
   // in draw mode a finger drag draws instead of scrolling.
   const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
   const [thumbsOpen, setThumbsOpen] = useState(false);
+
+  // "Remember my boxes" (opt-in): offer to bring back earlier work on this file.
+  const [remember, setRemember] = useState(() => rememberEnabled());
+  const [savedWork, setSavedWork] = useState<SavedWork | null>(() => {
+    purgeExpired();
+    return rememberEnabled() && info.fingerprint ? loadWork(info.fingerprint, info.pageCount) : null;
+  });
+  useEffect(() => {
+    if (!remember || !info.fingerprint || savedWork) return;
+    saveWork(info.fingerprint, { pageCount: info.pageCount, boxes: redactions.present.boxes, pages: { ...redactions.present.pages } });
+  }, [remember, info.fingerprint, info.pageCount, redactions.present, savedWork]);
 
   // Pages as shown and exported: the user's turns are added to each page's
   // own rotation. Boxes are stored unrotated, so turning never moves them
@@ -131,6 +143,8 @@ export function Viewer({ doc, onClose }: Props) {
     setExportError(null);
     setExportProgress({ phase: 'rendering', done: 0, total: info.pageCount });
     try {
+      // The PDF writer is only needed at export, so it's downloaded then.
+      const { exportRedactedPdf } = await import('../../export/exportPipeline');
       const result = await exportRedactedPdf({
         proxy,
         sourcePages: info.pages,
@@ -145,7 +159,7 @@ export function Viewer({ doc, onClose }: Props) {
       setExportOpen(false);
       setExportProgress(null);
     } catch (err) {
-      if (err instanceof ExportError && err.kind === 'cancelled') {
+      if ((err as { kind?: string } | null)?.kind === 'cancelled') {
         setExportProgress(null);
         setExportOpen(false);
         return;
@@ -162,6 +176,25 @@ export function Viewer({ doc, onClose }: Props) {
     setExportProgress(null);
     setExportError(null);
   }
+
+  // Keyboard and switch users can't drag, so "Add box" places a box they can
+  // then move with the arrow keys. Focus goes to the new box.
+  const focusBox = useRef<string | null>(null);
+  function addBoxWithKeyboard() {
+    const id = crypto.randomUUID();
+    focusBox.current = id;
+    edit({ type: 'add', rect: { id, page: viewer.currentPage, rect: { x: 0.35, y: 0.45, width: 0.3, height: 0.05 }, source: 'manual' } });
+    edit({ type: 'select', id });
+  }
+  useEffect(() => {
+    const id = focusBox.current;
+    if (!id) return;
+    const el = document.querySelector<HTMLElement>(`[data-box-id="${id}"]`);
+    if (el) {
+      el.focus();
+      focusBox.current = null;
+    }
+  }, [redactions]);
 
   function accept(list: DetectionCandidate[]) {
     // One undo step for the whole batch.
@@ -321,6 +354,14 @@ export function Viewer({ doc, onClose }: Props) {
         >
           Pages
         </button>
+        <button
+          type="button"
+          onClick={addBoxWithKeyboard}
+          title="Adds a box in the middle of the current page. Move it with the arrow keys, resize with Alt + arrows."
+          className="rounded-md px-2 py-1.5 text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100"
+        >
+          Add box
+        </button>
         <span className="mx-1 h-5 w-px bg-stone-200" aria-hidden />
         <ToolbarButton label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })}>
           ↶
@@ -374,6 +415,32 @@ export function Viewer({ doc, onClose }: Props) {
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-stone-200/70" data-testid="page-scroller">
         {columnWidth > 0 && (
           <div className="flex w-max min-w-full flex-col items-center gap-4 py-4" style={{ paddingInline: SIDE_PADDING }}>
+            {savedWork && (
+              <div
+                role="region"
+                aria-label="Earlier work on this file"
+                data-testid="restore-banner"
+                className="flex w-full max-w-xl flex-wrap items-center gap-2 rounded-lg bg-white p-3 text-sm shadow-sm ring-1 ring-sky-200"
+              >
+                <p className="mr-auto">
+                  You worked on this file here on {new Date(savedWork.savedAt).toLocaleDateString()}. Bring back your{' '}
+                  {savedWork.boxes.length} {savedWork.boxes.length === 1 ? 'box' : 'boxes'}?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    edit({ type: 'restore', snapshot: { boxes: savedWork.boxes, pages: savedWork.pages } });
+                    setSavedWork(null);
+                  }}
+                  className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700"
+                >
+                  Restore
+                </button>
+                <button type="button" onClick={() => setSavedWork(null)} className="rounded-md px-3 py-1.5 ring-1 ring-stone-300 hover:bg-stone-100">
+                  Start fresh
+                </button>
+              </div>
+            )}
             {pages.map((page) => {
               const scale = fitWidthScale(page, columnWidth) * viewer.zoom;
               const size = displayedSizePt(page);
@@ -461,6 +528,7 @@ export function Viewer({ doc, onClose }: Props) {
             Close
           </button>
         </div>
+        <RememberSetting enabled={remember} onChange={setRemember} />
         <SuggestionsPanel
           scan={scan}
           barcodes={barcodes}

@@ -47,3 +47,9 @@ describe('names (only after a name label)', () => {
     expect('Employee name: Asha Testuser'.slice(m.start, m.end)).toBe('Asha Testuser');
   });
 });
+
+describe('trailing punctuation', () => {
+  it('a name at the end of a sentence does not include the full stop', () => {
+    expect(found('Held in the Single Name of ASHA TESTUSER. Thank you')).toContainEqual(['name', 'ASHA TESTUSER']);
+  });
+});

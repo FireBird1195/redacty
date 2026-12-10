@@ -1,4 +1,4 @@
-import { describeLoadError } from '../../pdf/load';
+import { describeLoadError } from '../../pdf/loadErrors';
 import type { LoadErrorKind } from '../../types/pdf';
 
 export function ErrorMessage({ kind, fileName }: { kind: LoadErrorKind; fileName: string }) {

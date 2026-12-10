@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { openPdf, type OpenedPdf } from '../pdf/load';
+import type { OpenedPdf } from '../pdf/load';
 import { validateFileSize } from '../pdf/validate';
 import { LoadError, type LoadErrorKind } from '../types/pdf';
 
@@ -41,6 +41,8 @@ export function useDocument() {
     abort.current = controller;
     setState({ status: 'loading', fileName });
     try {
+      // The PDF engine is downloaded on first use, so the start screen is quick.
+      const { openPdf } = await import('../pdf/load');
       const doc = await openPdf(bytes, { fileName, password, signal: controller.signal });
       if (controller.signal.aborted) {
         void doc.close();

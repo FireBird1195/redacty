@@ -24,6 +24,8 @@ export interface PageInfo {
 export interface LoadedDocument {
   /** Random per-session id. Never derived from the file's contents. */
   id: string;
+  /** SHA-256 of the file's bytes, for "Remember my boxes" only. Stays on this device. */
+  fingerprint?: string;
   fileName: string;
   fileSizeBytes: number;
   pageCount: number;

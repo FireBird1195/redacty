@@ -1,8 +1,9 @@
 interface Props {
   onHome?: () => void;
+  onPrivacy: () => void;
 }
 
-export function Header({ onHome }: Props) {
+export function Header({ onHome, onPrivacy }: Props) {
   const logo = (
     <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
       <span aria-hidden className="flex size-7 flex-col justify-center gap-[3px] rounded-md bg-stone-900 px-1.5">
@@ -22,12 +23,16 @@ export function Header({ onHome }: Props) {
       ) : (
         logo
       )}
-      <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+      <button
+        type="button"
+        onClick={onPrivacy}
+        aria-label="How privacy works"
+        className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100">
         <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 fill-current">
           <path d="M8 1 2.5 3v4.5C2.5 11 5 13.7 8 15c3-1.3 5.5-4 5.5-7.5V3L8 1Zm-1 10L4.5 8.5l1-1L7 9l3.5-3.5 1 1L7 11Z" />
         </svg>
         Stays on your device
-      </span>
+      </button>
     </header>
   );
 }

@@ -49,6 +49,7 @@ export type RedactionAction =
   | { type: 'clearAll' }
   | { type: 'turnPage'; page: number; by: 90 | -90 }
   | { type: 'setRemoved'; page: number; removed: boolean }
+  | { type: 'restore'; snapshot: EditorSnapshot }
   | { type: 'select'; id: string | null }
   | { type: 'undo' }
   | { type: 'redo' };
@@ -112,6 +113,9 @@ export function redactionReducer(state: RedactionState, action: RedactionAction)
       if ((state.present.pages[action.page] ?? NO_EDIT).removed === action.removed) return state;
       return withPage(state, action.page, { removed: action.removed });
     }
+    case 'restore':
+      // Bringing back remembered work is one undo step, like any other change.
+      return commit(state, action.snapshot);
     case 'select':
       return { ...state, selectedId: action.id };
     case 'undo': {

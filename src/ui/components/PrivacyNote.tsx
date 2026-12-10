@@ -1,5 +1,6 @@
 /**
- * Short, honest privacy explanation. The full Privacy Centre comes in Phase 6.
+ * Short, honest privacy explanation. The full version is PrivacyPage, opened
+ * from the "Stays on your device" badge in the header.
  * Wording rule: state what the architecture does, never "100% secure".
  */
 export function PrivacyNote() {

@@ -186,6 +186,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
             <button
               type="button"
               data-testid="redaction-box"
+              data-box-id={b.id}
               data-rect={[b.rect.x, b.rect.y, b.rect.width, b.rect.height].map((n) => n.toFixed(5)).join(',')}
               aria-label={`Redaction box ${i + 1} on page ${page.index + 1}`}
               aria-pressed={selected}
