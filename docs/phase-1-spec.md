@@ -381,3 +381,4 @@ The original PDF bytes, extracted text, rendered page images, detected identifie
 - 2026-12-10: Hosting is open. Leaning Cloudflare Pages (supports real security headers); confirm in Phase 6.
 - 2026-12-10: pdf-lib replaced by its maintained fork @cantoo/pdf-lib (upstream's last release was 2022).
 - 2026-12-10: Reopen support = save boxes only (opt-in, P1). Never store the PDF itself.
+- 2026-12-10: Editing features planned for Phase 6: rotate pages, remove pages from output, black out whole page, move/resize boxes, page thumbnails. Out of scope: merge, reorder, text editing, signatures, highlights.
