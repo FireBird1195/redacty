@@ -88,6 +88,12 @@ function Policy() {
           is included, and nothing is sent until you press send. If you write, your email is used only to reply to you.
         </p>
       </Part>
+      <Part title="Links to other sites">
+        <p>
+          The LinkedIn icon opens the maker's LinkedIn profile in a new tab. LinkedIn is a separate site with its own privacy
+          policy. Redacty sends it nothing.
+        </p>
+      </Part>
       <Part title="Questions">
         <p>
           Write to{' '}

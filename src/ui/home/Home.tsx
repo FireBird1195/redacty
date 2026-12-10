@@ -234,6 +234,7 @@ function TopBar({ onInfo }: { onInfo: (p: InfoPage) => void }) {
         <button type="button" onClick={() => onInfo('privacy')} className="hidden rounded px-2.5 py-1.5 text-chalk/80 hover:text-chalk sm:inline">
           Privacy
         </button>
+        <LinkedInLink className="size-9 text-chalk/80 hover:text-gold" />
         <a href={contactHref()} className="ml-1 rounded-md border border-chalk/40 px-3.5 py-1.5 font-semibold hover:border-gold hover:text-gold">
           Contact me
         </a>
@@ -251,19 +252,21 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
           <span className="rounded-sm bg-cream px-2 py-1.5 text-case-ink">
             <Wordmark />
           </span>
-          <p className="mt-5 max-w-[34ch] text-[20px] leading-snug font-bold">
-            Cooked up by {BRAND.maker}. No servers were harmed (or used) in the making of this site.
-          </p>
-          <a
-            href={contactHref()}
-            className="mt-5 inline-flex h-12 items-center gap-2 rounded-lg bg-gold px-6 text-[17px] font-bold text-case-ink hover:brightness-105"
-          >
-            <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="M3 7l9 6 9-6" />
-            </svg>
-            Contact me
-          </a>
+          <p className="mt-5 text-[20px] leading-snug font-bold">Cooked up by {BRAND.maker}.</p>
+          <p className="mt-1 max-w-[34ch] text-[17px] leading-snug text-chalk/80">No servers were harmed (or used) in the making of this site.</p>
+          <div className="mt-5 flex items-center gap-3">
+            <a
+              href={contactHref()}
+              className="inline-flex h-12 items-center gap-2 rounded-lg bg-gold px-6 text-[17px] font-bold text-case-ink hover:brightness-105"
+            >
+              <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="M3 7l9 6 9-6" />
+              </svg>
+              Contact me
+            </a>
+            <LinkedInLink className="size-12 rounded-lg border border-chalk/40 text-chalk hover:border-gold hover:text-gold" />
+          </div>
           <p className="mt-2 text-[14px] text-chalk/70">{BRAND.contactEmail}</p>
         </div>
         <nav aria-label="Small print" className="flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
@@ -397,5 +400,23 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
       </summary>
       <p className="max-w-[62ch] pb-5 text-[16px] leading-relaxed text-chalk/80">{children}</p>
     </details>
+  );
+}
+
+/** The maker's LinkedIn profile, as an icon. Opens in a new tab and sends nothing. */
+function LinkedInLink({ className = '' }: { className?: string }) {
+  return (
+    <a
+      href={BRAND.linkedin}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${BRAND.maker} on LinkedIn (opens in a new tab)`}
+      title="LinkedIn"
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
+        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+      </svg>
+    </a>
   );
 }

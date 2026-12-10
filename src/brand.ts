@@ -7,6 +7,7 @@ export const BRAND = {
   /** Who made it, and how to reach them. Shown in the footer. */
   maker: 'Tejas Pande',
   contactEmail: 'tejaspande1195@gmail.com',
+  linkedin: 'https://in.linkedin.com/in/tejaspande24',
   /** The home page heading. */
   headline: 'Black it out. For real.',
 } as const;
