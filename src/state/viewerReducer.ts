@@ -25,6 +25,8 @@ export type ViewerAction =
   | { type: 'zoomIn' }
   | { type: 'zoomOut' }
   | { type: 'zoomFit' }
+  /** A pinch or a preset: any zoom, kept in range. Close to fit width snaps to it. */
+  | { type: 'setZoom'; zoom: number }
   | { type: 'pageVisible'; page: number };
 
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -56,5 +58,9 @@ export function viewerReducer(state: ViewerState, action: ViewerAction): ViewerS
     }
     case 'zoomFit':
       return { ...state, zoom: 1 };
+    case 'setZoom': {
+      const z = clamp(action.zoom, MIN_ZOOM, MAX_ZOOM);
+      return { ...state, zoom: Math.abs(z - 1) < 0.08 ? 1 : Math.round(z * 100) / 100 };
+    }
   }
 }

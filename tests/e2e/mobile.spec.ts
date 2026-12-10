@@ -282,3 +282,44 @@ test('on a phone, the finished screen is one compact bar and the pages scroll do
   await report.getByRole('button', { name: 'Done' }).tap();
   await expect(report).toBeHidden();
 });
+
+test('on a phone, pinching zooms the pages (not the site) and draws nothing; the top-right chip has presets', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  const pageOne = await expectPageRendered(page, 1);
+  const chip = page.getByTestId('zoom-chip');
+  await expect(chip).toHaveText('100%');
+  const before = (await pageOne.boundingBox())!;
+  const b = (await page.getByTestId('redaction-layer-1').boundingBox())!;
+  const cx = b.x + b.width / 2;
+  const cy = b.y + 200;
+  const cdp = await page.context().newCDPSession(page);
+  const fingers = (gap: number) => [
+    { x: cx - gap, y: cy, id: 1 },
+    { x: cx + gap, y: cy, id: 2 },
+  ];
+  // The first finger lands a moment before the second, as real fingers do.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 40, y: cy, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+  for (let gap = 50; gap <= 100; gap += 10) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(gap) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  await expect(chip).toHaveText('250%');
+  await expect.poll(async () => (await pageOne.boundingBox())!.width).toBeGreaterThan(before.width * 2.3);
+  await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
+  // The site itself didn't zoom.
+  expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+
+  await chip.tap();
+  await page.getByRole('button', { name: 'Fit width' }).tap();
+  await expect(chip).toHaveText('100%');
+  await expect.poll(async () => Math.round((await pageOne.boundingBox())!.width)).toBe(Math.round(before.width));
+  await chip.tap();
+  await page.getByRole('button', { name: '200%' }).tap();
+  await expect(chip).toHaveText('200%');
+  // And + / − either side step through the sizes.
+  await page.getByRole('button', { name: 'Zoom in' }).tap();
+  await expect(chip).toHaveText('300%');
+  await page.getByRole('button', { name: 'Zoom out' }).tap();
+  await page.getByRole('button', { name: 'Zoom out' }).tap();
+  await expect(chip).toHaveText('150%');
+});

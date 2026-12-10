@@ -25,4 +25,11 @@ describe('viewer reducer', () => {
     const zoomed = viewerReducer(viewerReducer(start, { type: 'zoomIn' }), { type: 'next' });
     expect(viewerReducer(zoomed, { type: 'reset', pageCount: 7 })).toEqual({ pageCount: 7, currentPage: 0, zoom: 1 });
   });
+
+  it('setZoom keeps a pinch in range and snaps near fit width', () => {
+    expect(viewerReducer(start, { type: 'setZoom', zoom: 2.345 }).zoom).toBe(2.35);
+    expect(viewerReducer(start, { type: 'setZoom', zoom: 9 }).zoom).toBe(4);
+    expect(viewerReducer(start, { type: 'setZoom', zoom: 0.1 }).zoom).toBe(0.5);
+    expect(viewerReducer(start, { type: 'setZoom', zoom: 1.05 }).zoom).toBe(1);
+  });
 });

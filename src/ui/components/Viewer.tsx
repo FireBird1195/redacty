@@ -31,6 +31,7 @@ import { RememberSetting } from './RememberSetting';
 import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
 import { ReviewCarousel } from './ReviewCarousel';
+import { gesture } from '../gesture';
 import { ConfirmDialog } from './ConfirmDialog';
 import { btn } from '../kit';
 import { Icon, type IconName } from '../Icon';
@@ -362,6 +363,76 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     return () => ro.disconnect();
   }, []);
 
+  // Phones: two fingers pinch to zoom. While the fingers move, the pages are
+  // only stretched (cheap); when they lift, the zoom is applied for real and
+  // the spot between the fingers is kept in place.
+  const column = useRef<HTMLDivElement>(null);
+  const zoomNow = useRef(viewer.zoom);
+  useEffect(() => {
+    zoomNow.current = viewer.zoom;
+  });
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let pinch: { dist: number; zoom: number; x: number; y: number; left: number; top: number } | null = null;
+    let ratio = 1;
+    const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      gesture.pinching = true;
+      const box = el.getBoundingClientRect();
+      pinch = {
+        dist: spread(e.touches) || 1,
+        zoom: zoomNow.current,
+        x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - box.left,
+        y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - box.top,
+        left: el.scrollLeft,
+        top: el.scrollTop,
+      };
+      ratio = 1;
+      const c = column.current;
+      if (c) c.style.transformOrigin = `${pinch.left + pinch.x}px ${pinch.top + pinch.y}px`;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length < 2) return;
+      e.preventDefault();
+      ratio = Math.min(MAX_ZOOM / pinch.zoom, Math.max(MIN_ZOOM / pinch.zoom, spread(e.touches) / pinch.dist));
+      if (column.current) column.current.style.transform = `scale(${ratio})`;
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) gesture.pinching = false;
+      if (!pinch || e.touches.length >= 2) return;
+      const p = pinch;
+      pinch = null;
+      if (column.current) column.current.style.transform = '';
+      dispatch({ type: 'setZoom', zoom: p.zoom * ratio });
+      // After the pages are re-laid out at the new size, keep the pinched spot under the fingers.
+      const applied = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, p.zoom * ratio)) / p.zoom;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          el.scrollLeft = (p.left + p.x) * applied - p.x;
+          el.scrollTop = (p.top + p.y) * applied - p.y;
+        }),
+      );
+    };
+    // Safari's own pinch gesture would zoom the whole site instead.
+    const stopSafari = (e: Event) => e.preventDefault();
+    el.addEventListener('touchstart', onStart, { passive: false });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('gesturestart', stopSafari);
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('gesturestart', stopSafari);
+      gesture.pinching = false;
+    };
+  }, []);
+
   // Keep "Page X of Y" in sync with whichever page is most visible.
   // Pages are only in the DOM once the width is known, so watch them from then.
   const laidOut = availableWidth > 0;
@@ -635,6 +706,12 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       </div>
 
       <div className="relative flex min-h-0 flex-1">
+        <ZoomChip
+          zoom={viewer.zoom}
+          onZoom={(z) => dispatch({ type: 'setZoom', zoom: z })}
+          onIn={() => dispatch({ type: 'zoomIn' })}
+          onOut={() => dispatch({ type: 'zoomOut' })}
+        />
         {/* Page thumbnails: a side column on larger screens. Phones open them
             from the page picker at the bottom. */}
         <aside
@@ -650,6 +727,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           data-testid="page-scroller"
           // Reachable by keyboard so the arrow keys scroll the pages.
           tabIndex={0}
+          // Fingers scroll; a pinch is ours (zooms the pages, not the whole site).
+          style={{ touchAction: 'pan-x pan-y' }}
           role="region"
           aria-label="Document pages"
           onClick={(e) => {
@@ -658,7 +737,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           }}
         >
           {columnWidth > 0 && (
-            <div className="flex w-max min-w-full flex-col items-center gap-6 py-6" style={{ paddingInline: SIDE_PADDING }}>
+            <div ref={column} className="flex w-max min-w-full flex-col items-center gap-6 py-6" style={{ paddingInline: SIDE_PADDING }}>
               {savedWork && (
                 <div
                   role="region"
@@ -967,6 +1046,57 @@ function useScrollHint() {
   const fade = `linear-gradient(to right, ${edges.start ? 'transparent, black 40px' : 'black'}, ${edges.end ? 'black calc(100% - 48px), transparent' : 'black'})`;
   const style = edges.start || edges.end ? { maskImage: fade, WebkitMaskImage: fade } : undefined;
   return { ref, update, style, edges };
+}
+
+/** Phones: zoom out / how far / zoom in, top right, with a few presets behind the number. Pinch for anything in between. */
+function ZoomChip({ zoom, onZoom, onIn, onOut }: { zoom: number; onZoom: (zoom: number) => void; onIn: () => void; onOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const presets = [
+    { zoom: 1, label: 'Fit width' },
+    { zoom: 1.5, label: '150%' },
+    { zoom: 2, label: '200%' },
+    { zoom: 3, label: '300%' },
+  ];
+  return (
+    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 md:hidden">
+      <div className="flex h-9 items-center rounded-full bg-night/85 text-chalk shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-sm">
+        <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={onOut} className="grid h-9 w-9 place-items-center rounded-l-full disabled:opacity-40">
+          <Icon name="zoomOut" className="size-[18px]" />
+        </button>
+        <button
+          type="button"
+          data-testid="zoom-chip"
+          aria-expanded={open}
+          aria-label={`Zoom ${Math.round(zoom * 100)}%. Pick a size`}
+          onClick={() => setOpen((o) => !o)}
+          className="h-9 min-w-12 px-1 font-mono text-[13px] tabular-nums"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={onIn} className="grid h-9 w-9 place-items-center rounded-r-full disabled:opacity-40">
+          <Icon name="zoomIn" className="size-[18px]" />
+        </button>
+      </div>
+      {open && (
+        <div role="group" aria-label="Zoom presets" className="fade-in flex flex-col overflow-hidden rounded-lg bg-paper shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
+          {presets.map((p) => (
+            <button
+              key={p.zoom}
+              type="button"
+              aria-pressed={Math.abs(zoom - p.zoom) < 0.01}
+              onClick={() => {
+                onZoom(p.zoom);
+                setOpen(false);
+              }}
+              className="h-11 px-4 text-left text-[14px] hover:bg-shade aria-pressed:font-semibold"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Page by page, then top to bottom and left to right, the way the page is read. */

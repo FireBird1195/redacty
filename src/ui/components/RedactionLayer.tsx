@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Icon } from '../Icon';
+import { gesture } from '../gesture';
 import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedRect, type Point } from '../../geometry/coords';
 import { adjustRect, type Handle } from '../../geometry/adjust';
 import type { PageInfo } from '../../types/pdf';
@@ -104,7 +105,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   }
 
   function handleDown(e: PointerEvent<HTMLDivElement>) {
-    if (!drawMode || e.button !== 0 || e.target !== layer.current) return;
+    if (!drawMode || e.button !== 0 || e.target !== layer.current || gesture.pinching) return;
     e.preventDefault();
     // Keep receiving moves even if the finger/mouse leaves the page mid-drag.
     try {
@@ -118,11 +119,14 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
 
   function handleMove(e: PointerEvent<HTMLDivElement>) {
     if (!start.current) return;
+    // A second finger came down: this is a pinch, not a box.
+    if (gesture.pinching) return handleCancel();
     setDraft(rectFromPoints(start.current, pointFrom(e)));
   }
 
   function handleUp(e: PointerEvent<HTMLDivElement>) {
     if (!start.current) return;
+    if (gesture.pinching) return handleCancel();
     const displayed = rectFromPoints(start.current, pointFrom(e));
     start.current = null;
     setDraft(null);
