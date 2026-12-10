@@ -1,0 +1,134 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { BRAND, contactHref } from '../../brand';
+import { Tag } from './caseKit';
+
+/**
+ * The small print, as cream sheets on the desk: the privacy policy and the
+ * open-source licences. Plain language; nothing here promises more than the
+ * app does.
+ */
+export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose: () => void }) {
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeBtn.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const title = doc === 'policy' ? 'Privacy policy' : 'Credits';
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
+        <div className="bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Tag>{doc === 'policy' ? 'The small print' : 'Credits'}</Tag>
+              <h1 id="info-title" className="mt-3 text-[32px] leading-tight font-extrabold tracking-[-0.03em]">
+                {title}
+              </h1>
+            </div>
+            <button
+              ref={closeBtn}
+              type="button"
+              onClick={onClose}
+              className="h-10 shrink-0 rounded-md border-2 border-case-ink px-4 font-semibold hover:bg-case-ink hover:text-cream"
+            >
+              Close
+            </button>
+          </div>
+          <div className="mt-6 space-y-6 text-[16px] leading-relaxed">{doc === 'policy' ? <Policy /> : <Licences />}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="text-[19px] font-bold">{title}</h2>
+      <div className="mt-2 space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function Policy() {
+  return (
+    <>
+      <p className="tw-label text-[11px] text-case-ink-2">Last updated 10 December 2026</p>
+      <p>
+        Short version: {BRAND.name} doesn't collect your files or anything about you. It has no accounts, no analytics and no
+        advertising.
+      </p>
+      <Part title="Your PDF">
+        <p>
+          Your PDF is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
+          When you close it or leave the page, it's gone from memory. The page's security policy stops it from contacting any
+          other website.
+        </p>
+      </Part>
+      <Part title="What is stored on your device">
+        <p>
+          Nothing, unless you switch on "Remember my boxes". Then your browser keeps the positions of your boxes and a
+          fingerprint of the file (a code that can't be turned back into the file) for 7 days, so you can pick up where you
+          left off. Never the PDF, its text or any detected values. You can clear it from the same setting.
+        </p>
+      </Part>
+      <Part title="What the website host sees">
+        <p>
+          Like any website, the server that delivers these pages receives standard technical information when you load them,
+          such as your IP address and browser type. That is handled by the hosting provider under its own policy. It never
+          includes your PDF.
+        </p>
+      </Part>
+      <Part title="Emails you send">
+        <p>
+          "Contact me" and "What did we miss?" open your own email app with a short message ready. Nothing from your document
+          is included, and nothing is sent until you press send. If you write, your email is used only to reply to you.
+        </p>
+      </Part>
+      <Part title="Questions">
+        <p>
+          Write to{' '}
+          <a href={contactHref(`${BRAND.name} privacy question`)} className="font-semibold underline underline-offset-4">
+            {BRAND.contactEmail}
+          </a>
+          . If this policy changes, the date at the top changes too.
+        </p>
+      </Part>
+    </>
+  );
+}
+
+const LIBS: { name: string; use: string; licence: string }[] = [
+  { name: 'PDF.js', use: 'Opens and draws PDF pages', licence: 'Apache-2.0' },
+  { name: 'pdf-lib (Cantoo fork)', use: 'Builds the redacted PDF', licence: 'MIT' },
+  { name: 'Tesseract.js', use: 'Reads text inside images (OCR)', licence: 'Apache-2.0' },
+  { name: 'Tesseract English data', use: 'Language data for OCR', licence: 'Apache-2.0' },
+  { name: 'zxing-wasm', use: 'Reads QR codes and barcodes', licence: 'MIT' },
+  { name: 'React', use: 'The interface', licence: 'MIT' },
+  { name: 'Inter Tight', use: 'Main typeface', licence: 'OFL-1.1' },
+  { name: 'Courier Prime', use: 'Typewriter labels', licence: 'OFL-1.1' },
+];
+
+function Licences() {
+  return (
+    <>
+      <p>
+        {BRAND.name} stands on the shoulders of these open-source projects. Every one of them is bundled and served
+        from this site, never from a third-party server.
+      </p>
+      <dl className="border-t-2 border-case-ink">
+        {LIBS.map((l) => (
+          <div key={l.name} className="dash-rule grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-3">
+            <dt className="font-semibold">{l.name}</dt>
+            <dd className="tw-label row-span-2 self-center text-[11px] text-case-ink-2">{l.licence}</dd>
+            <dd className="text-[15px] text-case-ink-2">{l.use}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>Full licence texts are in each project's own repository. Thank you to everyone who builds these in the open.</p>
+    </>
+  );
+}

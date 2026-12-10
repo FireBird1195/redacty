@@ -46,7 +46,7 @@ test('the Content Security Policy blocks connections to other servers', async ({
 
 test('the app keeps working offline once loaded', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Redact a PDF without uploading it.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
   // Warm up the worker and PDF.js assets, as a user would by opening a first file.
   await page.getByTestId('file-input').setInputFiles(
     (await import('./helpers.ts')).fixturePath('01-one-page-text.pdf'),
@@ -75,7 +75,7 @@ test('nothing about the document is stored in the browser', async ({ page }) => 
 
 test('works offline even if the connection drops before the first file is opened', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Redact a PDF without uploading it.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
   // Background warm-up downloads the editor, PDF engine and writer.
   await page.waitForLoadState('networkidle');
   await context.setOffline(true);

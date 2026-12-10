@@ -26,14 +26,15 @@ export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress
   const pages = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="presentation">
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-night/80 sm:items-center sm:p-4" role="presentation">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-title"
-        className="fade-in max-h-[92vh] w-full max-w-md overflow-y-auto bg-paper p-6 shadow-[0_8px_32px_rgb(0_0_0/0.2)] sm:rounded-[var(--radius-ctl)]"
+        className="fade-in max-h-[92vh] w-full max-w-md overflow-y-auto border-t-[6px] border-manila bg-paper p-6 shadow-[0_20px_48px_rgb(0_0_0/0.45)]"
       >
-        <h2 id="export-title" className="text-lg font-semibold">
+        <p className="tw-label text-ink-2">Final step</p>
+        <h2 id="export-title" className="mt-1 text-[22px] font-bold tracking-[-0.012em]">
           Create redacted PDF
         </h2>
 
@@ -51,15 +52,42 @@ export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress
           </>
         ) : running ? (
           <div className="mt-4" role="status" aria-live="polite">
-            <p data-testid="export-progress">
+            <p data-testid="export-progress" className="sr-only">
               {progress.phase === 'rendering'
                 ? `Redacting page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
                 : progress.phase === 'building'
                   ? 'Building the new PDF…'
                   : 'Checking the new file…'}
             </p>
+            {/* Labour illusion, honestly: the three real stages, ticked off as they finish. */}
+            <ol aria-hidden className="space-y-2.5">
+              {(
+                [
+                  ['rendering', `Burning boxes into page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`, 'Boxes burned into every page'],
+                  ['building', 'Building the new PDF', 'New PDF built'],
+                  ['verifying', 'Checking the new file', 'Checked'],
+                ] as const
+              ).map(([phase, doing, done], i) => {
+                const order = ['rendering', 'building', 'verifying'];
+                const at = order.indexOf(progress.phase);
+                const state = i < at ? 'done' : i === at ? 'doing' : 'todo';
+                return (
+                  <li key={phase} className={`flex items-center gap-3 ${state === 'todo' ? 'text-ink-2/70' : ''}`}>
+                    <span
+                      className={[
+                        'flex size-6 shrink-0 items-center justify-center rounded-full border-2 text-[13px] font-bold',
+                        state === 'done' ? 'stamp-in border-teal bg-teal text-white [--stamp-rot:0deg]' : state === 'doing' ? 'border-ink' : 'border-rule',
+                      ].join(' ')}
+                    >
+                      {state === 'done' ? '✓' : state === 'doing' ? <span className="size-2 rounded-full bg-ink" /> : ''}
+                    </span>
+                    <span className={state === 'doing' ? 'font-semibold' : ''}>{state === 'done' ? done : `${doing}…`}</span>
+                  </li>
+                );
+              })}
+            </ol>
             {/* The progress bar is a redaction bar being drawn. */}
-            <div className="mt-3 h-3 bg-desk">
+            <div className="mt-4 h-3 bg-shade">
               <div className="h-full bg-redact transition-[width] duration-150" style={{ width: `${fraction * 100}%` }} />
             </div>
             <div className="mt-6 flex justify-end">
@@ -109,7 +137,7 @@ export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress
               <button type="button" onClick={onClose} className={btn.quiet}>
                 Cancel
               </button>
-              <button type="button" onClick={() => onStart(quality)} className={btn.primary}>
+              <button type="button" onClick={() => onStart(quality)} className={btn.gold}>
                 Create redacted PDF
               </button>
             </div>

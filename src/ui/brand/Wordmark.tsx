@@ -1,19 +1,19 @@
 import { BRAND } from '../../brand';
 
 /**
- * The wordmark is itself redacted: the first three letters in ink, the rest
- * under a solid black bar. The bar is the product, so it is the brand too.
- * Screen readers get the full name.
+ * The wordmark shows the whole name, with the second half inside a black
+ * redaction bar: white letters and a dotted outline, like a box that has
+ * been marked but you can still see what it covers. Screen readers get the
+ * name as one word.
  */
 export function Wordmark({ className = '' }: { className?: string }) {
   const shown = BRAND.name.slice(0, 3);
   const hidden = BRAND.name.slice(3);
   return (
-    <span className={`inline-flex items-baseline text-[19px] font-bold tracking-[-0.01em] ${className}`} aria-label={BRAND.name} role="img">
+    <span className={`inline-flex items-center text-[19px] leading-none font-extrabold tracking-[-0.01em] ${className}`} aria-label={BRAND.name} role="img">
       <span aria-hidden>{shown}</span>
-      <span aria-hidden className="relative">
-        <span className="invisible">{hidden}</span>
-        <span className="absolute inset-x-0 top-[0.18em] bottom-[0.08em] bg-redact" />
+      <span aria-hidden className="ml-[0.06em] rounded-[2px] bg-redact px-[3px] py-[3px]">
+        <span className="block rounded-[1px] border border-dashed border-white/80 px-[0.18em] pt-[0.1em] pb-[0.14em] text-white">{hidden}</span>
       </span>
     </span>
   );

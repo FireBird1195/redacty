@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { openPdf, type OpenedPdf } from '../../pdf/load';
 import type { ExportResult } from '../../types/export';
@@ -75,10 +75,11 @@ export function OutputPreview({ result, onBack }: Props) {
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
-      <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-3 sm:px-6">
+      <div className="ed-dark flex flex-wrap items-center gap-3 border-b border-black/40 bg-night px-4 py-3 sm:px-6">
         <div className="mr-auto min-w-0">
-          <h2 className="text-lg font-semibold">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
-          <p className="truncate text-[13px] text-ink-2">
+          {passed && <p className="tw-label text-gold">Case closed</p>}
+          <h2 className="text-lg font-bold tracking-[-0.012em]">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
+          <p className="truncate font-mono text-[13px] text-ink-2">
             {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
         </div>
@@ -86,7 +87,7 @@ export function OutputPreview({ result, onBack }: Props) {
           Back to editing
         </button>
         {passed && (
-          <a href={url} download={result.fileName} data-testid="download" className={btn.primary}>
+          <a href={url} download={result.fileName} data-testid="download" className={`${btn.gold} h-10 px-5`}>
             <Icon name="download" className="size-[18px]" />
             Download
           </a>
@@ -96,39 +97,59 @@ export function OutputPreview({ result, onBack }: Props) {
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
           aria-labelledby="report-title"
-          className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-rule p-4 sm:p-6 md:max-h-none md:w-[380px] md:border-r md:border-b-0"
+          className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila p-4 sm:p-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0"
           data-testid="verification"
         >
-          <h3 id="report-title" className="font-semibold">
-            Verification report
-          </h3>
-          <p className={['mt-1', passed ? 'text-pass' : 'text-error'].join(' ')}>
-            {passedCount} of {checks.length} checks passed
-          </p>
-          <p className="mt-1 text-[13px] text-ink-2">The new file was reopened in this tab and tested before you could download it.</p>
-          <dl className="mt-4 border-t border-rule">
-            {checks.map((c) => (
-              <div key={c.id} className="flex gap-3 border-b border-rule py-2.5" data-check={c.id} data-passed={c.passed}>
-                <span className={['mt-0.5 shrink-0', c.passed ? 'text-pass' : 'text-error'].join(' ')}>
-                  <Icon name={c.passed ? 'check' : 'cross'} className="size-[18px]" />
-                  <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
+          {/* The report is a till receipt: each check prints in turn, then the stamp lands (peak-end). */}
+          <div className="receipt relative bg-white px-4 pt-5 pb-7 font-mono text-[14px] shadow-[0_6px_16px_rgb(0_0_0/0.15)]">
+            <h3 id="report-title" className="text-[13px] font-bold tracking-[0.16em] uppercase">
+              Verification report
+            </h3>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className={['font-bold', passed ? 'text-pass' : 'text-error'].join(' ')}>
+                {passedCount} of {checks.length} checks passed
+              </p>
+              {passed && (
+                <span
+                  aria-hidden
+                  className="stamp stamp-in pointer-events-none inline-block shrink-0 text-[14px] !text-teal select-none"
+                  style={{ animationDelay: `${checks.length * 110 + 150}ms` }}
+                >
+                  Passed
                 </span>
-                <div className="min-w-0">
-                  <dt className="font-medium">{CHECK_NAMES[c.id] ?? c.label}</dt>
-                  <dd className={c.passed ? 'text-ink-2' : 'text-error'}>{resultText(c)}</dd>
+              )}
+            </div>
+            <p className="mt-1 font-sans text-[13px] text-ink-2">The new file was reopened in this tab and tested before you could download it.</p>
+            <dl className="mt-3 border-t border-dashed border-ink/40">
+              {checks.map((c, i) => (
+                <div
+                  key={c.id}
+                  className="rise-in flex gap-3 border-b border-dashed border-ink/25 py-2.5"
+                  style={{ '--i': i } as CSSProperties}
+                  data-check={c.id}
+                  data-passed={c.passed}
+                >
+                  <span className={['mt-0.5 shrink-0', c.passed ? 'text-pass' : 'text-error'].join(' ')}>
+                    <Icon name={c.passed ? 'check' : 'cross'} className="size-[18px]" />
+                    <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</dt>
+                    <dd className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</dd>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </dl>
+              ))}
+            </dl>
+          </div>
           <div className="mt-4 flex items-center gap-3">
-            <button type="button" onClick={copyReport} className={`${btn.secondary} ${btn.small}`}>
+            <button type="button" onClick={copyReport} className={`${btn.secondary} ${btn.small} bg-cream`}>
               Copy report
             </button>
             <span role="status" className="text-[13px] text-ink-2">
-              {copied ? 'Copied' : ''}
+              {copied ? <span className="fade-in inline-block font-semibold text-pass">✓ Copied</span> : ''}
             </span>
           </div>
-          <p className="mt-4 text-[13px] text-ink-2">
+          <p className="mt-4 text-[14px] text-ink-2">
             These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
             sensitive. Look through every page on the right before sharing.
           </p>
@@ -143,7 +164,7 @@ export function OutputPreview({ result, onBack }: Props) {
                 const scale = fitWidthScale(p, column);
                 const s = displayedSizePt(p);
                 return (
-                  <div key={p.index} data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_1px_2px_rgb(0_0_0/0.1),0_4px_14px_rgb(0_0_0/0.08)]">
+                  <div key={p.index} data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
                     <PageView proxy={doc.proxy} page={p} cssWidth={s.width * scale} cssHeight={s.height * scale} scale={scale} scrollRoot={scroller} />
                   </div>
                 );

@@ -23,8 +23,9 @@ screenshot. "Decision" notes are things to decide, not bugs.
 
 | # | Do this | Expected |
 |---|---|---|
-| 1.1 | Open the site | Heading "Redact a PDF without uploading it.", a blank-page drop area, "How to check this yourself" with four claims |
-| 1.1b | Click "Try a sample payslip" | The invented payslip opens and 10 suggestions appear (name, DOB, PAN, Aadhaar, phone, email, address, employee ID, UAN, bank account) |
+| 1.1 | Open the site | Heading "Black it out. For real.", one big "Choose a PDF" box, then four short sections (the problem, how it works, why it's safe, who it's for), FAQ and a "Contact me" footer |
+| 1.1b | Click "a villain's payslip" | The invented payslip opens and 10 suggestions appear (name, DOB, PAN, Aadhaar, phone, email, address, employee ID, UAN, bank account) |
+| 1.1c | Click "a biryani-heavy bank statement" | The invented statement opens and 12 suggestions appear, including 5 UPI IDs |
 | 1.2 | Drag `01-one-page-text.pdf` onto the drop area | Opens the editor with the page shown |
 | 1.3 | Click the drop area and pick `02-multi-page.pdf` | Opens; "Page 1 of 5" |
 | 1.4 | Open `14-not-a-pdf.pdf` | "This doesn't look like a PDF" with a hint; you can pick another file |

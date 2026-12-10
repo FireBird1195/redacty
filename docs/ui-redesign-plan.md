@@ -20,7 +20,7 @@ documents, and that never claims more than it does.
 
 | Screen | What it has |
 |---|---|
-| Home | Left-aligned heading "Redact a PDF without uploading it.", a blank-page drop target, "Try a sample payslip" (invented details), and "How to check this yourself": four claims, each with a way to verify it |
+| Home (case-file, Dec 2026) | Centred "Black it out. For real.", one manila drop box, two parody samples, four pitch-deck slides with drawn infographics, FAQ, quirky footer with "Contact me" |
 | Workspace top bar | Wordmark, Close, file name, page navigation, undo/redo, "How privacy works", "Export redacted PDF" |
 | Tools bar | Select / Draw boxes, More tools (Add box, Clear page, Clear all), box count, zoom, Pages and Review toggles |
 | Review list | Values in full, grouped by type with the reason ("checksum valid", "next to its label", "format matches"); checkboxes, Redact selected / Redact all, Next finding, Scan again (keeps your decisions) |
@@ -36,3 +36,18 @@ documents, and that never claims more than it does.
 - WCAG AA contrast for every text colour on every background it sits on (lowest: 5.3:1), and 3:1 for control
   outlines and the suggestion outline.
 - Screenshots at 1440, 1280, 768 and 390 px in [`screenshots/`](screenshots/) (`node scripts/screenshots.mjs`).
+
+## Case-file round 2: micro-interactions
+
+Each animation maps to one growth.design idea; all are off under reduced motion.
+
+| Where | What moves | Idea |
+| --- | --- | --- |
+| Home drop box | Hovering previews a line going black | Feedforward |
+| Home receipt | Checks tick in as it scrolls into view, then a "Passed" stamp lands | Labour illusion, peak-end |
+| Opening a file | A page with a scanning line: "Reading it on this device" | Labour illusion |
+| Drag a file anywhere | Gold marching-dash card | Feedback |
+| New redaction box | Drawn left to right like a marker | Feedback loop |
+| Review panel | Bar fills as findings are decided, turns teal at 100% | Goal gradient |
+| Export | The three real stages tick off in order | Labour illusion (honest: real stages only) |
+| Verification report | Rows print in turn, "Passed" stamp lands last; "Copied" confirms | Peak-end, feedback |
