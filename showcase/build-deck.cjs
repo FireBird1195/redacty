@@ -145,7 +145,7 @@ const ICONS = {
     const s = pres.addSlide({ masterName: 'DESK' });
     tag(s, 'CASE #001', 0.6, 0.6, true);
     wordmark(s, 0.6, 1.35, 1.25);
-    s.addText('Black it out.\nFor real.', { x: 0.6, y: 2.75, w: 6.4, h: 2.4, fontFace: SANS, fontSize: 58, bold: true, color: K.chalk, valign: 'top', margin: 0, paraSpaceAfter: 0, isTextBox: true, objectName: 'Title' });
+    s.addText("Share what's needed.\nNothing more.", { x: 0.6, y: 2.75, w: 6.4, h: 2.4, fontFace: SANS, fontSize: 46, bold: true, color: K.chalk, valign: 'top', margin: 0, paraSpaceAfter: 0, isTextBox: true, objectName: 'Title' });
     body(s, 'A free PDF redaction tool that never uploads your file.', 0.6, 5.25, 5.9, 1.0, { size: 22, color: K.chalkDim });
     stamp(s, 'NOTHING\nUPLOADED', 3.9, 6.55, 2.6, 1.15, K.gold, -8);
     s.addText('Swipe  →', { x: 0.6, y: 7.2, w: 2.5, h: 0.4, fontFace: TYPE, fontSize: 15, bold: true, color: K.chalk, charSpacing: 2, margin: 0, isTextBox: true });
@@ -318,7 +318,7 @@ const ICONS = {
     const stats = [
       ['0', 'files uploaded, ever'],
       ['6', 'safety checks on every export'],
-      ['280', 'automated tests'],
+      ['306', 'automated tests'],
       ['AA', 'colour contrast (WCAG)'],
     ];
     stats.forEach(([n, l], i) => {
@@ -334,7 +334,7 @@ const ICONS = {
     ];
     s.addText(notes.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < notes.length - 1 } })), { x: 0.6, y: 6.55, w: 6.3, h: 1.55, fontFace: SANS, fontSize: 14, color: K.chalk, paraSpaceAfter: 6, valign: 'top', margin: 0, isTextBox: true });
     s.addText('React · TypeScript · PDF.js · pdf-lib · Tesseract OCR · Playwright', { x: 0.6, y: 8.15, w: 6.3, h: 0.35, fontFace: TYPE, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
-    s.addNotes('Craft: 195 unit tests and 85 browser tests at the time of writing. Contrast checked against WCAG AA.');
+    s.addNotes('Craft: 218 unit tests and 88 browser tests at the time of writing. Contrast checked against WCAG AA.');
   }
 
   // 9. Close ────────────────────────────────────────────────────────────────

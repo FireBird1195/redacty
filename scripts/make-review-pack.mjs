@@ -5,14 +5,18 @@
 //   node scripts/make-review-pack.mjs
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
-const DOCS = ['REVIEW-BRIEF.md', 'REVIEW-LOG.md', 'docs/architecture.md'];
+const DOCS = ['REVIEW-BRIEF.md', 'REVIEW-LOG.md', 'docs/architecture.md', 'docs/deploy.md'];
 const SOURCE = [
+  'package.json',
+  '.github/workflows/ci.yml',
   'vite.config.ts',
   'src/main.tsx',
   'src/pdf/load.ts',
   'src/state/useDocument.ts',
   'src/state/rememberBoxes.ts',
   'src/state/useBarcodeScan.ts',
+  'src/detect/normalize.ts',
+  'src/detect/match.ts',
   'src/detect/rules.ts',
   'src/detect/validators.ts',
   'src/detect/ocrScan.ts',
@@ -23,6 +27,9 @@ const SOURCE = [
   'src/export/build.ts',
   'src/export/verify.ts',
   'src/export/outputName.ts',
+  'src/geometry/coords.ts',
+  'src/ui/components/Viewer.tsx',
+  'src/ui/components/SuggestionsPanel.tsx',
   'src/ui/components/ExportDialog.tsx',
   'src/ui/components/OutputPreview.tsx',
   'src/ui/components/ShareBar.tsx',
@@ -31,8 +38,18 @@ const SOURCE = [
   'src/lib/leaveGuard.ts',
   'src/lib/newId.ts',
 ];
+/** Tests added or changed in review rounds, shown in full rather than by name only. */
+const TESTS_IN_FULL = [
+  'tests/unit/round2Rules.test.ts',
+  'tests/unit/verifyFixtures.test.ts',
+  'tests/unit/barcodeScan.test.ts',
+  'tests/e2e/review-fixes.spec.ts',
+  'tests/e2e/privacy.spec.ts',
+];
+/** The runners' own output, saved by: npx vitest run --reporter=verbose > test-output/unit.txt, and npx playwright test --reporter=list > test-output/e2e.txt */
+const RUNNER_OUTPUT = ['test-output/unit.txt', 'test-output/e2e.txt'];
 
-const fence = (file) => (file.endsWith('.tsx') ? 'tsx' : file.endsWith('.ts') ? 'ts' : '');
+const fence = (file) => (file.endsWith('.tsx') ? 'tsx' : file.endsWith('.ts') ? 'ts' : file.endsWith('.json') ? 'json' : file.endsWith('.yml') ? 'yaml' : '');
 const parts = [
   '# Redacty review pack',
   '',
@@ -45,7 +62,10 @@ for (const f of DOCS) parts.push(`---\n\n<!-- ${f} -->\n\n${readFileSync(f, 'utf
 parts.push('---\n\n# Source\n');
 for (const f of SOURCE) parts.push(`## \`${f}\`\n\n\`\`\`${fence(f)}\n${readFileSync(f, 'utf8').trimEnd()}\n\`\`\`\n`);
 
-parts.push('---\n\n# Every test, by name\n\nTests generated in a loop appear once here. The runners report 195 unit and 85 browser cases, all passing.\n');
+parts.push('---\n\n# Tests added in review rounds, in full\n');
+for (const f of TESTS_IN_FULL) parts.push(`## \`${f}\`\n\n\`\`\`ts\n${readFileSync(f, 'utf8').trimEnd()}\n\`\`\`\n`);
+
+parts.push('---\n\n# Every test, by name\n\nTests generated in a loop appear once here; the runner output below lists every case.\n');
 for (const dir of ['tests/unit', 'tests/e2e']) {
   for (const f of readdirSync(dir).filter((n) => /\.(spec|test)\.ts$/.test(n)).sort()) {
     const text = readFileSync(`${dir}/${f}`, 'utf8');
@@ -53,6 +73,10 @@ for (const dir of ['tests/unit', 'tests/e2e']) {
     parts.push(`## \`${dir}/${f}\` (${names.length})\n\n${names.join('\n')}\n`);
   }
 }
+
+const strip = (t) => t.replace(/\x1b\[[0-9;]*m/g, '');
+parts.push('---\n\n# Runner output, unedited (colour codes removed)\n');
+for (const f of RUNNER_OUTPUT) parts.push(`## \`${f}\`\n\n\`\`\`\n${strip(readFileSync(f, 'utf8')).trimEnd()}\n\`\`\`\n`);
 
 writeFileSync('REVIEW-PACK.md', parts.join('\n'));
 console.log(`wrote REVIEW-PACK.md (${Math.round(Buffer.byteLength(parts.join('\n')) / 1024)} KB)`);

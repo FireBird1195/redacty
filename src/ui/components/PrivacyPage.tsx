@@ -39,16 +39,17 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
         <Section title="Your file never leaves this device">
           <p>
             {BRAND.name} is a web page that does all its work inside your browser tab. There is no {BRAND.name} server that receives
-            files, no account, and no analytics. The page's security policy only lets it talk to the site it came from,
-            and the only things it fetches from there are its own program files.
+            files, no account, and no analytics. The page's security policy blocks it from talking to any other site, and
+            the site it comes from is plain files with nothing that could accept an upload. The only things the page fetches
+            from there are its own program files.
           </p>
           <Check>
             Open your browser's developer tools (F12), choose the Network tab, then open a PDF and redact it. You'll see
             the page's own files load. You won't see your PDF, its text, or anything about it being sent.
           </Check>
           <Check>
-            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Everything still works,
-            because nothing needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
+            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Opening, boxing and exporting
+            still work, because none of them needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
           </Check>
         </Section>
 

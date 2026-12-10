@@ -75,6 +75,8 @@ export function useDocument() {
     async (file: File) => {
       // Loading shows at once, and picking another file or closing while this
       // one is still being read cancels it.
+      // A new file replaces any password-protected one still waiting for its password.
+      pending.current = null;
       const controller = begin(file.name);
       try {
         // Check the size before reading, so a huge file is never loaded.

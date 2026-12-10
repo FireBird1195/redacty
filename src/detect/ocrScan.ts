@@ -81,6 +81,7 @@ export async function ocrDetect(
       const areas = (regions ?? [{ x: 0, y: 0, width: 1, height: 1 }]).map((r) => toDisplayedRect(r, page.rotation));
       const runs: TextRun[] = [];
       for (const a of areas) {
+        if (opts.signal?.aborted) throw new DOMException('OCR cancelled', 'AbortError');
         const sx = Math.max(0, Math.floor(a.x * W));
         const sy = Math.max(0, Math.floor(a.y * H));
         const sw = Math.min(W - sx, Math.ceil(a.width * W));

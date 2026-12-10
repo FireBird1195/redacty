@@ -88,7 +88,7 @@ test('closing with unsaved boxes asks first, and the logo does too', async ({ pa
 
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await dialog.getByRole('button', { name: 'Discard and close' }).click();
-  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
 });
 
 test('next finding jumps to it and highlights it', async ({ page }) => {
@@ -108,5 +108,5 @@ test('with no work yet, the logo goes straight to the home page', async ({ page 
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: 'Redacty home page' }).click();
-  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
 });

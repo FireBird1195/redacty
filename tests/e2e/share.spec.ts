@@ -36,7 +36,7 @@ test('WhatsApp and Gmail save the redacted file, open the app and say where to a
   await expect(share.getByRole('heading', { name: 'Send it' })).toBeVisible();
 
   const [dl] = await Promise.all([page.waitForEvent('download'), share.getByRole('button', { name: 'WhatsApp' }).click()]);
-  expect(dl.suggestedFilename()).toBe('05-fake-pii-redacted.pdf');
+  expect(dl.suggestedFilename()).toBe('redacted-document.pdf');
   await expect(share.getByRole('status')).toContainText('In WhatsApp, open a chat');
 
   // Already saved: Gmail opens without saving a second copy.
@@ -50,13 +50,12 @@ test('WhatsApp and Gmail save the redacted file, open the app and say where to a
   expect(second).toBe(false);
 
   // The links carry no file name or document details.
-  const email = share.getByRole('link', { name: 'Email' });
-  const href = (await email.getAttribute('href'))!;
-  expect(href).toMatch(/^mailto:\?subject=/);
-  for (const url of [...opened, href]) expect(decodeURIComponent(url)).not.toContain('fake-pii');
-  // Opening the mail app doesn't trip the "leave this page?" warning.
-  await email.click();
+  for (const url of opened) expect(decodeURIComponent(url)).not.toContain('fake-pii');
+  // Email saves nothing new (already saved), then opens the mail app without
+  // tripping the "leave this page?" warning.
+  await share.getByRole('button', { name: 'Email' }).click();
   await expect(share.getByRole('status')).toContainText('Attach it to the email');
+  await page.waitForTimeout(800);
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible();
   expect(dialogs).toEqual([]);
 });

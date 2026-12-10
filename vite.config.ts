@@ -7,8 +7,12 @@ import { defineConfig, type Plugin } from 'vite';
  * leaves your device".
  *
  * connect-src 'self' means scripts on this page can only talk to our own
- * origin, and our origin only serves static files. Even if a dependency tried
- * to upload something, the browser would block it.
+ * origin: the browser blocks any attempt to reach another site. It does NOT
+ * stop a request to our own origin, so the second half of the promise is
+ * that the origin is plain static files with nothing that accepts an upload
+ * (no server code, no functions), and the browser tests fail on any request
+ * that isn't a body-less GET. The policy and the static host together keep
+ * the file on the device; neither alone would.
  *
  * It is injected only into the production build, because Vite's dev server
  * needs inline scripts and a WebSocket for hot reloading.

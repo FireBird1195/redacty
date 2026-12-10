@@ -49,8 +49,8 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
         <section aria-labelledby="hero-title" className="mx-auto max-w-3xl px-5 pt-6 pb-16 text-center sm:px-8 sm:pt-12 sm:pb-24">
           <p className="tw-label text-gold">Free · No sign-up · Nothing uploaded</p>
           <h1 id="hero-title" className="mt-4 text-[44px] leading-[0.98] font-extrabold tracking-[-0.025em] sm:text-[72px]">
-            Black it out. <br className="sm:hidden" />
-            For real.
+            Share what's needed. <br className="sm:hidden" />
+            Nothing more.
           </h1>
           <p className="mx-auto mt-5 max-w-[40ch] text-[18px] leading-relaxed text-chalk/85 sm:text-[20px]">
             Hide your private details in any PDF before you share it. Your file never leaves your device.

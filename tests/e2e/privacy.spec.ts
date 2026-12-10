@@ -46,7 +46,7 @@ test('the Content Security Policy blocks connections to other servers', async ({
 
 test('the app keeps working offline once loaded', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
   // Warm up the worker and PDF.js assets, as a user would by opening a first file.
   await page.getByTestId('file-input').setInputFiles(
     (await import('./helpers.ts')).fixturePath('01-one-page-text.pdf'),
@@ -75,7 +75,7 @@ test('nothing about the document is stored in the browser', async ({ page }) => 
 
 test('works offline even if the connection drops before the first file is opened', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
   // Background warm-up downloads the editor, PDF engine and writer.
   await page.waitForLoadState('networkidle');
   await context.setOffline(true);
@@ -101,4 +101,58 @@ test('on a computer, reading scans works even if the connection drops before the
   await expect(panel.getByTestId('findings-summary')).not.toContainText('0 found', { timeout: 60_000 });
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await context.setOffline(false);
+});
+
+test('a whole journey sends nothing anywhere, and breaks no security rule', async ({ page, baseURL }) => {
+  // Open, detect, read images, redact, export, preview, download and share:
+  // every request must be a plain GET to the site itself, with no body.
+  const requests: Request[] = [];
+  page.on('request', (r) => requests.push(r));
+  const csp = collectCspViolations(page);
+  // Also listen in the page itself, which catches style rules the console may not show.
+  await page.addInitScript(() => {
+    (window as unknown as { cspv: string[] }).cspv = [];
+    document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { cspv: string[] }).cspv.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
+  await page.getByTestId('share').getByRole('button', { name: 'Gmail' }).click();
+
+  const origin = new URL(baseURL!).origin;
+  for (const r of requests) {
+    const url = new URL(r.url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') continue;
+    expect(url.origin, `unexpected request to ${r.url()}`).toBe(origin);
+    expect(['GET', 'HEAD'], `unexpected ${r.method()} to ${r.url()}`).toContain(r.method());
+    expect(r.postData() ?? '', `body sent to ${r.url()}`).toBe('');
+  }
+  expect(csp).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { cspv: string[] }).cspv)).toEqual([]);
+});
+
+test('React sets style values in a way the security policy allows (the export bar really moves)', async ({ page }) => {
+  // The policy forbids inline style attributes in the HTML. React writes styles
+  // through the style object instead, which the policy permits; this checks it.
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const viaObject = document.createElement('div');
+    viaObject.style.width = '37px';
+    document.body.append(viaObject);
+    const viaAttribute = document.createElement('div');
+    viaAttribute.setAttribute('style', 'width: 37px');
+    document.body.append(viaAttribute);
+    return [viaObject.getBoundingClientRect().width, viaAttribute.getBoundingClientRect().width];
+  });
+  expect(result[0]).toBe(37);
+  // If the second were 37 too, the policy would not be enforced at all.
+  expect(result[1]).not.toBe(37);
 });

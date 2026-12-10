@@ -29,7 +29,7 @@ Redacty:
 
 | Promise | Where it lives | How it's checked today |
 | --- | --- | --- |
-| The PDF never leaves the device | CSP `connect-src 'self'` (set in `vite.config.ts`, written to `dist/_headers`), no backend | `tests/e2e/privacy.spec.ts` and `security.spec.ts` record all requests; another test runs offline |
+| The PDF never leaves the device | CSP `connect-src 'self'` blocks other sites (set in `vite.config.ts`, also sent as a header from `dist/_headers` on Cloudflare Pages; production must use a host that honours `_headers`). It doesn't block the site's own origin, so the other half is that the origin is static files with no server code or functions | `privacy.spec.ts` records every request in a full journey and fails on anything but a body-less GET to the site itself; other tests run offline |
 | Nothing hidden survives export | `src/export/burn.ts`, `src/export/build.ts` | `tests/unit` export tests; `tests/e2e/redaction.spec.ts` |
 | A redaction never looks done unless it is | `src/export/verify.ts`, `src/ui/components/OutputPreview.tsx` | Download is only offered when all 6 checks pass |
 | Nothing is redacted automatically | `src/ui/components/SuggestionsPanel.tsx`, `src/state/` | e2e: suggestions start un-applied |
@@ -53,8 +53,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (195 tests)
-  e2e/        Playwright (85 tests), fixtures are generated fake PDFs
+  unit/       Vitest (218 tests)
+  e2e/        Playwright (88 tests), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```

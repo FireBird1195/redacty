@@ -21,6 +21,9 @@ interface Props {
  */
 export function OutputPreview({ result, onBack }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  // On phones the report folds away, so the preview of the actual file gets the room.
+  const [reportOpen, setReportOpen] = useState(() => window.matchMedia('(min-width: 768px)').matches);
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
@@ -30,11 +33,14 @@ export function OutputPreview({ result, onBack }: Props) {
   useEffect(() => {
     let live = true;
     let opened: OpenedPdf | null = null;
-    openPdf(result.bytes, { fileName: result.fileName }).then((d) => {
-      opened = d;
-      if (live) setDoc(d);
-      else void d.close();
-    });
+    openPdf(result.bytes, { fileName: result.fileName }).then(
+      (d) => {
+        opened = d;
+        if (live) setDoc(d);
+        else void d.close();
+      },
+      () => live && setPreviewFailed(true),
+    );
     return () => {
       live = false;
       void opened?.close();
@@ -127,9 +133,22 @@ export function OutputPreview({ result, onBack }: Props) {
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
           aria-labelledby="report-title"
-          className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila p-4 sm:p-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0"
+          className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila px-4 py-2.5 sm:px-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0 md:py-6"
           data-testid="verification"
         >
+          <button
+            type="button"
+            onClick={() => setReportOpen((o) => !o)}
+            aria-expanded={reportOpen}
+            aria-controls="report-body"
+            className="flex w-full items-center justify-between gap-3 py-1 text-left font-mono text-[14px] font-bold md:hidden"
+          >
+            <span className={passed ? 'text-pass' : 'text-error'}>
+              {passedCount} of {checks.length} checks passed
+            </span>
+            <span className="font-sans text-[13px] font-medium text-ink underline underline-offset-4">{reportOpen ? 'Hide report' : 'See report'}</span>
+          </button>
+          <div id="report-body" className={reportOpen ? 'mt-2 md:mt-0' : 'hidden md:block'}>
           {/* The report is a till receipt: each check prints in turn, then the stamp lands (peak-end). */}
           <div className="receipt relative bg-white px-4 pt-5 pb-7 font-mono text-[14px] shadow-[0_6px_16px_rgb(0_0_0/0.15)]">
             <h3 id="report-title" className="text-[13px] font-bold tracking-[0.16em] uppercase">
@@ -181,13 +200,20 @@ export function OutputPreview({ result, onBack }: Props) {
           </div>
           <p className="mt-4 text-[14px] text-ink-2">
             These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
-            sensitive. Look through every page on the right before sharing.
+            sensitive. Look through every page of the preview before sharing.
           </p>
           {result.minDpi < 140 && (
             <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
           )}
+          </div>
         </section>
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller">
+          {previewFailed && (
+            <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
+              The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
+              and look through each page before you share it.
+            </p>
+          )}
           {doc && column > 0 && (
             <div className="flex flex-col items-center gap-6 py-6">
               {doc.info.pages.map((p) => {

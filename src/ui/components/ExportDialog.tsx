@@ -160,7 +160,7 @@ export function ExportDialog({ fileName, pageCount, boxCount, pendingSuggestions
               <span id="file-name-hint" className={`mt-1 block text-[13px] ${namePrivate ? 'font-semibold text-error' : 'text-ink-2'}`}>
                 {namePrivate
                   ? 'This name seems to contain a private detail. Change it before you share.'
-                  : 'The name travels with the file. Take out anything private.'}
+                  : "Your file's own name isn't reused, since names often hold private details. Rename it if you like."}
               </span>
             </label>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

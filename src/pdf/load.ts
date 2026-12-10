@@ -16,7 +16,7 @@ export interface OpenPdfOptions {
   password?: string;
   maxPages?: number;
   signal?: AbortSignal;
-  /** Work out the file's fingerprint now. Only "Remember my boxes" needs it, so it's skipped when that is off. */
+  /** Work out the file's fingerprint (opt-in). Only "Remember my boxes" needs it. */
   fingerprint?: boolean;
 }
 
@@ -93,7 +93,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
     return {
       info: {
         id: newId(),
-        fingerprint: options.fingerprint === false ? undefined : await fingerprintOf(bytes),
+        fingerprint: options.fingerprint === true ? await fingerprintOf(bytes) : undefined,
         fileName: options.fileName,
         fileSizeBytes: bytes.length,
         pageCount: proxy.numPages,

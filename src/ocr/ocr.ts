@@ -63,7 +63,18 @@ export async function terminateOcr() {
  * text as possible in no particular order" (page segmentation mode 11), which
  * suits ID cards, forms and stamps better than its default column layout.
  */
-export async function recognizeWords(canvas: HTMLCanvasElement, opts: { sparse?: boolean } = {}): Promise<OcrWord[]> {
+// One engine is shared, and its reading mode is a setting on the engine, so
+// jobs run one after another: a new file's pass can never pick up the mode
+// of a pass that is still finishing.
+let queue: Promise<unknown> = Promise.resolve();
+
+export function recognizeWords(canvas: HTMLCanvasElement, opts: { sparse?: boolean } = {}): Promise<OcrWord[]> {
+  const job = queue.then(() => recognizeNow(canvas, opts));
+  queue = job.catch(() => undefined);
+  return job;
+}
+
+async function recognizeNow(canvas: HTMLCanvasElement, opts: { sparse?: boolean }): Promise<OcrWord[]> {
   const worker = await getOcrWorker();
   await worker.setParameters({ tessedit_pageseg_mode: (opts.sparse ? '11' : '3') as never });
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });

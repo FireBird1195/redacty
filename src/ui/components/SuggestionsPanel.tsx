@@ -290,10 +290,10 @@ function Notices({
           Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
         </p>
       )}
-      {barcodes.status === 'done' && barcodes.failedPages.length > 0 && (
+      {barcodes.status === 'partial' && (
         <p role="alert" className={notice.error} data-testid="barcode-partial">
-          Couldn't check {barcodes.failedPages.length === 1 ? 'page' : 'pages'} {listPages(barcodes.failedPages)} for QR codes and
-          barcodes. Please look at {barcodes.failedPages.length === 1 ? 'it' : 'them'} and box any you see yourself.
+          QR code check finished with a gap: {barcodes.failedPages.length === 1 ? 'page' : 'pages'} {listPages(barcodes.failedPages)}{' '}
+          couldn't be checked. Please look at {barcodes.failedPages.length === 1 ? 'it' : 'them'} and box any codes you see yourself.
         </p>
       )}
       {barcodes.status === 'error' && (

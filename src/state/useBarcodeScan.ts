@@ -4,12 +4,41 @@ import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { DetectionCandidate } from '../types/detection';
 import type { PageInfo } from '../types/pdf';
 
+/**
+ * done: every page checked. partial: some pages couldn't be checked (named in
+ * failedPages, 0-based) and the rest were. error: no page could be checked.
+ * A scan with any failed page is never reported as done.
+ */
 export type BarcodeScanState =
   | { status: 'waiting' }
   | { status: 'scanning'; done: number; total: number; found: DetectionCandidate[] }
-  /** failedPages: 0-based indexes of pages that couldn't be checked. Never reported as a clean scan. */
-  | { status: 'done'; found: DetectionCandidate[]; failedPages: number[] }
+  | { status: 'done'; found: DetectionCandidate[] }
+  | { status: 'partial'; found: DetectionCandidate[]; failedPages: number[] }
   | { status: 'error'; found: DetectionCandidate[]; failedPages: number[] };
+
+export type BarcodeScanResult = Extract<BarcodeScanState, { status: 'done' | 'partial' | 'error' }>;
+
+/** Checks each page in turn; a page that fails is recorded and the rest still run. Returns null if cancelled. */
+export async function scanEveryPage(
+  total: number,
+  scanPage: (i: number) => Promise<DetectionCandidate[]>,
+  opts: { cancelled?: () => boolean; onProgress?: (done: number, found: DetectionCandidate[]) => void } = {},
+): Promise<BarcodeScanResult | null> {
+  const found: DetectionCandidate[] = [];
+  const failedPages: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if (opts.cancelled?.()) return null;
+    opts.onProgress?.(i, [...found]);
+    try {
+      found.push(...(await scanPage(i)));
+    } catch {
+      failedPages.push(i);
+    }
+  }
+  if (opts.cancelled?.()) return null;
+  if (failedPages.length === 0) return { status: 'done', found };
+  return { status: failedPages.length === total ? 'error' : 'partial', found, failedPages };
+}
 
 /**
  * Looks for QR codes and barcodes after the text check finishes, so text
@@ -20,21 +49,12 @@ export function useBarcodeScan(proxy: PDFDocumentProxy, pages: PageInfo[], start
   useEffect(() => {
     if (!start) return;
     let cancelled = false;
-    (async () => {
-      const found: DetectionCandidate[] = [];
-      const failedPages: number[] = [];
-      for (let i = 0; i < pages.length; i++) {
-        if (cancelled) return;
-        setState({ status: 'scanning', done: i, total: pages.length, found: [...found] });
-        try {
-          found.push(...(await findBarcodesOnPage(proxy, pages[i])));
-        } catch {
-          failedPages.push(i);
-        }
-      }
-      if (cancelled) return;
-      setState({ status: failedPages.length === pages.length ? 'error' : 'done', found, failedPages });
-    })();
+    void scanEveryPage(pages.length, (i) => findBarcodesOnPage(proxy, pages[i]), {
+      cancelled: () => cancelled,
+      onProgress: (done, found) => setState({ status: 'scanning', done, total: pages.length, found }),
+    }).then((result) => {
+      if (result) setState(result);
+    });
     return () => {
       cancelled = true;
     };

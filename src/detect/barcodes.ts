@@ -65,19 +65,38 @@ function getReader(): Promise<Reader> {
       fireImmediately: false,
     });
     return mod;
+  }).catch((err) => {
+    // Don't keep a failed download: the next file tries again (after a dropped connection, say).
+    readerPromise = null;
+    throw err;
   });
   return readerPromise;
 }
 
 /** Downloads and starts the reader early (small: about 1 MB), so it also works if the connection drops later. */
 export async function warmBarcodeReader(): Promise<void> {
+  await readWithRetry((r) => r.readBarcodes(new ImageData(1, 1), {}));
+}
+
+/**
+ * The reader's WebAssembly file is fetched on first use, and the library
+ * remembers a failed fetch for good. So after a failure, forget it, and the
+ * next call downloads it again (a dropped connection shouldn't break QR codes
+ * for the rest of the visit).
+ */
+async function readWithRetry<T>(read: (r: Reader) => Promise<T>): Promise<T> {
   const reader = await getReader();
-  await reader.readBarcodes(new ImageData(1, 1), {});
+  try {
+    return await read(reader);
+  } catch (err) {
+    reader.purgeZXingModule();
+    readerPromise = null;
+    throw err;
+  }
 }
 
 /** Renders one page and looks for any QR code or barcode on it. */
 export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo): Promise<DetectionCandidate[]> {
-  const reader = await getReader();
   const sideways = page.rotation === 90 || page.rotation === 270;
   const [wPt, hPt] = sideways ? [page.heightPt, page.widthPt] : [page.widthPt, page.heightPt];
   const scale = Math.min(BARCODE_SCALE, BARCODE_MAX_SIDE / Math.max(wPt, hPt));
@@ -92,7 +111,7 @@ export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo):
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await pdfPage.render({ canvas, canvasContext: ctx, viewport, annotationMode: RENDER_ANNOTATIONS }).promise;
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const results = await reader.readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 32 });
+    const results = await readWithRetry((r) => r.readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 32 }));
     return results
       .filter((r) => r.isValid)
       .map((r, k) => {

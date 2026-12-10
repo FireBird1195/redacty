@@ -99,4 +99,9 @@ describe('multi-token matching (identifier split across text pieces)', () => {
     expect(text).toBe('AB CD');
     expect(sources.map((s) => (s ? `${s.run}:${s.index}` : '-'))).toEqual(['0:0', '0:1', '-', '1:0', '1:1']);
   });
+  it('marks a wide gap (a column break) with a tab', () => {
+    const { text, sources } = buildPageText([run('AB', 0, 10), run('CD', 60, 70)]);
+    expect(text).toBe('AB\tCD');
+    expect(sources).toHaveLength(5);
+  });
 });

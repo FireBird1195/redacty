@@ -129,7 +129,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           ...scan.result.candidates,
           ...ocrCandidates,
           ...barcodeCandidates,
-          ...(barcodes.status === 'done' || barcodes.status === 'error'
+          ...(barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error'
             ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates)
             : []),
         ]
@@ -159,8 +159,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     if (scan.status !== 'done') return;
     const targets: OcrTarget[] = [];
     scan.result.pageText.forEach((status, i) => {
-      if (deep || status !== 'has-text') targets.push({ page: info.pages[i] });
-      else if (scan.result.imageRegions[i]?.length) targets.push({ page: info.pages[i], regions: scan.result.imageRegions[i] });
+      // Pages as turned by the person, so turning a sideways scan upright helps the reader.
+      if (deep || status !== 'has-text') targets.push({ page: pages[i] });
+      else if (scan.result.imageRegions[i]?.length) targets.push({ page: pages[i], regions: scan.result.imageRegions[i] });
     });
     if (targets.length === 0) return;
     const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
@@ -194,7 +195,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   // code check, so the person doesn't have to ask (and doesn't box by hand
   // what the reader would have found).
   const autoOcrStarted = useRef(false);
-  const barcodesSettled = barcodes.status === 'done' || barcodes.status === 'error';
+  const barcodesSettled = barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error';
   useEffect(() => {
     if (autoOcrStarted.current || scan.status !== 'done' || !barcodesSettled) return;
     autoOcrStarted.current = true;

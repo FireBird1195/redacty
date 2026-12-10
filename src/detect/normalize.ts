@@ -57,8 +57,17 @@ export function buildPageText(runs: TextRun[]): PageText {
       } else {
         // On the same line: insert a space only for a visible gap.
         const gap = run.box.left - prev.box.right;
-        const separate = run.isWord || gap > 0.15 * Math.max(prev.size, run.size);
-        if (separate && lastChar !== ' ' && run.str[0] !== ' ') push(' ', null);
+        const size = Math.max(prev.size, run.size);
+        const separate = run.isWord || gap > 0.15 * size;
+        // A wide gap is a column break ("Address ...      Pay date ..."): mark
+        // it with a tab, so a value never runs on into the next column.
+        if (gap > 2 * size && lastChar !== '\t') {
+          if (lastChar === ' ') {
+            text = text.slice(0, -1);
+            sources.pop();
+          }
+          push('\t', null);
+        } else if (separate && lastChar !== ' ' && lastChar !== '\t' && run.str[0] !== ' ') push(' ', null);
       }
     }
     for (let i = 0; i < run.str.length; i++) push(normalizeChar(run.str[i]), { run: r, index: i });

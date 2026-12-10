@@ -23,7 +23,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 
 | # | Do this | Expected |
 |---|---|---|
-| 1.1 | Open the site | Heading "Black it out. For real.", one big "Choose a PDF" box, then four short sections (the problem, how it works, why it's safe, who it's for), FAQ and a "Contact me" footer |
+| 1.1 | Open the site | Heading "Share what's needed. Nothing more.", one big "Choose a PDF" box, then four short sections (the problem, how it works, why it's safe, who it's for), FAQ and a "Contact me" footer |
 | 1.1b | Click "sample payslip" | The invented payslip opens and 10 suggestions appear (name, DOB, PAN, Aadhaar, phone, email, address, employee ID, UAN, bank account) |
 | 1.1c | Click "bank statement" | The invented statement opens and 11 suggestions appear: name (just "Neha Kulkarni"), address, PAN, phone, email, customer ID, account number and 4 UPI IDs |
 | 1.2 | Drag `01-one-page-text.pdf` onto the drop area | Opens the editor with the page shown |

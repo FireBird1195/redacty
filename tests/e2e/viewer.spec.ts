@@ -99,5 +99,5 @@ test('closing returns to the start screen', async ({ page }) => {
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
 });

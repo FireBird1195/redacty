@@ -1,5 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
+/** Open dialogs, newest last. Only the top one handles keys, so a dialog over a dialog closes alone. */
+const stack: HTMLElement[] = [];
+
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -22,7 +25,9 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, opts: { onEscap
     const first = initial?.current ?? el.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? el).focus({ preventScroll: true });
 
+    stack.push(el);
     const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== el) return;
       if (e.key === 'Escape' && escape.current) {
         e.stopPropagation();
         escape.current();
@@ -47,6 +52,7 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, opts: { onEscap
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      stack.splice(stack.indexOf(el), 1);
       if (before && before.isConnected) before.focus({ preventScroll: true });
     };
   }, [box, initial]);

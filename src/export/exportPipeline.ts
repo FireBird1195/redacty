@@ -18,7 +18,27 @@ export { safeOutputName } from './outputName';
  */
 export const MAX_EXPORT_PIXELS = 16_000_000;
 
-export type ExportErrorKind = 'cancelled' | 'render-failed' | 'burn-failed' | 'verification-failed' | 'unknown';
+export type ExportErrorKind = 'cancelled' | 'too-large' | 'render-failed' | 'burn-failed' | 'verification-failed' | 'unknown';
+
+/**
+ * A ceiling for the whole document, not just one page. Freeing each canvas
+ * keeps one page small, but the finished page images add up: they sit in the
+ * new PDF, then in its saved bytes, then in the copy opened for checking and
+ * for the preview (roughly four copies at the end). So the encoded images may
+ * use at most 1/16 of the device's memory where the browser says how much
+ * there is, or a cautious fixed amount where it doesn't.
+ */
+export function exportBudgetBytes(env: { deviceMemoryGb?: number; phone?: boolean } = deviceInfo()): number {
+  const MB = 1024 * 1024;
+  if (env.deviceMemoryGb) return Math.min(512, Math.max(96, (env.deviceMemoryGb * 1024) / 16)) * MB;
+  return (env.phone ? 150 : 400) * MB;
+}
+
+function deviceInfo() {
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
+  const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return { deviceMemoryGb: nav?.deviceMemory, phone };
+}
 
 export class ExportError extends Error {
   readonly kind: ExportErrorKind;
@@ -57,6 +77,8 @@ export interface ExportOptions {
   outputName?: string;
   signal?: AbortSignal;
   onProgress?: (p: ExportProgress) => void;
+  /** Overrides the memory ceiling (for tests). */
+  budgetBytes?: number;
 }
 
 /**
@@ -72,6 +94,8 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   };
   const out = await createOutputDocument();
   let minDpi = Infinity;
+  const budget = o.budgetBytes ?? exportBudgetBytes();
+  let used = 0;
 
   for (let i = 0; i < o.pages.length; i++) {
     check();
@@ -115,6 +139,15 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
 
       const jpeg = await canvasToJpeg(canvas, QUALITY_JPEG[o.quality]);
       check();
+      used += jpeg.length;
+      if (used > budget) {
+        // Stop cleanly before the browser runs out of memory and reloads the tab.
+        const mb = Math.round(budget / (1024 * 1024));
+        throw new ExportError(
+          `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${i + 1} of ${o.pages.length}). ${o.quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
+          'too-large',
+        );
+      }
       await addImagePage(out, jpeg, wPt, hPt);
     } finally {
       // Release pixel memory immediately; on phones this is what keeps
@@ -129,7 +162,14 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   check();
 
   o.onProgress?.({ phase: 'verifying', done: o.pages.length, total: o.pages.length });
-  const verification = await verifyOutput(bytes, o.pages, o.sourcePages);
+  let verification;
+  try {
+    verification = await verifyOutput(bytes, o.pages, o.sourcePages, o.signal);
+  } catch (err) {
+    check(); // cancelled while checking: report it as a cancel, never a result
+    throw err;
+  }
+  check();
   if (!verification.passed) {
     const failed = verification.checks.filter((c) => !c.passed).map((c) => c.label).join('; ');
     throw new ExportError(`The redacted file failed its safety checks: ${failed}`, 'verification-failed');

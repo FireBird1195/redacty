@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectPageRendered, openFixture } from './helpers.ts';
+import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
 test('on a phone, pages fit the screen width and navigation works', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
@@ -97,5 +97,22 @@ test('on a phone, Share hands the redacted PDF to the phone share menu', async (
   await page.getByTestId('share-menu').tap();
   await expect(page.getByTestId('share').getByRole('status')).toContainText('Only the redacted copy went out');
   const shared = await page.evaluate(() => (window as unknown as { shared: unknown[] }).shared);
-  expect(shared).toEqual([expect.objectContaining({ name: '05-fake-pii-redacted.pdf', type: 'application/pdf', head: '%PDF-' })]);
+  expect(shared).toEqual([expect.objectContaining({ name: 'redacted-document.pdf', type: 'application/pdf', head: '%PDF-' })]);
+});
+
+test('on a phone, a first scan opened offline says why it can’t be read, and boxing still works', async ({ page, context }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles(fixturePath('07-scanned-image-only.pdf'));
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: /^Review/ }).tap();
+  await expect(page.getByTestId('suggestions-panel').getByRole('alert').filter({ hasText: 'seem to be offline' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Done', exact: true }).tap();
+  // Manual boxing doesn't need the reader: black out the page and export.
+  await page.getByRole('button', { name: 'Black out page 1' }).tap();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await context.setOffline(false);
 });

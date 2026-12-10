@@ -14,11 +14,11 @@ test('export says what the new file loses and lets you rename it', async ({ page
   await expect(dialog.getByTestId('export-tradeoffs')).toContainText("won't have a password or a digital signature");
 
   const name = dialog.getByRole('textbox', { name: 'File name' });
-  await expect(name).toHaveValue('05-fake-pii-redacted.pdf');
+  await expect(name).toHaveValue('redacted-document.pdf');
   await name.fill(`statement ${FAKE.pan}`);
   await expect(dialog).toContainText('seems to contain a private detail');
   await name.fill('march statement');
-  await expect(dialog).toContainText('The name travels with the file');
+  await expect(dialog).toContainText("isn't reused");
 
   await dialog.getByRole('button', { name: 'Create redacted PDF' }).click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });

@@ -18,6 +18,8 @@ import { downloadOutput, encodings, exportAndPreview, hasTool, run, structureOf 
 const AADHAAR = '2345 6789 0124';
 const ALL_FAKE = [FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, AADHAAR, FAKE.name, FAKE.salary];
 const poppler = hasTool('pdftotext');
+// In CI the second, independent PDF engine is required, not optional.
+if (process.env.CI && !poppler) throw new Error('CI must install poppler-utils (pdftotext, pdfinfo, pdfdetach) for the export tests');
 
 async function redactAllSuggestions(page: import('@playwright/test').Page, expected: number) {
   const panel = page.getByTestId('suggestions-panel');
@@ -39,7 +41,7 @@ test('fake payslip: redacted values are gone from every layer of the file', asyn
   for (const c of await checks.all()) await expect(c).toHaveAttribute('data-passed', 'true');
 
   const { bytes, path, name } = await downloadOutput(page);
-  expect(name).toBe('05-fake-pii-redacted.pdf');
+  expect(name).toBe('redacted-document.pdf');
   const raw = bytes.toString('latin1');
 
   // 1. Raw bytes: no trace of any planted value, in any common encoding.

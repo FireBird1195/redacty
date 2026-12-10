@@ -13,6 +13,8 @@ interface Props {
 
 const SUBJECT = 'Document (private details blacked out)';
 const BODY = "Hi,\n\nI've attached the document. Private details have been blacked out.\n";
+/** Opens the mail app with a subject and note only: no file details. */
+const MAILTO = `mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(BODY)}`;
 
 /**
  * "Send it" row on the finished screen.
@@ -64,8 +66,14 @@ export function ShareBar({ file, onSave }: Props) {
       window.open(`https://mail.google.com/mail/?${q}`, '_blank', 'noopener,noreferrer');
       setHint(<>Saved {where} to your downloads. In the Gmail draft, click the paperclip and pick it.</>);
     } else {
+      // Save first, then hand over to the mail app a moment later: some
+      // browsers drop one of the two if both happen in the same instant.
       openingExternalApp();
-      setHint(<>Saved {where} to your downloads. Attach it to the email that just opened.</>);
+      window.setTimeout(() => {
+        openingExternalApp();
+        window.location.href = MAILTO;
+      }, 400);
+      setHint(<>Saved {where} to your downloads. Attach it to the email that opens.</>);
     }
   }
 
@@ -104,14 +112,7 @@ export function ShareBar({ file, onSave }: Props) {
             <Tile label="Gmail" onClick={() => openApp('gmail')} mark={<Mark app="gmail" className="size-12" />} />
           </li>
           <li>
-            <a
-              href={`mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(BODY)}`}
-              onClick={() => openApp('email')}
-              className={tileClass}
-            >
-              <Mark app="email" className="size-12" />
-              <span>Email</span>
-            </a>
+            <Tile label="Email" onClick={() => openApp('email')} mark={<Mark app="email" className="size-12" />} />
           </li>
           {canShareFiles && !menuFailed && (
             <li>

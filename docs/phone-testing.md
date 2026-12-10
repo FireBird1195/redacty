@@ -31,7 +31,7 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 
 | # | Do this | You should see |
 |---|---------|----------------|
-| 1 | Open the site | "Black it out. For real.", one big "Choose a PDF" box, no sideways scrolling |
+| 1 | Open the site | "Share what's needed. Nothing more.", one big "Choose a PDF" box, no sideways scrolling |
 | 2 | Tap "sample payslip" | The payslip opens; "Review" at the bottom shows a red 10 |
 | 3 | Tap Review, then "Redact all 10", then Done | 10 black boxes on the page |
 | 4 | Tap Draw, then drag a finger across "Senior Associate" | A new box appears; the count goes to 11 |

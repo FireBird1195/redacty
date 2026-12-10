@@ -20,7 +20,7 @@ documents, and that never claims more than it does.
 
 | Screen | What it has |
 |---|---|
-| Home (case-file, Dec 2026) | Centred "Black it out. For real.", one manila drop box, two parody samples, four pitch-deck slides with drawn infographics, FAQ, quirky footer with "Contact me" |
+| Home (case-file, Dec 2026) | Centred "Share what's needed. Nothing more.", one manila drop box, two parody samples, four pitch-deck slides with drawn infographics, FAQ, quirky footer with "Contact me" |
 | Workspace top bar | Wordmark, Close, file name, page navigation, undo/redo, "How privacy works", "Export redacted PDF" |
 | Tools bar | Select / Draw boxes, More tools (Add box, Clear page, Clear all), box count, zoom, Pages and Review toggles |
 | Review list | Values in full, grouped by type with the reason ("checksum valid", "next to its label", "format matches"); checkboxes, Redact selected / Redact all, Next finding, Scan again (keeps your decisions) |

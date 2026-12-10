@@ -17,22 +17,43 @@ const FORBIDDEN_STRUCTURES: [string, string][] = [
   ['/Metadata', 'XMP metadata'],
   ['/OpenAction', 'automatic actions'],
   ['/Font', 'fonts (text)'],
+  ['/ObjStm', 'compressed object streams (could hide any of the above)'],
+  ['/XFA', 'form fields'],
+  ['/RichMedia', 'embedded media'],
+  ['/Launch', 'actions'],
+  ['/URI', 'links'],
+  ['/GoToR', 'links'],
+  ['/SubmitForm', 'form actions'],
 ];
 
-/** Removes the contents of every stream...endstream block (image data). */
+/**
+ * Removes the contents of every stream...endstream block (image data). The
+ * end marker needn't follow a line break; if image bytes happen to contain
+ * "endstream", the rest is scanned as structure, which can only make the
+ * check stricter, never looser.
+ */
 export function withoutStreams(raw: string): string {
-  return raw.replace(/stream\r?\n[\s\S]*?\r?\nendstream/g, 'stream endstream');
+  return raw.replace(/stream\r?\n[\s\S]*?endstream/g, 'stream endstream');
+}
+
+/** Turns escaped name characters back into letters (/J#53 is /JS), so they can't hide a key. */
+export function decodeNames(raw: string): string {
+  return raw.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
 const ALLOWED_INFO_KEYS = new Set(['Producer']);
 
-export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[]): Promise<VerificationResult> {
+export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[], signal?: AbortSignal): Promise<VerificationResult> {
   const checks: VerificationCheck[] = [];
+  const stopIfCancelled = () => {
+    if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
+  };
   let opened;
   try {
-    opened = await openPdf(bytes, { fileName: 'output.pdf' });
+    opened = await openPdf(bytes, { fileName: 'output.pdf', signal });
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: true });
   } catch (err) {
+    stopIfCancelled(); // a cancel is a cancel, not a failed check
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: false, detail: String(err) });
     return { passed: false, checks };
   }
@@ -58,12 +79,16 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
     checks.push({ id: 'page-sizes', label: 'Page sizes and orientation match the original', passed: sizesOk });
 
     let textChars = 0;
+    let annotations = 0;
     for (let i = 1; i <= proxy.numPages; i++) {
+      stopIfCancelled();
       const page = await proxy.getPage(i);
       const content = await page.getTextContent();
       for (const item of content.items) if ('str' in item) textChars += item.str.replace(/\s/g, '').length;
+      annotations += (await page.getAnnotations()).length;
       page.cleanup();
     }
+    stopIfCancelled();
     checks.push({
       id: 'no-text',
       label: 'No searchable or copyable text remains',
@@ -75,18 +100,32 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
     const extraKeys = Object.keys(info).filter(
       (k) => !ALLOWED_INFO_KEYS.has(k) && !['PDFFormatVersion', 'Language', 'EncryptFilterName', 'IsLinearized', 'IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent'].includes(k),
     );
-    const metaOk = extraKeys.length === 0 && !metadata && info.Producer === 'Redacty';
+    // PDF.js reports these flags on every file; they must all be off.
+    const flagged = ['IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent', 'EncryptFilterName'].filter((k) => !!info[k]);
+    const metaOk = extraKeys.length === 0 && flagged.length === 0 && !metadata && info.Producer === 'Redacty';
     checks.push({
       id: 'no-metadata',
       label: 'Original document details (title, author, dates, XMP) were not carried over',
       passed: metaOk,
-      detail: metaOk ? undefined : `Unexpected: ${extraKeys.join(', ') || 'XMP metadata'}`,
+      detail: metaOk ? undefined : `Unexpected: ${[...extraKeys, ...flagged].join(', ') || 'XMP metadata'}`,
     });
 
     // Look only at the PDF's structure, not inside image data: compressed
     // image bytes are random and can contain "/JS" by pure chance.
-    const raw = withoutStreams(new TextDecoder('latin1').decode(bytes));
+    // Two independent looks: a scan of the file's own bytes, and PDF.js's
+    // parsed view (attachments, scripts, bookmarks, annotations, forms).
+    const raw = decodeNames(withoutStreams(new TextDecoder('latin1').decode(bytes)));
     const found = FORBIDDEN_STRUCTURES.filter(([key]) => new RegExp(`${key.replace('/', '\\/')}(?![A-Za-z])`).test(raw)).map(([, label]) => label);
+    const attachments = await proxy.getAttachments();
+    if (attachments && Object.keys(attachments).length) found.push('attachments');
+    const scripts = await proxy.getJSActions();
+    if (scripts && Object.keys(scripts).length) found.push('JavaScript');
+    const outline = await proxy.getOutline();
+    if (outline && outline.length) found.push('bookmarks');
+    if (annotations) found.push('annotations');
+    const fields = await proxy.getFieldObjects();
+    if (fields && Object.keys(fields).length) found.push('form fields');
+    stopIfCancelled();
     checks.push({
       id: 'no-active-content',
       label: 'No annotations, form fields, attachments, scripts, bookmarks or fonts',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { snapOutward } from '../../src/export/burn';
-import { exportScale, MAX_EXPORT_PIXELS } from '../../src/export/exportPipeline';
-import { withoutStreams } from '../../src/export/verify';
+import { exportBudgetBytes, exportScale, MAX_EXPORT_PIXELS } from '../../src/export/exportPipeline';
+import { decodeNames, withoutStreams } from '../../src/export/verify';
 
 describe('snapping boxes to whole pixels', () => {
   it('rounds outward and adds a 1px margin, so partly covered pixels become black', () => {
@@ -30,16 +30,45 @@ describe('structure scan ignores binary image data', () => {
 });
 
 import { safeOutputName } from '../../src/export/exportPipeline';
+import { nameLooksPrivate, tidyFileName } from '../../src/export/outputName';
 
-describe('safeOutputName', () => {
-  it('keeps ordinary names', () => {
-    expect(safeOutputName('Payslip March.pdf')).toBe('Payslip March-redacted.pdf');
+describe('output file name', () => {
+  it('never reuses the original name, which may hold a person\'s name or an ID', () => {
+    expect(safeOutputName('Asha_bank_statement_December.pdf')).toBe('redacted-document.pdf');
+    expect(safeOutputName('Payslip March.pdf')).toBe('redacted-document.pdf');
   });
-  it('drops names that carry an identifier', () => {
-    expect(safeOutputName('Asha_PAN_ABCPT1234Q.pdf')).toBe('redacted-document.pdf');
-    expect(safeOutputName('statement_9876543210.PDF')).toBe('redacted-document.pdf');
+  it('flags typed names that carry an identifier, with _ or - between words', () => {
+    for (const n of ['Asha_PAN_ABCPT1234Q.pdf', 'statement_9876543210.PDF', 'bank-123456789012.pdf', 'payslip-9876543210-nov.pdf', '9876543210-redacted.pdf']) {
+      expect(nameLooksPrivate(n), n).toBe(true);
+    }
+    expect(nameLooksPrivate('march-payslip.pdf')).toBe(false);
   });
-  it('removes characters that are not allowed in file names', () => {
-    expect(safeOutputName('a/b:c*?.pdf')).toBe('a-b-c-redacted.pdf');
+  it('makes typed names safe for any system', () => {
+    expect(tidyFileName('a/b:c*?')).toBe('a-b-c.pdf');
+    expect(tidyFileName('  march statement.PDF ')).toBe('march statement.pdf');
+    expect(tidyFileName('...')).toBe('redacted-document.pdf');
+  });
+});
+
+describe('whole-document memory ceiling', () => {
+  const MB = 1024 * 1024;
+  it('scales with the memory the browser reports, within limits', () => {
+    expect(exportBudgetBytes({ deviceMemoryGb: 4 })).toBe(256 * MB);
+    expect(exportBudgetBytes({ deviceMemoryGb: 1 })).toBe(96 * MB);
+    expect(exportBudgetBytes({ deviceMemoryGb: 32 })).toBe(512 * MB);
+  });
+  it('is cautious when the browser does not say, more so on phones', () => {
+    expect(exportBudgetBytes({ phone: true })).toBe(150 * MB);
+    expect(exportBudgetBytes({ phone: false })).toBe(400 * MB);
+  });
+});
+
+describe('structure scan edge cases', () => {
+  it('finds structure after a stream whose end marker has no line break before it', () => {
+    const raw = '1 0 obj << /Length 5 >>\nstream\nhelloendstream\nendobj\n2 0 obj << /OpenAction << /S /JavaScript /JS (1) >> >>\nendobj\n3 0 obj << >>\nstream\nworld\nendstream';
+    expect(withoutStreams(raw)).toContain('/JavaScript');
+  });
+  it('decodes escaped names, so /J#53 is seen as /JS', () => {
+    expect(decodeNames('<< /J#53 (x) >>')).toContain('/JS');
   });
 });

@@ -4,12 +4,12 @@ Redacty ships only when every outside reviewer (GPT, Gemini, and any other we ad
 each review, what was decided about every finding, and why. Reviewers: please check the "Fixed" items in the code and
 say whether you agree with the "Declined" and "Later" decisions.
 
-Status: **round 1 done, round 2 needed** (both reviewers to re-check against the current code).
+Status: **round 2 done, round 3 needed** (both reviewers to re-check against the current code).
 
-| Reviewer | Round 1 verdict | Round 2 verdict |
-| --- | --- | --- |
-| Gemini | Strong, with UX defects and E2E blind spots | pending |
-| GPT | Not launch-ready yet; freeze features, fix reliability | pending |
+| Reviewer | Round 1 verdict | Round 2 verdict | Round 3 verdict |
+| --- | --- | --- | --- |
+| Gemini | Strong, with UX defects and E2E blind spots | Not yet | pending |
+| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | pending |
 
 ## Round 1 (10 Dec 2026)
 
@@ -57,6 +57,48 @@ GPT recommended freezing features until reliability is approved. These are good 
 - A "For rental KYC only, Dec 2026" stamp across the page (Gemini).
 - Hindi and other Indian scripts in OCR (Gemini). Today the app warns that scans can be misread.
 - Detecting signed PDFs specifically. Today the export dialog warns everyone.
-- An overall memory budget for very large, image-heavy exports (GPT). Pages are already rendered one at a time and freed.
+- ~~An overall memory budget for very large, image-heavy exports (GPT).~~ Done in round 2 (H2 below).
 - Five task-based usability sessions (GPT): plan in `docs/usability-test-plan.md`.
 - A first-use "pinch to zoom" hint on phones (GPT).
+
+## Round 2 (11 Dec 2026)
+
+Both reviewers said "not yet". Every finding was checked against the code before deciding. G = Gemini, P = GPT.
+
+### Fixed
+
+| Finding | What changed | Proof |
+| --- | --- | --- |
+| P-H1: Cancel ignored while the new file is checked | The final check looks at Cancel before opening the file, between every page and before the last step. A cancel there always ends as "cancelled", never as a result or a failed check. | `tests/unit/verifyFixtures.test.ts` "stops with a cancel wherever Cancel lands": presses Cancel at the 1st, 2nd, 3rd, 4th, 5th, 50th, second-to-last and last point the check looks, on the 100-page fixture. Every one must end as a cancel. |
+| P-H2: no whole-document memory ceiling | The finished page images may use at most 1/16 of the device's memory (96 to 512 MB), or 150 MB on phones and 400 MB on computers when the browser doesn't say. Past that, export stops with advice (fewer pages, or Smaller file). | `tests/unit/export.test.ts` "whole-document memory ceiling" |
+| P-H3: CSP wording overclaimed "same origin" | Privacy page, `vite.config.ts`, brief and deploy doc now say what is true: the page can only talk to the site it came from, and that site is plain files with nothing that could accept an upload. GitHub Pages is marked "not for the public launch" because it ignores `_headers`. | `tests/e2e/privacy.spec.ts` "a whole journey sends nothing anywhere, and breaks no security rule": only GET/HEAD, no request body, no CSP violations |
+| P-M1: fingerprint computed when Remember is off | Only computed when Remember is on. | code: `src/pdf/load.ts`, `src/state/useDocument.ts` |
+| P-M3, G-High: address rule needed a digit written as `\\d`; spilled into the next column | Fixed the check (a digit or a comma). Wide same-line gaps are now a column break that no rule crosses. | `tests/unit/round2Rules.test.ts`, `tests/unit/detect.test.ts` "marks a wide gap (a column break) with a tab" |
+| P-M4: impossible dates (31/02) suggested | Real calendar check, leap years included; month-name dates checked too. | `round2Rules.test.ts` |
+| P-M5, G-High: output name could carry the original name (hyphen names slipped past the check) | Default name is always `redacted-document.pdf`. The user can rename; a private-looking name still gets a warning, now with `-` and `_` treated as spaces. | `tests/unit/export.test.ts` "output file name" |
+| P-M6: barcode scan that skipped a page said "done" | Three states: done, partial (names the pages it couldn't check), error. | `tests/unit/barcodeScan.test.ts` |
+| P-M7: no phone test for a first scan opened offline | Added. | `tests/e2e/mobile.spec.ts` "a first scan opened offline" |
+| G: names after Mr/Mrs/Shri/Smt not found | Titles allowed before a name. | `round2Rules.test.ts` |
+| G: "15 JAN 1990" in capitals missed | Capital month names accepted. | `round2Rules.test.ts` |
+| G: OCR read "DISABILITY" as a PAN | OCR PAN needs real digits where a PAN has them; OCR Aadhaar needs at least 8 real digits. | `round2Rules.test.ts` |
+| G: one failed barcode load broke it for the session | A failed load is forgotten so the next try starts fresh; a failed read resets the reader once and retries. | code: `src/detect/barcodes.ts` |
+| G: two OCR runs could interleave in one worker; Cancel ignored mid-page; deep scan used the original rotation | OCR calls queue; Cancel checked inside the page; deep scan uses the rotation on screen. | code: `src/ocr/ocr.ts`, `src/detect/ocrScan.ts`, `Viewer.tsx` |
+| G: final check missed some structures | Also rejects `/ObjStm`, `/XFA`, `/RichMedia`, `/Launch`, `/URI`, `/GoToR`, `/SubmitForm`; decodes `#hh` name escapes; asks PDF.js for annotations, attachments, scripts, bookmarks, form fields and the AcroForm/XFA/signature/encryption flags. | `tests/unit/verifyFixtures.test.ts`: fixtures 05, 08, 09, 10 must fail |
+| G: result screen cramped on phones; blank if the preview fails | Report folds away on phones ("See report"); a clear message if the preview can't be drawn. | `tests/e2e/mobile.spec.ts`, `share.spec.ts` |
+| G: Email tile raced the download | The download starts first, the mail app opens a moment later. | `tests/e2e/share.spec.ts` |
+| G: nested dialogs both handled Tab/Escape | Only the top dialog does. | code: `src/ui/useFocusTrap.ts` |
+| G: a pending password prompt could survive opening another file | Cleared first. | code: `src/state/useDocument.ts` |
+| P: independent PDF check in CI | `.github/workflows/ci.yml` installs Poppler; the export test fails in CI if it's missing instead of skipping. | `tests/e2e/export.spec.ts` |
+| P, G: pack missing files and real test output | Pack now includes the extra source, every new test file, `package.json`, CI, deploy notes and the runners' own output. | this pack |
+
+### Checked, no change needed
+
+- P-M2 "inline styles are blocked by `style-src 'self'`": not so. React sets styles through the CSSOM, which CSP allows; only `style="…"` attributes are blocked. A test proves both halves: `tests/e2e/privacy.spec.ts` "React sets style values in a way the security policy allows (the export bar really moves)", which also checks that a `style` attribute is refused.
+- P: IFSC "a product decision to revisit". Kept: it is a suggestion the user approves like every other, never applied on its own, and the "keep what they need to check" note sits above the list.
+
+### Still open, and who owns it
+
+- Five task-based usability sessions (P): a pre-launch gate run by the maker, plan in `docs/usability-test-plan.md`.
+- Testing on real low-memory phones: needs real devices, not possible in this build environment.
+- Feature freeze continues; the round 1 "Later" list stands.
+

@@ -14,13 +14,19 @@ const toLetter = (c: string) => (AS_LETTER[c] ?? c).toUpperCase();
 export function ocrPan(token: string): string | null {
   const t = token.replace(/\s/g, '');
   if (t.length !== 10) return null;
+  // At least one real digit where the digits go, so a word like DISABILITY
+  // (I, L, I, T read as 1117) is never taken for a PAN.
+  if (!/\d/.test(t.slice(5, 9))) return null;
   const fixed = [...t].map((c, i) => (i >= 5 && i <= 8 ? toDigit(c) : toLetter(c))).join('');
   return new RegExp(`^[A-Z]{3}[${PAN_HOLDER_TYPES}][A-Z]\\d{4}[A-Z]$`).test(fixed) ? fixed : null;
 }
 
 /** Reads a 12-digit OCR token as an Aadhaar number, fixing look-alikes. */
 export function ocrAadhaar(token: string): string | null {
-  const fixed = [...token.replace(/[\s-]/g, '')].map(toDigit).join('');
+  const raw = token.replace(/[\s-]/g, '');
+  // Mostly real digits: look-alike letters fix a few misreads, not a whole word.
+  if ((raw.match(/\d/g) ?? []).length < 8) return null;
+  const fixed = [...raw].map(toDigit).join('');
   return /^\d{12}$/.test(fixed) && aadhaarValid(fixed) ? fixed : null;
 }
 
@@ -58,25 +64,41 @@ export interface Rule {
   evidence?: string;
 }
 
-const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+// Also in capitals ("14 AUG 1995"), as on bank statements and passports.
+const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
 const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR) ?(?:of|OF) ?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
 
-/** A plausible calendar date: day 1-31, month 1-12, year 1900-2100 (numeric forms). */
+/** True if the day exists in that month and year (30 April, 29 February only in leap years). */
+function realDay(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1) return false;
+  const days = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return d <= days[m - 1];
+}
+
+const MONTH_INDEX = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** A real calendar date, year 1900-2100. Numeric dates may be day/month or month/day. */
 export function plausibleDate(s: string): boolean {
+  const inRange = (y: number) => y >= 1900 && y <= 2100;
   const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
   if (numeric) {
     const [a, b] = [Number(numeric[1]), Number(numeric[2])];
-    const year = numeric[3].length === 2 ? 2000 : Number(numeric[3]);
-    // Accept day/month or month/day order.
-    const ok = (d: number, m: number) => d >= 1 && d <= 31 && m >= 1 && m <= 12;
-    return (ok(a, b) || ok(b, a)) && year >= 1900 && year <= 2100;
+    const yy = Number(numeric[3]);
+    // Two-digit years: 30-99 are 1900s, 00-29 are 2000s.
+    const year = numeric[3].length === 2 ? (yy >= 30 ? 1900 + yy : 2000 + yy) : yy;
+    return inRange(year) && (realDay(year, b, a) || realDay(year, a, b));
   }
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (iso) return Number(iso[1]) >= 1900 && Number(iso[1]) <= 2100 && Number(iso[2]) <= 12 && Number(iso[3]) <= 31;
+  if (iso) return inRange(Number(iso[1])) && realDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const year = /(\d{4})$/.exec(s);
-  return !!year && Number(year[1]) >= 1900 && Number(year[1]) <= 2100;
+  if (!year || !inRange(Number(year[1]))) return false;
+  // Month-name forms: "14 Aug 1995", "Aug 14, 1995".
+  const month = MONTH_INDEX.findIndex((m) => s.toLowerCase().includes(m)) + 1;
+  const day = /(?:^|\D)(\d{1,2})(?:st|nd|rd|th)?(?=\D)/.exec(s);
+  return month > 0 && day ? realDay(Number(year[1]), month, Number(day[1])) : true;
 }
 
 /** Words that follow a "Name" label but are labels themselves, not names. */
@@ -93,6 +115,9 @@ const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
 const LABEL_WORDS = 'employee id department designation date pan aadhaar email mobile phone dob code no number gender address account bank uan ifsc pay emp grade location joining branch customer client member policy folio ref reference nominee relation status statement period type'.split(' ');
 const ci = (w: string) => w.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
 const NOT_A_LABEL = `(?!(?:${LABEL_WORDS.map(ci).join('|')})(?![A-Za-z]))`;
+// A title before the name ("Mr. Rohan Mehta", "Smt Asha Devi") is skipped:
+// it isn't private, and the name after it is what gets boxed.
+const TITLE = `(?:(?:Mr|Mrs|Ms|Miss|Mx|Dr|Shri|Smt|Sri|Kum|Prof|MR|MRS|MS|MISS|DR|SHRI|SMT|SRI|KUM|PROF)\\.?[ \\t]+)?`;
 const NAME_VALUE = `${NAME_WORD}(?: ${NOT_A_LABEL}${NAME_WORD}){1,4}(?![A-Za-z0-9-])`;
 
 const SEP = '[ -]?';
@@ -236,7 +261,7 @@ export const RULES: Rule[] = [
     // A capitalised name right after a "Name" label, e.g. "Employee name: Asha
     // Testuser" or a bilingual card label "नाम / Name" with the name below it.
     // A short junk line between label and value (OCR reads card borders as "|") is allowed.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*(${NAME_VALUE})`, 'gd'),
+    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*${TITLE}(${NAME_VALUE})`, 'gd'),
     group: 1,
     validate: (m) => {
       const words = m.toLowerCase().split(/\s+/);
@@ -326,9 +351,12 @@ export const RULES: Rule[] = [
   {
     category: 'address',
     // Rest of the line after an "Address" label; if the label ends its line, the next line.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${ADDRESS_LABEL})(?![A-Za-z])[ \\t]*[:.-]?[ \\t]*\\n?[ \\t]*([^\\n]{8,160})`, 'gd'),
+    // Stops at a column break (a tab, see normalize.ts), so it never takes in
+    // the next column's label and value.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${ADDRESS_LABEL})(?![A-Za-z])[ \\t]*[:.-]?[ \\t]*\\n?[ \\t]*([^\\n\\t]{8,160})`, 'gd'),
     group: 1,
-    validate: (m) => (/[A-Za-z]{3}/.test(m) && /\\d|,/.test(m) ? 'format-only' : null),
+    // A real address has letters and a number or a comma.
+    validate: (m) => (/[A-Za-z]{3}/.test(m) && /\d|,/.test(m) ? 'format-only' : null),
     priority: 13,
   },
   {

@@ -23,7 +23,9 @@ After deploying, check:
 - Open the site, DevTools > Network, redact a file: only requests to your own domain.
 - Turn off Wi-Fi after the start screen loads: opening, redacting and exporting still work.
 
-## Alternative: GitHub Pages
+## Not for the public launch: GitHub Pages
 
-Works because the build uses relative paths. You lose the header-based protections (framing protection, HSTS
+The public site must be on a host that sends `dist/_headers` (Cloudflare Pages or Netlify), and must not have any
+server functions turned on: the privacy promise relies on the site being plain files. GitHub Pages is fine for a
+private preview only. It works because the build uses relative paths. You lose the header-based protections (framing protection, HSTS
 settings); the CSP still applies through the meta tag.
