@@ -106,13 +106,14 @@ export function detectOnPage(
   runs: TextRun[],
   view: [number, number, number, number],
   page: number,
-  makeId: () => string = () => crypto.randomUUID(),
+  /** Ids are stable across scans (same file, same match), so "Scan again" keeps decisions. */
+  idPrefix = 'text',
 ): DetectionCandidate[] {
   const { text, sources } = buildPageText(runs);
   // Text read from images gets extra rules that forgive look-alike characters.
   const ocr = runs.some((r) => r.isWord);
   return findMatches(text, { ocr }).map((m) => ({
-    id: makeId(),
+    id: `${idPrefix}-${page}-${m.start}-${m.end}`,
     page,
     category: m.rule.category,
     matchedText: m.text.replace(/\n/g, ''),

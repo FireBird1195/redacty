@@ -94,7 +94,7 @@ export async function ocrDetect(
         }
       }
       const view: [number, number, number, number] = [0, 0, W, H];
-      for (const c of detectOnPage(runs, view, page.index)) {
+      for (const c of detectOnPage(runs, view, page.index, 'ocr')) {
         // detectOnPage returns rects in displayed-image fractions; store them unrotated.
         out.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
       }

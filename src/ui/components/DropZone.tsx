@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
+import { btn } from '../kit';
 
 interface Props {
   onFile: (file: File) => void;
@@ -30,29 +31,25 @@ export function DropZone({ onFile, compact = false }: Props) {
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
+      data-dragging={dragging}
       className={[
-        'flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed bg-white text-center transition-colors',
-        compact ? 'px-6 py-8' : 'px-6 py-14',
-        dragging ? 'border-stone-900 bg-stone-50' : 'border-stone-300',
+        'flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed text-center transition-colors',
+        compact ? 'px-6 py-7' : 'px-6 py-12',
+        dragging ? 'border-byte bg-byte/10' : 'border-line bg-navy/70 hover:border-navy-3',
       ].join(' ')}
     >
       {!compact && (
-        <svg aria-hidden viewBox="0 0 24 24" className="size-10 stroke-stone-400" fill="none" strokeWidth="1.5">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-10 stroke-cyan" fill="none" strokeWidth="1.5">
           <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-          <path d="M14 3v5h5M8 13h8M8 17h5" />
+          <path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" />
         </svg>
       )}
-      <p className="text-stone-700">
-        <span className="hidden sm:inline">Drag a PDF here, or </span>
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          className="rounded-lg bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-        >
-          Choose a PDF
-        </button>
+      <button type="button" onClick={() => input.current?.click()} className={`${btn.primary} px-6 py-3 text-base`}>
+        Upload PDF
+      </button>
+      <p className="text-sm text-muted">
+        <span className="hidden sm:inline">or drag and drop it here · </span>up to 50 MB and 100 pages
       </p>
-      <p className="text-xs text-stone-500">Up to 50 MB and 100 pages</p>
       <input
         ref={input}
         type="file"

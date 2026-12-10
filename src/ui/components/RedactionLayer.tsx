@@ -22,6 +22,8 @@ interface Props {
   onAcceptSuggestion?: (c: DetectionCandidate) => void;
   /** Called once when a move or resize ends, with the new stored rect. */
   onUpdate: (id: string, rect: NormalizedRect) => void;
+  /** A finding the user just jumped to: its outline or box pulses briefly. */
+  highlightId?: string | null;
 }
 
 /** Drags smaller than this (in CSS pixels) count as a tap, not a box. */
@@ -39,7 +41,7 @@ const MIN_BOX_CSS_PX = 4;
  * In draw mode we set `touch-action: none`, which tells mobile browsers
  * "a finger drag here draws, it does not scroll the page".
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate, onAcceptSuggestion }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
@@ -154,10 +156,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
           <div
             key={`img-${i}`}
             data-testid="image-region"
-            className="pointer-events-none absolute border-2 border-dashed border-sky-500/70"
+            className="pointer-events-none absolute border-2 border-dashed border-cyan/80"
             style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
           >
-            <span className="absolute top-0 left-0 bg-sky-600 px-1 text-[10px] font-medium text-white">Image: not checked</span>
+            <span className="absolute top-0 left-0 bg-cyan px-1 font-mono text-[10px] font-medium text-void">Image: not checked</span>
           </div>
         );
       })}
@@ -169,6 +171,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               type="button"
               key={`${c.id}-${i}`}
               data-testid="suggestion-outline"
+              data-candidate-id={c.id}
               title={`${CATEGORY_LABELS[c.category]}: tap to redact`}
               aria-label={`Redact suggested ${CATEGORY_LABELS[c.category]} on page ${page.index + 1}`}
               // Tapping a suggestion is the user's explicit choice to redact it.
@@ -177,7 +180,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                 e.stopPropagation();
                 onAcceptSuggestion?.(c);
               }}
-              className="absolute cursor-pointer rounded-sm border-2 border-dashed border-amber-500 bg-amber-300/25 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-sky-500"
+              className={[
+                'absolute cursor-pointer rounded-sm border-2 border-dashed border-byte-strong bg-byte/25 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-cyan',
+                highlightId === c.id ? 'anim-highlight' : '',
+              ].join(' ')}
               style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
             />
           );
@@ -190,7 +196,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         return (
           <div
             key={b.id}
-            className="absolute"
+            className={['absolute', b.detectionId && highlightId === b.detectionId ? 'anim-highlight' : ''].join(' ')}
+            data-detection-id={b.detectionId}
             style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
           >
             <button
@@ -227,8 +234,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               }}
               className={[
                 selected ? 'block h-full w-full cursor-move bg-black' : 'block h-full w-full cursor-pointer bg-black',
-                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500',
-                selected ? 'outline-2 outline-offset-1 outline-sky-500' : '',
+                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan',
+                selected ? 'outline-2 outline-offset-1 outline-cyan' : '',
               ].join(' ')}
             />
             {selected &&
@@ -242,7 +249,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                   onPointerUp={endDrag}
                   style={{ touchAction: 'none' }}
                   className={[
-                    'absolute size-4 rounded-full border-2 border-sky-500 bg-white',
+                    'absolute size-4 rounded-full border-2 border-cyan bg-white',
                     h === 'nw' ? '-top-2 -left-2 cursor-nwse-resize' : '',
                     h === 'ne' ? '-top-2 -right-2 cursor-nesw-resize' : '',
                     h === 'sw' ? '-bottom-2 -left-2 cursor-nesw-resize' : '',
@@ -260,7 +267,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                   e.stopPropagation();
                   onDelete(b.id);
                 }}
-                className="absolute -top-10 right-0 flex size-8 items-center justify-center rounded-full bg-white text-lg leading-none shadow ring-1 ring-stone-300 hover:bg-red-50 hover:text-red-700"
+                className="absolute -top-10 right-0 flex size-8 items-center justify-center rounded-full bg-navy-2 text-lg leading-none text-ink shadow ring-1 ring-line hover:bg-danger hover:text-void"
               >
                 ×
               </button>
@@ -272,7 +279,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         return (
           <div
             data-testid="draft-box"
-            className="pointer-events-none absolute border-2 border-dashed border-sky-500 bg-black/50"
+            className="pointer-events-none absolute border-2 border-dashed border-cyan bg-black/50"
             style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.width * 100}%`, height: `${draft.height * 100}%` }}
           />
         );

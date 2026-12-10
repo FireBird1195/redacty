@@ -4,10 +4,10 @@ import { expect, type Page } from '@playwright/test';
 
 /** Opens the export dialog, exports at the given quality, waits for the preview. */
 export async function exportAndPreview(page: Page, quality: 'Balanced' | 'High resolution' = 'Balanced') {
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
   await page.getByLabel(new RegExp(quality)).check();
   await page.getByRole('button', { name: 'Create redacted PDF' }).click();
-  await expect(page.getByRole('heading', { name: 'Your redacted PDF is ready' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 }
 
 /** Clicks Download and returns the saved file's bytes. */

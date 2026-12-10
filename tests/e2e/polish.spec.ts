@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { expectPageRendered, openFixture, storedRects } from './helpers.ts';
+import { FAKE } from '../../scripts/fixture-values.ts';
 
 test('privacy page opens from the header badge and closes with Escape', async ({ page }) => {
   await page.goto('/');
@@ -65,4 +66,43 @@ test('remember my boxes: off by default; when on, the same file offers to restor
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('restore-banner')).toHaveCount(0);
+});
+
+test('closing with unsaved boxes asks first, and the logo does too', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  const panel = page.getByTestId('suggestions-panel');
+  await panel.getByRole('button', { name: 'Redact all 7' }).click();
+  await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
+
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Close without exporting?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Keep working' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
+
+  await page.getByRole('button', { name: /start over/ }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
+
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Discard and close' }).click();
+  await expect(page.getByRole('heading', { name: 'Your documents. Your secrets. Your control.' })).toBeVisible();
+});
+
+test('next finding jumps to it and highlights it; scan again keeps decisions', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
+
+  await panel.getByRole('button', { name: 'Next finding' }).click();
+  await expect(page.locator('[data-testid=suggestion-outline].anim-highlight')).toHaveCount(1);
+
+  await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
+  await expect(panel.getByTestId('findings-summary')).toContainText('1 marked');
+  await panel.getByRole('button', { name: 'Scan again' }).click();
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
+  await expect(panel.getByTestId('findings-summary')).toContainText('1 marked');
+  await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');
 });

@@ -21,7 +21,7 @@ const poppler = hasTool('pdftotext');
 
 async function redactAllSuggestions(page: import('@playwright/test').Page, expected: number) {
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText(`${expected} suggestion`);
+  await expect(panel.getByTestId('findings-summary')).toContainText(`${expected} found`);
   if (expected > 1) await panel.getByRole('button', { name: `Redact all ${expected}` }).click();
   else await panel.getByRole('button', { name: /^Redact / }).first().click();
 }
@@ -219,12 +219,12 @@ test('high resolution produces a larger, sharper file', async ({ page }) => {
 test('export can be cancelled, and no file is offered', async ({ page }) => {
   await openFixture(page, '12-large-100-pages.pdf');
   await expectPageRendered(page, 1);
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
   await page.getByRole('button', { name: 'Create redacted PDF' }).click();
   await expect(page.getByTestId('export-progress')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('dialog', { name: 'Create redacted PDF' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Your redacted PDF is ready' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
   await expect(page.getByTestId('download')).toHaveCount(0);
 });
 

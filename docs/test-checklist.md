@@ -63,9 +63,9 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 3.7 | With a box selected: Delete or Backspace, or click × | Box removed |
 | 3.8 | Escape, or click empty page with drawing off | Deselects |
 | 3.9 | Undo / Redo buttons, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y | Steps back and forward through every add, move, resize, delete, clear, page turn and page removal |
-| 3.10 | Clear page; Clear all | Removes boxes on the current page / everywhere; both undoable |
-| 3.11 | Toggle "Drawing boxes" off, drag on the page | Nothing drawn (page scrolls on phones) |
-| 3.12 | Phone: by default you're in scroll mode | Finger drag scrolls. Tap "Draw boxes", then drag: draws |
+| 3.10 | Clear page; Clear all | Clear page removes this page's boxes. Clear all first asks "Remove all N boxes?" ("Keep working" changes nothing). Both undoable |
+| 3.11 | Desktop: pick "Select" in the Select / Draw boxes switch, drag on the page | Nothing drawn |
+| 3.12 | Phone: by default you're in scroll mode | Finger drag scrolls. Tap "Draw" in the bottom bar (it turns yellow), then drag: draws |
 | 3.13 | Phone: tap a box, then drag it / its handles | Moves / resizes without scrolling the page |
 | 3.14 | Keyboard only: Tab to "Add box", Enter | Box appears mid-page with focus |
 | 3.15 | Arrow keys / Shift+arrows / Alt+arrows on the focused box | Moves a little / moves more / resizes |
@@ -78,18 +78,18 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 4.2 | "Black out" | One box covering the whole page |
 | 4.3 | `02-multi-page.pdf`: Remove page 2 | Page greys out with "Removed from the export" and "Put page 2 back" |
 | 4.4 | `01-one-page-text.pdf`: try to Remove | Button disabled (an export needs at least one page) |
-| 4.5 | Desktop: click "Pages" | Thumbnail strip; boxes show as black on thumbnails; removed pages faded; clicking jumps |
+| 4.5 | Desktop: thumbnails are open on the left ("Pages" hides/shows them). Phone: "Pages" in the bottom bar opens a sheet | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
 
 ## 5. Suggestions (automatic detection)
 
-The panel is on the right on desktop; on phones tap "Suggestions (N)".
+The findings panel is on the right on wide screens ("Findings (N)" hides/shows it; on tablets it starts hidden). On phones tap "Findings" in the bottom bar. Values are partly hidden (ABC•••••4Q) until you press "Show values".
 
 | # | File | Expected |
 |---|---|---|
 | 5.1 | `05-fake-pii.pdf` | 7 suggestions: name Asha Testuser, email, PAN ABCPT1234Q, Aadhaar 2345 6789 0124, phone, card 4111 1111 1111 1111, SSN. **Not** suggested: the card ending 1112 (bad checksum) or 1234 5678 9012 (Aadhaar can't start with 1) |
 | 5.2 | Same | Aadhaar and card say "Format + checksum"; PAN, email, phone say "Format match"; name says "Next to a label" |
-| 5.3 | Same | Every suggestion shows a dashed amber outline on the page, over the value only (never the label) |
-| 5.4 | Click a suggestion's text | Jumps to its page |
+| 5.3 | Same | Every suggestion shows a dashed yellow outline on the page, over the value only (never the label). Tapping an outline redacts it |
+| 5.4 | Click a finding's value, or "Next finding" | Jumps to it on the page and its outline pulses (a steady ring if reduced motion is on) |
 | 5.5 | Redact one; Ignore one; then "Ignored. Restore" | Box appears / row greys out / back to pending |
 | 5.6 | Redact a suggestion, then Undo | Box gone and the suggestion is pending again |
 | 5.7 | "Redact all N" and "Redact these N" | Adds boxes for all pending (or that category) in one undo step |
@@ -102,6 +102,8 @@ The panel is on the right on desktop; on phones tap "Suggestions (N)".
 | 5.14 | `19-mixed-text-and-card-image.pdf` | Before OCR: PAN from the text, the card image outlined "Image: not checked", and a photo suggestion. After OCR: PAN, ASHA TESTUSER and 14/08/1995 from inside the image |
 | 5.15 | `02-multi-page.pdf` | "No sensitive data detected. Please box anything we missed." |
 | 5.16 | Any file: "Did we miss something?" link | Opens a GitHub issue form in a new tab with tick boxes only. Nothing from your file is in it |
+| 5.17 | Redact one finding, then "Scan again" | BYTE scans again; the count comes back the same and the one you redacted is still "Marked" |
+| 5.18 | Watch BYTE at the top of the panel | Scanning while checking, "!" while findings wait, chomps briefly when you redact, ^ ^ only on the export screen after every check passes |
 
 ## 6. Export and verification (the most important section)
 
@@ -110,7 +112,7 @@ The panel is on the right on desktop; on phones tap "Suggestions (N)".
 | 6.1 | Export with pending suggestions | Dialog warns that N suggestions aren't reviewed |
 | 6.2 | Balanced, then High resolution | Progress per page; High gives a sharper, larger file |
 | 6.3 | Cancel during export (use `12-large-100-pages.pdf`) | Stops; back to editing; boxes intact |
-| 6.4 | After export | "Your redacted PDF is ready", a preview **of the new file** and 6 green checks: opens, page count, page sizes, no text, no metadata, no active content |
+| 6.4 | After export | "Your document is ready to share.", a preview **of the new file** and 6 green checks: opens, page count, page sizes, no text, no metadata, no active content |
 | 6.5 | Download and open in Chrome, Edge, Adobe Reader, phone viewer | Looks like the preview; black boxes where you put them |
 | 6.6 | In the downloaded file: Ctrl+A, Ctrl+F for a redacted value, drag-select under a box | No text at all; search finds nothing |
 | 6.7 | File > Properties in Adobe Reader | No title, author, subject or keywords. Producer "Redacty" |
@@ -164,11 +166,21 @@ dialog, output preview, privacy page. Questions to ask yourself:
 
 - Is it obvious what to do first? Is the primary action the most visible thing?
 - Do labels use everyday words? ("Black out", "Put back", "Format match": do they make sense to a non-technical user?)
-- Phone: are the two toolbar rows too heavy? Is the suggestions sheet easy to open and close?
+- Phone: is the bottom bar (Pages, Draw, Undo, Findings, Export) easy to reach? Is the findings sheet easy to open and close (Done, tap outside, Escape)?
 - Suggestions list: with 12+ items, is it scannable? Should categories collapse?
-- Is "Remember my boxes" in the right place, or is it distracting at the top of the panel?
+- "Remember my boxes" now sits at the bottom of the findings panel. Is it findable there?
+- Masked values: does "Show values" make sense, or should values be visible by default?
+- BYTE: charming or distracting? Too big or small in the panel header?
 - Do the warnings feel trustworthy without being scary?
 - Colours, spacing, font sizes, icons (⟲ ⟳ are text symbols today; proper icons could replace them).
+
+### Closing and discarding
+
+| # | Action | Expected |
+|---|---|---|
+| 10.1 | Add a box, press Close (or the logo) | "Close without exporting?" Keep working / Discard and close. Escape = keep working |
+| 10.2 | Same with "Remember my boxes" on | Closes straight away (your boxes are saved on this device) |
+| 10.3 | Add a box, then reload the tab | The browser asks before leaving |
 
 ## 11. Known limits (not bugs)
 

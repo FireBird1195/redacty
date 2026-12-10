@@ -147,7 +147,12 @@ test('a selected box can be moved, resized and nudged with the keyboard, each as
 test('thumbnails jump to a page and show removed pages', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
-  await page.getByRole('button', { name: 'Pages', exact: true }).click();
+  // Thumbnails start open on wide screens; the Pages button hides and shows them.
+  const pagesToggle = page.getByRole('button', { name: 'Pages', exact: true });
+  await expect(pagesToggle).toHaveAttribute('aria-pressed', 'true');
+  await pagesToggle.click();
+  await expect(page.getByTestId('thumbnails')).toBeHidden();
+  await pagesToggle.click();
   const thumbs = page.getByTestId('thumbnails');
   await expect(thumbs.getByRole('button')).toHaveCount(5);
   await page.getByRole('button', { name: 'Remove page 3' }).click();

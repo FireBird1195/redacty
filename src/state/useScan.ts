@@ -9,21 +9,25 @@ export type ScanState =
   | { status: 'error' };
 
 /**
- * Runs detection once when a document opens. Stops if the document closes.
+ * Runs detection when a document opens, and again each time `run` changes
+ * ("Scan again"). Stops if the document closes.
  * Everything happens in this tab: text is read from memory and never sent.
  */
-export function useScan(proxy: PDFDocumentProxy): ScanState {
-  const [state, setState] = useState<ScanState>({ status: 'scanning', done: 0, total: proxy.numPages });
+export function useScan(proxy: PDFDocumentProxy, run = 0): ScanState {
+  // Results are tagged with the run they belong to, so a new run shows
+  // "scanning" straight away instead of the previous run's results.
+  const [state, setState] = useState<{ run: number; scan: ScanState } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
+    const set = (scan: ScanState) => !controller.signal.aborted && setState({ run, scan });
     scanDocument(proxy, {
       signal: controller.signal,
-      onProgress: (done, total) => !controller.signal.aborted && setState({ status: 'scanning', done, total }),
+      onProgress: (done, total) => set({ status: 'scanning', done, total }),
     }).then(
-      (result) => !controller.signal.aborted && setState({ status: 'done', result }),
-      () => !controller.signal.aborted && setState({ status: 'error' }),
+      (result) => set({ status: 'done', result }),
+      () => set({ status: 'error' }),
     );
     return () => controller.abort();
-  }, [proxy]);
-  return state;
+  }, [proxy, run]);
+  return state && state.run === run ? state.scan : { status: 'scanning', done: 0, total: proxy.numPages };
 }

@@ -55,3 +55,20 @@ the same functions. No backend, no new coordinate model, no change to export or 
 | 5 | Findings: grouped, masked, jump-to-location with highlight, next finding, BYTE states tied to real events |
 | 6 | Review, export, verify screens; confirmations for Clear all and closing with work |
 | 7 | Mobile (bottom bar, bottom sheets), tablet; screenshots at 1440, 1280, 768, 390; all tests green |
+
+## Status (built)
+
+All phases above are built. Decisions taken: scanning is automatic with "Scan again" (your choice); the start screen
+is dark too (my assumption, easy to flip). Tests: 193 unit, 76 browser, all passing.
+
+| Area | What changed |
+| --- | --- |
+| Design system | Tokens in `src/index.css` (`@theme`), shared classes in `src/ui/kit.ts`, fonts self-hosted via @fontsource, never inlined (CSP `font-src 'self'`) |
+| BYTE | `src/ui/brand/Mascot.tsx`: 16x16 SVG pixel art, states idle, scanning, detecting, eating, thinking, success, error. Decorative (`aria-hidden`); all motion off under reduced motion |
+| Workspace | Top bar (close, file, local-processing note, pages, undo/redo, Export redacted PDF), tools bar (Select / Draw boxes, Add box, Clear page, Clear all, zoom, panel toggles), left thumbnails, right findings |
+| Findings | Masked values with Show values, Found / Marked / Ignored chips, Next finding, jump with pulse highlight, Scan again keeps decisions (finding ids are now stable) |
+| Guardrails | Confirm before Clear all and before closing with unsaved work (logo too); browser warns on reload; success screen and Download only when every check passed |
+| Phones | Bottom bar (Pages, Draw, Undo, Findings, Export) and bottom sheets; tablets start with panels closed |
+
+Known issues: on phones the tools row scrolls sideways, so zoom can be off-screen at first; the box count is hidden
+between 768 and 1023 px wide; icons are still text symbols.

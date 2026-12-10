@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { describeLoadError } from '../../pdf/loadErrors';
+import { btn, card } from '../kit';
 
 interface Props {
   fileName: string;
@@ -13,16 +14,16 @@ export function PasswordPrompt({ fileName, incorrect, onSubmit, onCancel }: Prop
   const msg = describeLoadError(incorrect ? 'password-incorrect' : 'password-required');
   return (
     <form
-      className="rounded-2xl border border-stone-200 bg-white p-6"
+      className={`${card} p-6`}
       onSubmit={(e) => {
         e.preventDefault();
         if (password) onSubmit(password);
       }}
     >
-      <h2 className="font-semibold">{msg.title}</h2>
-      <p className="mt-1 text-sm text-stone-600">{msg.detail}</p>
-      <p className="mt-1 truncate text-xs text-stone-500">{fileName}</p>
-      <label className="mt-4 block text-sm font-medium" htmlFor="pdf-password">
+      <h2 className={['text-lg font-semibold', incorrect ? 'text-danger' : ''].join(' ')}>{msg.title}</h2>
+      <p className="mt-1 text-sm text-muted">{msg.detail}</p>
+      <p className="mt-1 truncate font-mono text-xs text-faint">{fileName}</p>
+      <label className="mt-5 block text-sm font-medium" htmlFor="pdf-password">
         Password
       </label>
       <input
@@ -33,13 +34,13 @@ export function PasswordPrompt({ fileName, incorrect, onSubmit, onCancel }: Prop
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         aria-invalid={incorrect}
-        className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 focus:border-stone-900 focus:outline-none"
+        className="mt-1 w-full rounded-lg bg-void px-3 py-2 text-ink ring-1 ring-line focus:ring-2 focus:ring-cyan focus:outline-none aria-[invalid=true]:ring-danger"
       />
-      <div className="mt-4 flex gap-2">
-        <button type="submit" className="rounded-lg bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">
+      <div className="mt-5 flex gap-2">
+        <button type="submit" className={btn.primary}>
           Open
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 text-stone-700 hover:bg-stone-100">
+        <button type="button" onClick={onCancel} className={btn.secondary}>
           Cancel
         </button>
       </div>

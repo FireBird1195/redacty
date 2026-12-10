@@ -5,7 +5,11 @@ import { expectPageRendered, openFixture } from './helpers.ts';
 test('finds fake identifiers and shows them for review, without redacting anything yet', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText('7 suggestions');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
+  // Values are partly hidden until the user asks to see them.
+  await expect(panel).not.toContainText(FAKE.pan);
+  await expect(panel.getByText('ABC•••••4Q', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Show values' }).click();
   for (const value of [FAKE.name, FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, '2345 6789 0124']) {
     await expect(panel.getByText(value, { exact: true })).toBeVisible();
   }
@@ -21,7 +25,7 @@ test('accept one, reject one, restore it, and undo an accept', async ({ page }) 
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText('7 suggestions');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
 
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
@@ -106,7 +110,8 @@ test('text PDF with nothing found: says so, and asks the user to check', async (
 test('split and wrapped identifiers are found', async ({ page }) => {
   await openFixture(page, '06-split-identifiers.pdf');
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText('3 suggestions');
+  await expect(panel.getByTestId('findings-summary')).toContainText('3 found');
+  await panel.getByRole('button', { name: 'Show values' }).click();
   await expect(panel.getByText(FAKE.pan, { exact: true })).toBeVisible();
   await expect(panel.getByText(FAKE.email, { exact: true })).toBeVisible();
 });

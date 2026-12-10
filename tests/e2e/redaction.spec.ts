@@ -80,6 +80,11 @@ test('undo, redo, clear page and clear all', async ({ page }) => {
   await expect(page.getByTestId('redaction-layer-2').getByTestId('redaction-box')).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Clear all' }).click();
+  // Clearing everything asks first; "Keep working" changes nothing.
+  await page.getByRole('button', { name: 'Keep working' }).click();
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await page.getByRole('button', { name: 'Remove all boxes' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
@@ -98,7 +103,7 @@ test('select a box and delete it with the button or the keyboard', async ({ page
 });
 
 test('with drawing off, dragging does not create boxes', async ({ page }) => {
-  await page.getByRole('button', { name: /Draw/ }).click();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Draw boxes' })).toHaveAttribute('aria-pressed', 'false');
   await drawBox(page, 1, { x: 0.2, y: 0.2 }, { x: 0.5, y: 0.3 });
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');

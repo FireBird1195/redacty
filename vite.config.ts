@@ -71,5 +71,8 @@ export default defineConfig({
   build: {
     // Keep the source maps out of production; they are not needed by users.
     sourcemap: false,
+    // Never inline fonts as data: URLs; the security policy only allows
+    // fonts from our own site.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
   },
 });

@@ -10,15 +10,15 @@ interface Props {
 
 /** Small bar above each page: turn it, black it out, or leave it out of the export. */
 export function PageActions({ pageNumber, removed, canRemove, onTurn, onBlackOut, onSetRemoved }: Props) {
-  const btn = 'rounded-md px-2 py-1 text-xs text-stone-700 hover:bg-white disabled:opacity-30 disabled:hover:bg-transparent';
+  const btn = 'rounded-md px-2 py-1 text-xs text-muted hover:bg-navy-3 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
   return (
     <div
       role="group"
       aria-label={`Page ${pageNumber} actions`}
       data-testid={`page-actions-${pageNumber}`}
-      className="mb-1 flex items-center gap-1 text-xs text-stone-600"
+      className="mb-1.5 flex items-center gap-1 text-xs text-muted"
     >
-      <span className="mr-auto font-medium">Page {pageNumber}</span>
+      <span className="mr-auto font-mono text-faint">PAGE {String(pageNumber).padStart(2, '0')}</span>
       <button type="button" className={btn} disabled={removed} onClick={() => onTurn(-90)} aria-label={`Turn page ${pageNumber} left`} title="Turn left">
         ⟲
       </button>

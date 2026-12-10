@@ -24,7 +24,7 @@ test('drawing a box with a finger (real touch events)', async ({ page }) => {
   const toggle = page.getByRole('button', { name: 'Draw boxes' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.tap();
-  await expect(page.getByRole('button', { name: 'Drawing boxes' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
   const b = (await page.getByTestId('redaction-layer-1').boundingBox())!;
   const at = (fx: number, fy: number) => ({ x: b.x + fx * b.width, y: b.y + fy * b.height });
@@ -62,9 +62,9 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
 });
 
-test('suggestions open as a bottom sheet on phones', async ({ page }) => {
+test('findings open as a bottom sheet on phones', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
-  const toggle = page.getByRole('button', { name: /Suggestions \(7\)/ });
+  const toggle = page.getByRole('button', { name: /Findings \(7\)/ });
   await expect(toggle).toBeVisible();
   await toggle.tap();
   const panel = page.getByTestId('suggestions-panel');
