@@ -22,6 +22,12 @@ Steps (needs your Cloudflare account):
 
 The repository has no `functions/` folder, so Pages runs no server code for this site. Keep it that way.
 
+If Cloudflare opens the newer **Workers** setup instead of Pages, that works too: the repository has a
+`wrangler.jsonc` that serves `dist/` as static files with no server code, and Workers apply `dist/_headers` the
+same way (https://developers.cloudflare.com/workers/static-assets/headers/). Use build command `npm run build`,
+deploy command `npx wrangler deploy`, variable `NODE_VERSION` = `24`, and leave Cloudflare Access off (it would
+put a sign-in in front of the public site). Checked with `npx wrangler deploy --dry-run`: 248 files, no bindings.
+
 After deploying, check:
 
 - https://securityheaders.com with your URL: expect CSP (with `frame-ancestors`), HSTS, X-Content-Type-Options, Referrer-Policy and more.

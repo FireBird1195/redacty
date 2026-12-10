@@ -31,3 +31,5 @@ public/ocr/
 test-results/
 playwright-report/
 public/barcode/
+
+.wrangler/

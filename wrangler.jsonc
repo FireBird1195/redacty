@@ -1,0 +1,10 @@
+// Cloudflare Workers config: static files only, no server code.
+// There is no "main" script, so Cloudflare serves the files in dist/ and runs
+// nothing else. dist/_headers (written by the build) sets the security headers.
+{
+  "name": "redacty",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
