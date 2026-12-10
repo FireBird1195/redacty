@@ -271,6 +271,11 @@ One documented exception in the accessibility scan: the highlights drawn over th
 ### Maker's launch checks (not possible from the build environment)
 
 1. Deploy to Cloudflare Pages (`docs/deploy.md`), then check the live headers (CSP, HSTS, frame-ancestors, nosniff, Referrer-Policy) and that the project has no Functions.
+   **Done 11 Dec 2026** on Cloudflare Workers (static files only, `wrangler.jsonc` has no script): https://redacty.tejaspande1195.workers.dev/
+   - securityheaders.com over HTTPS: **A+**. CSP with `frame-ancestors 'none'`, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy and COOP all served as real headers.
+   - Live run of the sample bank statement with three boxes: export passed 6 of 6 checks.
+   - Cloudflare adds its own `NEL` / `Report-To` headers, which let a browser report failed requests (addresses and error types, never file contents) to Cloudflare. `_headers` asks to drop them; at the last check they were still sent.
+   - Plain `http://` isn't redirected on workers.dev. Browsers that visited once over HTTPS keep using it (HSTS); a custom domain with "Always Use HTTPS" would close this.
 2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
 3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
 4. A short VoiceOver or NVDA pass through open, review, export, download.
@@ -381,6 +386,12 @@ Steps (needs your Cloudflare account):
 5. **Save and Deploy**. You get `https://<project>.pages.dev`. Every push to `main` redeploys. A custom domain is optional.
 
 The repository has no `functions/` folder, so Pages runs no server code for this site. Keep it that way.
+
+If Cloudflare opens the newer **Workers** setup instead of Pages, that works too: the repository has a
+`wrangler.jsonc` that serves `dist/` as static files with no server code, and Workers apply `dist/_headers` the
+same way (https://developers.cloudflare.com/workers/static-assets/headers/). Use build command `npm run build`,
+deploy command `npx wrangler deploy`, variable `NODE_VERSION` = `24`, and leave Cloudflare Access off (it would
+put a sign-in in front of the public site). Checked with `npx wrangler deploy --dry-run`: 248 files, no bindings.
 
 After deploying, check:
 
@@ -550,6 +561,10 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+// "! NEL" and "! Report-To" ask Cloudflare to drop its own network-error
+// reporting headers, which would let the browser send failed-request reports
+// (addresses only, never file contents) to Cloudflare. Hosts that don't add
+// them ignore these lines.
 export const HEADERS_FILE = `/*
   Content-Security-Policy: ${CONTENT_SECURITY_POLICY}; frame-ancestors 'none'
   X-Frame-Options: DENY
@@ -558,6 +573,8 @@ export const HEADERS_FILE = `/*
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
+  ! NEL
+  ! Report-To
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

@@ -135,6 +135,11 @@ One documented exception in the accessibility scan: the highlights drawn over th
 ### Maker's launch checks (not possible from the build environment)
 
 1. Deploy to Cloudflare Pages (`docs/deploy.md`), then check the live headers (CSP, HSTS, frame-ancestors, nosniff, Referrer-Policy) and that the project has no Functions.
+   **Done 11 Dec 2026** on Cloudflare Workers (static files only, `wrangler.jsonc` has no script): https://redacty.tejaspande1195.workers.dev/
+   - securityheaders.com over HTTPS: **A+**. CSP with `frame-ancestors 'none'`, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy and COOP all served as real headers.
+   - Live run of the sample bank statement with three boxes: export passed 6 of 6 checks.
+   - Cloudflare adds its own `NEL` / `Report-To` headers, which let a browser report failed requests (addresses and error types, never file contents) to Cloudflare. `_headers` asks to drop them; at the last check they were still sent.
+   - Plain `http://` isn't redirected on workers.dev. Browsers that visited once over HTTPS keep using it (HSTS); a custom domain with "Always Use HTTPS" would close this.
 2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
 3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
 4. A short VoiceOver or NVDA pass through open, review, export, download.
