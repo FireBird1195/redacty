@@ -15,6 +15,10 @@ const sharp = require('sharp');
 const OUT = path.join(__dirname, 'redacty-showcase.pptx');
 const A = (f) => path.join(__dirname, 'assets', f);
 
+// The live site, once it's deployed. Shown on the last slide so the PDF works
+// when it's forwarded outside LinkedIn too.
+const LIVE_URL = process.env.LIVE_URL ?? '';
+
 // Case-file palette (same values as the site).
 const K = {
   night: '201C19',
@@ -167,9 +171,12 @@ const ICONS = {
       if (c.ok) {
         s.addShape(pres.shapes.RECTANGLE, { x: p.barX, y: p.barY, w: p.barW, h: 0.2, fill: { color: '000000' }, line: { color: '000000' } });
       } else {
-        // The box lifted off: the PAN shows through underneath.
+        // Looks covered, but select the line and the PAN is still there:
+        // a selection highlight peeks out round the box, the cursor drags across.
+        s.addShape(pres.shapes.RECTANGLE, { x: p.barX - 0.08, y: p.barY - 0.06, w: p.barW + 0.16, h: 0.32, fill: { color: '9CC3F5' }, line: { color: '9CC3F5' }, objectName: 'Text selection' });
         s.addText('ABCPM1234Q', { x: p.barX, y: p.barY - 0.04, w: p.barW, h: 0.28, fontFace: TYPE, fontSize: 12, bold: true, color: K.stamp, margin: 0, isTextBox: true });
-        s.addShape(pres.shapes.RECTANGLE, { x: p.barX + 0.5, y: p.barY - 0.45, w: p.barW, h: 0.2, rotate: 12, fill: { color: '000000' }, line: { color: '000000' } });
+        s.addShape(pres.shapes.RECTANGLE, { x: p.barX, y: p.barY, w: p.barW, h: 0.2, fill: { color: '000000' }, line: { color: '000000' }, objectName: 'Black box on top' });
+        s.addText('I', { x: p.barX + p.barW + 0.02, y: p.barY - 0.12, w: 0.2, h: 0.42, fontFace: 'Times New Roman', fontSize: 20, color: K.ink, margin: 0, isTextBox: true, objectName: 'Text cursor' });
       }
       s.addText(c.ok ? [{ text: 'Copied text: ', options: { bold: true } }, { text: '(nothing)' }] : [{ text: 'Copied text: ', options: { bold: true } }, { text: 'ABCPM1234Q' }], {
         x: c.x + 0.2, y: 6.7, w: colW - 0.4, h: 0.4, fontFace: TYPE, fontSize: 12, color: c.ok ? K.teal : K.stamp, margin: 0, isTextBox: true,
@@ -268,8 +275,8 @@ const ICONS = {
     });
     const points = [
       ['lock', 'No upload, by design', 'The site has no server code that could receive a file.'],
-      ['shield', 'Locked down by the browser', 'Security rules only let the page talk to its own site.'],
-      ['offline', 'Works offline', 'Once the page has loaded, you can turn off Wi-Fi and it still works.'],
+      ['shield', 'Talks to no one else', 'Browser rules block it from contacting any other site. Check it in DevTools.'],
+      ['offline', 'Works offline once loaded', 'Turn off Wi-Fi after the page opens and it keeps working.'],
     ];
     points.forEach(([icn, t, d], i) => {
       const y = 5.75 + i * 0.95;
@@ -311,7 +318,7 @@ const ICONS = {
     const stats = [
       ['0', 'files uploaded, ever'],
       ['6', 'safety checks on every export'],
-      ['275', 'automated tests'],
+      ['280', 'automated tests'],
       ['AA', 'colour contrast (WCAG)'],
     ];
     stats.forEach(([n, l], i) => {
@@ -322,12 +329,12 @@ const ICONS = {
     });
     const notes = [
       'Case-file design: manila folders, rubber stamps, receipts.',
-      'Micro-interactions mapped to growth.design psychology: feedforward, labour illusion, goal gradient, peak-end.',
+      'Waiting is designed: say what’s next, show real progress, end on a receipt.',
       'Every security claim has a test that proves it.',
     ];
     s.addText(notes.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < notes.length - 1 } })), { x: 0.6, y: 6.55, w: 6.3, h: 1.55, fontFace: SANS, fontSize: 14, color: K.chalk, paraSpaceAfter: 6, valign: 'top', margin: 0, isTextBox: true });
     s.addText('React · TypeScript · PDF.js · pdf-lib · Tesseract OCR · Playwright', { x: 0.6, y: 8.15, w: 6.3, h: 0.35, fontFace: TYPE, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
-    s.addNotes('Craft: 194 unit tests and 81 browser tests at the time of writing. Contrast checked against WCAG AA.');
+    s.addNotes('Craft: 195 unit tests and 85 browser tests at the time of writing. Contrast checked against WCAG AA.');
   }
 
   // 9. Close ────────────────────────────────────────────────────────────────
@@ -336,7 +343,7 @@ const ICONS = {
     stamp(s, 'CASE CLOSED', 0.6, 0.9, 3.2, 0.75, K.gold, -6);
     s.addText('Try it on your next “just a copy”.', { x: 0.6, y: 2.4, w: 6.3, h: 2.4, fontFace: SANS, fontSize: 44, bold: true, color: K.chalk, valign: 'top', margin: 0, isTextBox: true, objectName: 'Title' });
     body(s, 'Free. No sign-up. Nothing uploaded.', 0.6, 4.9, 6.3, 0.6, { size: 22, color: K.chalkDim });
-    s.addText('Link in the comments  ↓', { x: 0.6, y: 5.8, w: 6.3, h: 0.5, fontFace: TYPE, fontSize: 18, bold: true, color: K.gold, charSpacing: 1, margin: 0, isTextBox: true });
+    s.addText(LIVE_URL ? `${LIVE_URL.replace(/^https?:\/\//, '')}  ·  link in the comments` : 'Link in the comments  ↓', { x: 0.6, y: 5.8, w: 6.3, h: 0.5, fontFace: TYPE, fontSize: 18, bold: true, color: K.gold, charSpacing: 1, margin: 0, isTextBox: true });
     wordmark(s, 0.6, 7.0, 1.0);
     s.addText('Cooked up by Tejas Pande', { x: 2.85, y: 7.0, w: 4.0, h: 0.62, fontFace: SANS, fontSize: 16, bold: true, color: K.chalk, valign: 'middle', margin: 0, isTextBox: true });
     s.addText('Every name and number in these screenshots is made up.', { x: 0.6, y: 7.9, w: 6.3, h: 0.35, fontFace: SANS, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });

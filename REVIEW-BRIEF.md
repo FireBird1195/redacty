@@ -1,5 +1,11 @@
 # Redacty: brief for outside reviewers
 
+> **Round 2.** Round 1 findings and what was done about each are in `REVIEW-LOG.md`. Please re-check the "Fixed"
+> items against the code, challenge anything under "Checked, no change needed" or "Later", then give a clear
+> verdict: **approve for launch**, or **not yet** with the blocking items. Launch waits for every reviewer's approval.
+>
+> If you can't open the zip's files, read `REVIEW-PACK.md`: the same brief plus the source that matters, in one file.
+
 You are reviewing **Redacty**, a free web app that removes private details from PDFs entirely inside the browser.
 This brief tells you what it promises, where the code for each promise lives, how to run it, and what kind of
 feedback is most useful. Please be blunt. A confident "this is fine" is less useful than a specific "this breaks
@@ -47,8 +53,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (194 tests)
-  e2e/        Playwright (81 tests), fixtures are generated fake PDFs
+  unit/       Vitest (195 tests)
+  e2e/        Playwright (85 tests), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```
@@ -92,7 +98,8 @@ fixtures under `tests/fixtures/`.
 
 - The exported file has no selectable text and is usually larger than the original. This is the price of
   rasterising.
-- A password-protected input produces an **unprotected** output. Undecided whether to re-apply a password.
+- A password-protected input produces an **unprotected** output, and digital signatures don't survive. The export
+  dialog says so before the file is made.
 - OCR (tesseract.js, English) misreads blurry text, small print and handwriting. The UI says so and asks for review.
 - Names and addresses are found from labels and patterns, not a language model, so unlabelled names are missed.
 - On plain `http://` over a local network (testing on a phone), some browser features are unavailable: the copy
