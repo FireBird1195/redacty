@@ -5,7 +5,9 @@ import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
-import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
+import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
+import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
+import { getOcrWorker } from '../../ocr/ocr';
 import { useScan } from '../../state/useScan';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
@@ -56,7 +58,34 @@ export function Viewer({ doc, onClose }: Props) {
   const acceptedIds = new Set(redactions.present.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
   const statusOf = (c: DetectionCandidate): CandidateStatus =>
     acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
-  const candidates = scan.status === 'done' ? scan.result.candidates : [];
+  const [ocr, setOcr] = useState<OcrState>({ status: 'idle' });
+  const [ocrCandidates, setOcrCandidates] = useState<DetectionCandidate[]>([]);
+  const candidates = scan.status === 'done' ? [...scan.result.candidates, ...ocrCandidates] : [];
+  const uncheckedImages = (pageIndex: number) =>
+    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text'
+      ? scan.result.imageRegions[pageIndex] ?? []
+      : [];
+
+  async function runOcr() {
+    if (scan.status !== 'done') return;
+    const targets: OcrTarget[] = [];
+    scan.result.pageText.forEach((status, i) => {
+      if (status !== 'has-text') targets.push({ page: info.pages[i] });
+      else if (scan.result.imageRegions[i]?.length) targets.push({ page: info.pages[i], regions: scan.result.imageRegions[i] });
+    });
+    const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
+    try {
+      setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true });
+      await getOcrWorker();
+      const found = await ocrDetect(proxy, targets, {
+        onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false }),
+      });
+      setOcrCandidates(found);
+      setOcr({ status: 'done', found: found.length, areas });
+    } catch (err) {
+      setOcr({ status: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+    }
+  }
   const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
 
   // Export state. The result lives only in memory until the user downloads it.
@@ -321,6 +350,7 @@ export function Viewer({ doc, onClose }: Props) {
                       selectedId={redactions.selectedId}
                       drawMode={drawMode}
                       suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
+                      imageRegions={uncheckedImages(page.index)}
                       onAdd={(rect) =>
                         edit({ type: 'add', rect: { id: crypto.randomUUID(), page: page.index, rect, source: 'manual' } })
                       }
@@ -352,6 +382,9 @@ export function Viewer({ doc, onClose }: Props) {
         </div>
         <SuggestionsPanel
           scan={scan}
+          candidates={candidates}
+          ocr={ocr}
+          onRunOcr={runOcr}
           statusOf={statusOf}
           onAccept={accept}
           onReject={(c) => setRejected((prev) => new Set(prev).add(c.id))}

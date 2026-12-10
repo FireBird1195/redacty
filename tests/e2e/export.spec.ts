@@ -29,7 +29,7 @@ async function redactAllSuggestions(page: import('@playwright/test').Page, expec
 test('fake payslip: redacted values are gone from every layer of the file', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
-  await redactAllSuggestions(page, 6);
+  await redactAllSuggestions(page, 7);
   const boxes = await storedRects(page);
   await exportAndPreview(page);
 
@@ -242,7 +242,7 @@ test('export makes no network requests beyond our own static files', async ({ pa
   page.on('request', (r) => requests.push(r));
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
-  await redactAllSuggestions(page, 6);
+  await redactAllSuggestions(page, 7);
   await exportAndPreview(page);
   await downloadOutput(page);
   const origin = new URL(baseURL!).origin;

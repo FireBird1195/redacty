@@ -23,3 +23,18 @@ for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
   cpSync(join(src, dir), join(dest, dir), { recursive: true });
 }
 console.log('Copied PDF.js assets to public/pdfjs/');
+
+// OCR (Tesseract) runtime: worker script, the LSTM engine builds (one is
+// picked per device based on its CPU features), and English language data.
+// Served from our own origin, loaded only when the user asks for OCR.
+const ocrDest = join(root, 'public', 'ocr');
+rmSync(ocrDest, { recursive: true, force: true });
+mkdirSync(join(ocrDest, 'core'), { recursive: true });
+mkdirSync(join(ocrDest, 'lang'), { recursive: true });
+const nm = join(root, 'node_modules');
+cpSync(join(nm, 'tesseract.js', 'dist', 'worker.min.js'), join(ocrDest, 'worker.min.js'));
+for (const f of ['tesseract-core-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js', 'tesseract-core-relaxedsimd-lstm.wasm.js']) {
+  cpSync(join(nm, 'tesseract.js-core', f), join(ocrDest, 'core', f));
+}
+cpSync(join(nm, '@tesseract.js-data', 'eng', '4.0.0_best_int', 'eng.traineddata.gz'), join(ocrDest, 'lang', 'eng.traineddata.gz'));
+console.log('Copied OCR assets to public/ocr/');

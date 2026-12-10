@@ -5,13 +5,13 @@ import { expectPageRendered, openFixture } from './helpers.ts';
 test('finds fake identifiers and shows them for review, without redacting anything yet', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText('6 suggestions');
-  for (const value of [FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, '2345 6789 0124']) {
+  await expect(panel).toContainText('7 suggestions');
+  for (const value of [FAKE.name, FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, '2345 6789 0124']) {
     await expect(panel.getByText(value, { exact: true })).toBeVisible();
   }
   // Principle 5: nothing is redacted automatically.
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
-  await expect(page.getByTestId('suggestion-outline')).toHaveCount(6);
+  await expect(page.getByTestId('suggestion-outline')).toHaveCount(7);
   // Categories are distinguishable and evidence is labelled.
   await expect(page.getByTestId('category-aadhaar')).toContainText('Format + checksum');
   await expect(page.getByTestId('category-pan')).toContainText('Format match');
@@ -21,12 +21,12 @@ test('accept one, reject one, restore it, and undo an accept', async ({ page }) 
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toContainText('6 suggestions');
+  await expect(panel).toContainText('7 suggestions');
 
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
   await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');
-  await expect(page.getByTestId('suggestion-outline')).toHaveCount(5);
+  await expect(page.getByTestId('suggestion-outline')).toHaveCount(6);
 
   await panel.getByRole('button', { name: `Ignore ${FAKE.email}` }).click();
   await expect(page.locator('[data-category=email]')).toHaveAttribute('data-status', 'rejected');
@@ -44,8 +44,8 @@ test('redact all creates boxes for every pending suggestion in one undo step', a
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
   await panel.getByRole('button', { name: `Ignore ${FAKE.ssnUs}` }).click();
-  await panel.getByRole('button', { name: 'Redact all 5' }).click();
-  await expect(page.getByTestId('box-count')).toHaveText('5 boxes');
+  await panel.getByRole('button', { name: 'Redact all 6' }).click();
+  await expect(page.getByTestId('box-count')).toHaveText('6 boxes');
   await expect(page.locator('[data-category=ssn_us]')).toHaveAttribute('data-status', 'rejected');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');

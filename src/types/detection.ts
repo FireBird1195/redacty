@@ -1,7 +1,7 @@
 import type { PageIndex } from './pdf';
 import type { NormalizedRect } from './redaction';
 
-export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us';
+export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us' | 'dob' | 'name';
 
 /**
  * How much evidence we have. Never "verified": a matching format or checksum
@@ -18,6 +18,8 @@ export interface DetectionCandidate {
   /** One identifier can span several text pieces or lines, so several rects. */
   rects: NormalizedRect[];
   validation: ValidationLevel;
+  /** Found by reading an image with OCR. OCR can misread characters. */
+  fromImage?: boolean;
 }
 
 export type PageTextStatus = 'has-text' | 'no-text' | 'error';
@@ -26,6 +28,8 @@ export interface ScanResult {
   candidates: DetectionCandidate[];
   /** Per page, whether text could be read. 'no-text' usually means a scan. */
   pageText: PageTextStatus[];
+  /** Per page, areas drawn as images (photos, scanned cards, QR codes). */
+  imageRegions: NormalizedRect[][];
 }
 
 export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
@@ -35,7 +39,9 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   email: 'Email address',
   credit_card: 'Card number',
   ssn_us: 'US Social Security number',
+  dob: 'Date of birth',
+  name: 'Name',
 };
 
 /** Display order: Indian identifiers first, as agreed in Phase 1. */
-export const CATEGORY_ORDER: DetectionCategory[] = ['pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us'];
+export const CATEGORY_ORDER: DetectionCategory[] = ['name', 'dob', 'pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us'];

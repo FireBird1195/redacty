@@ -28,8 +28,11 @@ export function findMatches(text: string): RawMatch[] {
   const all: RawMatch[] = [];
   for (const rule of RULES) {
     for (const m of text.matchAll(rule.pattern)) {
-      const validation = rule.validate(m[0]);
-      if (validation) all.push({ start: m.index, end: m.index + m[0].length, text: m[0], rule, validation });
+      // Context rules match "label + value" but only the value is sensitive.
+      const [start, end] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
+      const value = text.slice(start, end);
+      const validation = rule.validate(value);
+      if (validation) all.push({ start, end, text: value, rule, validation });
     }
   }
   all.sort((a, b) => a.rule.priority - b.rule.priority || a.start - b.start);

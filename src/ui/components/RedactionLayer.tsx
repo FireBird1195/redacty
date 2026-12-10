@@ -12,6 +12,8 @@ interface Props {
   drawMode: boolean;
   /** Pending suggestions, shown as dashed outlines so the user can see what was found. */
   suggestions?: DetectionCandidate[];
+  /** Image areas whose text hasn't been read, shown so users know to check them. */
+  imageRegions?: NormalizedRect[];
   onAdd: (rect: NormalizedRect) => void;
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
@@ -32,7 +34,7 @@ const MIN_BOX_CSS_PX = 4;
  * In draw mode we set `touch-action: none`, which tells mobile browsers
  * "a finger drag here draws, it does not scroll the page".
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], onAdd, onSelect, onDelete }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
@@ -91,6 +93,19 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         if (!drawMode && e.target === layer.current) onSelect(null);
       }}
     >
+      {imageRegions.map((rect, i) => {
+        const d = toDisplayedRect(rect, page.rotation);
+        return (
+          <div
+            key={`img-${i}`}
+            data-testid="image-region"
+            className="pointer-events-none absolute border-2 border-dashed border-sky-500/70"
+            style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
+          >
+            <span className="absolute top-0 left-0 bg-sky-600 px-1 text-[10px] font-medium text-white">Image: not checked</span>
+          </div>
+        );
+      })}
       {suggestions.flatMap((c) =>
         c.rects.map((rect, i) => {
           const d = toDisplayedRect(rect, page.rotation);

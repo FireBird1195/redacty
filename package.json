@@ -4,10 +4,10 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/copy-pdfjs-assets.mjs",
-    "predev": "node scripts/copy-pdfjs-assets.mjs",
+    "postinstall": "node scripts/copy-runtime-assets.mjs",
+    "predev": "node scripts/copy-runtime-assets.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
+    "prebuild": "node scripts/copy-runtime-assets.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "oxlint",
@@ -19,9 +19,12 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

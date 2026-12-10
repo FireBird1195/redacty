@@ -28,6 +28,7 @@ describe('05-fake-pii.pdf: one identifier per line', () => {
     expect(pageText).toEqual(['has-text']);
     const got = candidates.map((c) => [c.category, c.matchedText]);
     expect(got).toEqual([
+      ['name', FAKE.name],
       ['email', FAKE.email],
       ['pan', FAKE.pan],
       ['aadhaar', AADHAAR],
@@ -59,6 +60,7 @@ describe('05-fake-pii.pdf: one identifier per line', () => {
     const W = 595.28;
     const H = 841.89;
     const lines: Record<string, [number, string, string]> = {
+      name: [0, 'Employee name: ', FAKE.name],
       email: [1, 'Email: ', FAKE.email],
       pan: [2, 'PAN: ', FAKE.pan],
       aadhaar: [3, 'Aadhaar: ', AADHAAR],

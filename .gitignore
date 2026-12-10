@@ -23,8 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# Generated from node_modules/pdfjs-dist by scripts/copy-pdfjs-assets.mjs
+# Generated from node_modules by scripts/copy-runtime-assets.mjs
 public/pdfjs/
+public/ocr/
 
 # Test output
 test-results/

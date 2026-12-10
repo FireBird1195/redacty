@@ -7,7 +7,7 @@
  * lets automated tests make precise claims like "this string must not appear
  * in the output".
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -361,6 +361,27 @@ async function main() {
       }
     }
     await save(doc, '17-other-fonts.pdf');
+  }
+
+  // 18. Scanned payslip: the fake-PII page as a picture (real letter shapes,
+  //     no text layer). For OCR tests.
+  // 19. Mixed page, like an e-PAN: real text on top, and a PHOTO of a fake ID
+  //     card below with a PAN, name and date of birth inside the image.
+  {
+    const assets = join(dirname(fileURLToPath(import.meta.url)), 'assets');
+    const scan = await PDFDocument.create({ updateMetadata: false });
+    const scanImg = await scan.embedPng(readFileSync(join(assets, 'scanned-payslip.png')));
+    scan.addPage(A4).drawImage(scanImg, { x: 0, y: 0, width: A4[0], height: A4[1] });
+    await save(scan, '18-scanned-payslip.pdf');
+
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'e-PAN style document (fake data)', bold);
+    page.drawText(`PAN: ${FAKE.pan}`, { x: 50, y: 720, size: 12, font });
+    page.drawText('The card below is an image. Its text is not selectable.', { x: 50, y: 700, size: 10, font });
+    const card = await doc.embedPng(readFileSync(join(assets, 'fake-id-card.png')));
+    page.drawImage(card, { x: 50, y: 300, width: 495, height: 307 });
+    await save(doc, '19-mixed-text-and-card-image.pdf');
   }
 
   // 14. Invalid inputs

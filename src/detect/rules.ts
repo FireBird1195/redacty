@@ -18,7 +18,39 @@ export interface Rule {
   /** Returns the evidence level, or null to reject the match. */
   validate: (match: string) => ValidationLevel | null;
   priority: number;
+  /**
+   * For context rules: which capture group is the sensitive value. The rest of
+   * the match is the label ("Date of Birth:") that must NOT be redacted.
+   */
+  group?: number;
 }
+
+const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|[Dd]ate of [Bb]irth|DATE OF BIRTH|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
+
+/** A plausible calendar date: day 1-31, month 1-12, year 1900-2100 (numeric forms). */
+export function plausibleDate(s: string): boolean {
+  const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
+  if (numeric) {
+    const [a, b] = [Number(numeric[1]), Number(numeric[2])];
+    const year = numeric[3].length === 2 ? 2000 : Number(numeric[3]);
+    // Accept day/month or month/day order.
+    const ok = (d: number, m: number) => d >= 1 && d <= 31 && m >= 1 && m <= 12;
+    return (ok(a, b) || ok(b, a)) && year >= 1900 && year <= 2100;
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (iso) return Number(iso[1]) >= 1900 && Number(iso[1]) <= 2100 && Number(iso[2]) <= 12 && Number(iso[3]) <= 31;
+  const year = /(\d{4})$/.exec(s);
+  return !!year && Number(year[1]) >= 1900 && Number(year[1]) <= 2100;
+}
+
+/** Words that follow a "Name" label but are labels themselves, not names. */
+const NOT_NAME_WORDS = new Set(
+  'name date birth father mother spouse signature permanent account number income tax department government india card address gender male female dob of the and'.split(' '),
+);
+const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME)|पिता का नाम|नाम`;
+const NAME_VALUE = `[A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){1,4}`;
 
 const SEP = '[ -]?';
 
@@ -67,5 +99,27 @@ export const RULES: Rule[] = [
     pattern: /(?<![\d-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\d-])/g,
     validate: () => 'format-only',
     priority: 6,
+  },
+  {
+    category: 'dob',
+    // Only dates next to a birth-date label (same line or the next line).
+    // Dates on their own are everywhere in documents and mostly harmless.
+    pattern: new RegExp(`(?<![A-Za-z])${DOB_LABEL}[^\\d\\n]{0,40}\\n?[^\\d\\n]{0,20}?(${DATE})(?!\\d)`, 'gd'),
+    group: 1,
+    validate: (m) => (plausibleDate(m) ? 'format-only' : null),
+    priority: 7,
+  },
+  {
+    category: 'name',
+    // A capitalised name right after a "Name" label, e.g. "Employee name: Asha
+    // Testuser" or a bilingual card label "नाम / Name" with the name below it.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*\\n?[ \\t]*(${NAME_VALUE})`, 'gd'),
+    group: 1,
+    validate: (m) => {
+      const words = m.toLowerCase().split(/\s+/);
+      if (words.some((w) => NOT_NAME_WORDS.has(w.replace(/[^a-z]/g, '')))) return null;
+      return 'format-only';
+    },
+    priority: 8,
   },
 ];
