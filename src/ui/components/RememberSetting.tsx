@@ -8,11 +8,11 @@ import { forgetAll, REMEMBER_DAYS, setRememberEnabled } from '../../state/rememb
 export function RememberSetting({ enabled, onChange }: { enabled: boolean; onChange: (on: boolean) => void }) {
   const [forgotten, setForgotten] = useState(false);
   return (
-    <div className="border-t border-line px-4 py-4 text-sm" data-testid="remember-setting">
+    <div className="border-t border-rule px-4 py-4 text-sm" data-testid="remember-setting">
       <label className="flex items-start gap-2">
         <input
           type="checkbox"
-          className="mt-0.5 size-4 accent-byte"
+          className="mt-0.5 size-4 accent-ink"
           checked={enabled}
           onChange={(e) => {
             setRememberEnabled(e.target.checked);
@@ -22,7 +22,7 @@ export function RememberSetting({ enabled, onChange }: { enabled: boolean; onCha
         />
         <span>
           <span className="font-medium">Remember my boxes on this device</span>
-          <span className="block text-xs text-muted">
+          <span className="block text-[13px] text-ink-2">
             Keeps only box positions for {REMEMBER_DAYS} days, so you can pick up where you left off. Never the PDF or its text.
           </span>
         </span>
@@ -30,7 +30,7 @@ export function RememberSetting({ enabled, onChange }: { enabled: boolean; onCha
       {enabled && (
         <button
           type="button"
-          className="mt-1 ml-6 text-xs text-cyan underline"
+          className="mt-1 ml-6 text-[13px] text-link underline"
           onClick={() => {
             forgetAll();
             setForgotten(true);

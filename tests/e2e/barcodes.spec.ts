@@ -32,7 +32,6 @@ test('finds QR codes, barcodes and photos, and the export leaves no readable cod
 
   const codes = panel.locator('[data-category=barcode]');
   await expect(codes).toHaveCount(3, { timeout: 30_000 });
-  await panel.getByRole('button', { name: 'Show values' }).click();
   await expect(codes.filter({ hasText: `QR code: ${FAKE.name}|${FAKE.pan}` })).toHaveCount(2);
   await expect(codes.filter({ hasText: 'Barcode (Code128): INV-2026-000123' })).toHaveCount(1);
   // The photo is suggested; the QR and barcode images are not suggested twice.

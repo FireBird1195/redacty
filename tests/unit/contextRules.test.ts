@@ -42,6 +42,12 @@ describe('names (only after a name label)', () => {
   ])('ignores %s', (_label, text) => {
     expect(found(text)).toEqual([]);
   });
+  it('stops before the next label in a two-column form', () => {
+    const found = findMatches('Employee name Asha Testuser Employee ID EMP-00417');
+    expect(found.find((m) => m.rule.category === 'name')?.text).toBe('Asha Testuser');
+    expect(findMatches('Name Ravi Kumar Date of joining 01/02/2020').find((m) => m.rule.category === 'name')?.text).toBe('Ravi Kumar');
+  });
+
   it('redacts the value, not the label', () => {
     const [m] = findMatches('Employee name: Asha Testuser');
     expect('Employee name: Asha Testuser'.slice(m.start, m.end)).toBe('Asha Testuser');

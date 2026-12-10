@@ -28,6 +28,6 @@ export function describeLoadError(kind: LoadError['kind']): { title: string; det
     case 'cancelled':
       return { title: 'Cancelled', detail: 'Loading was cancelled.' };
     default:
-      return { title: 'Something went wrong opening this PDF', detail: 'Try again, or try a different file.' };
+      return { title: "This PDF couldn't be opened", detail: "The browser stopped while reading it. Open it again; if that fails, re-save it from the app it came from." };
   }
 }

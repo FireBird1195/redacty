@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Icon } from '../Icon';
 import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedRect, type Point } from '../../geometry/coords';
 import { adjustRect, type Handle } from '../../geometry/adjust';
 import type { PageInfo } from '../../types/pdf';
@@ -156,10 +157,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
           <div
             key={`img-${i}`}
             data-testid="image-region"
-            className="pointer-events-none absolute border-2 border-dashed border-cyan/80"
+            className="pointer-events-none absolute border-2 border-dashed border-link"
             style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
           >
-            <span className="absolute top-0 left-0 bg-cyan px-1 font-mono text-[10px] font-medium text-void">Image: not checked</span>
+            <span className="absolute top-0 left-0 bg-link px-1 text-[11px] font-medium text-paper">Image: not checked</span>
           </div>
         );
       })}
@@ -181,8 +182,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                 onAcceptSuggestion?.(c);
               }}
               className={[
-                'absolute cursor-pointer rounded-sm border-2 border-dashed border-byte-strong bg-byte/25 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-cyan',
-                highlightId === c.id ? 'anim-highlight' : '',
+                'absolute cursor-pointer border border-dashed border-hl-edge bg-hl/50 mix-blend-multiply hover:bg-black/70 hover:mix-blend-normal focus-visible:outline-2 focus-visible:outline-link',
+                highlightId === c.id ? 'is-target' : '',
               ].join(' ')}
               style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
             />
@@ -196,7 +197,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         return (
           <div
             key={b.id}
-            className={['absolute', b.detectionId && highlightId === b.detectionId ? 'anim-highlight' : ''].join(' ')}
+            className={['absolute', b.detectionId && highlightId === b.detectionId ? 'is-target' : ''].join(' ')}
             data-detection-id={b.detectionId}
             style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
           >
@@ -234,8 +235,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               }}
               className={[
                 selected ? 'block h-full w-full cursor-move bg-black' : 'block h-full w-full cursor-pointer bg-black',
-                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan',
-                selected ? 'outline-2 outline-offset-1 outline-cyan' : '',
+                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-link',
+                selected ? 'outline-2 outline-offset-1 outline-link' : '',
               ].join(' ')}
             />
             {selected &&
@@ -249,7 +250,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                   onPointerUp={endDrag}
                   style={{ touchAction: 'none' }}
                   className={[
-                    'absolute size-4 rounded-full border-2 border-cyan bg-white',
+                    'absolute size-4 rounded-full border-2 border-link bg-white',
                     h === 'nw' ? '-top-2 -left-2 cursor-nwse-resize' : '',
                     h === 'ne' ? '-top-2 -right-2 cursor-nesw-resize' : '',
                     h === 'sw' ? '-bottom-2 -left-2 cursor-nesw-resize' : '',
@@ -267,9 +268,9 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                   e.stopPropagation();
                   onDelete(b.id);
                 }}
-                className="absolute -top-10 right-0 flex size-8 items-center justify-center rounded-full bg-navy-2 text-lg leading-none text-ink shadow ring-1 ring-line hover:bg-danger hover:text-void"
+                className="absolute -top-10 right-0 flex size-8 items-center justify-center rounded-full bg-paper text-ink shadow ring-1 ring-rule-strong hover:text-error"
               >
-                ×
+                <Icon name="close" className="size-4" />
               </button>
             )}
           </div>
@@ -279,7 +280,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         return (
           <div
             data-testid="draft-box"
-            className="pointer-events-none absolute border-2 border-dashed border-cyan bg-black/50"
+            className="pointer-events-none absolute border-2 border-dashed border-link bg-black/50"
             style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.width * 100}%`, height: `${draft.height * 100}%` }}
           />
         );

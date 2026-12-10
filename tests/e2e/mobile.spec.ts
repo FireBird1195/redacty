@@ -64,7 +64,7 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
 
 test('findings open as a bottom sheet on phones', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
-  const toggle = page.getByRole('button', { name: /Findings \(7\)/ });
+  const toggle = page.getByRole('button', { name: /^Review \(7\)/ });
   await expect(toggle).toBeVisible();
   await toggle.tap();
   const panel = page.getByTestId('suggestions-panel');

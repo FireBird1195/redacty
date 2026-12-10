@@ -23,7 +23,8 @@ screenshot. "Decision" notes are things to decide, not bugs.
 
 | # | Do this | Expected |
 |---|---|---|
-| 1.1 | Open the site | Heading "Redact PDFs privately.", a drop area, "How do we know your file stays private?" |
+| 1.1 | Open the site | Heading "Redact a PDF without uploading it.", a blank-page drop area, "How to check this yourself" with four claims |
+| 1.1b | Click "Try a sample payslip" | The invented payslip opens and 10 suggestions appear (name, DOB, PAN, Aadhaar, phone, email, address, employee ID, UAN, bank account) |
 | 1.2 | Drag `01-one-page-text.pdf` onto the drop area | Opens the editor with the page shown |
 | 1.3 | Click the drop area and pick `02-multi-page.pdf` | Opens; "Page 1 of 5" |
 | 1.4 | Open `14-not-a-pdf.pdf` | "This doesn't look like a PDF" with a hint; you can pick another file |
@@ -35,7 +36,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 1.10 | Open `11-password-protected.pdf`, type a wrong password | "That password is incorrect" |
 | 1.11 | Type `redacty-test` | Opens |
 | 1.12 | On the password screen press Cancel | Back to the start screen |
-| 1.13 | Open a file, then click the Redacty logo | Back to the start screen, file closed |
+| 1.13 | Open a file, then click the Redacty wordmark (wide screens) or Close | Back to the start screen, file closed |
 
 ## 2. Viewing
 
@@ -63,11 +64,11 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 3.7 | With a box selected: Delete or Backspace, or click × | Box removed |
 | 3.8 | Escape, or click empty page with drawing off | Deselects |
 | 3.9 | Undo / Redo buttons, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y | Steps back and forward through every add, move, resize, delete, clear, page turn and page removal |
-| 3.10 | Clear page; Clear all | Clear page removes this page's boxes. Clear all first asks "Remove all N boxes?" ("Keep working" changes nothing). Both undoable |
+| 3.10 | More tools > Clear page; More tools > Clear all | Clear page removes this page's boxes. Clear all first asks "Remove all N boxes?" ("Keep working" changes nothing). Both undoable |
 | 3.11 | Desktop: pick "Select" in the Select / Draw boxes switch, drag on the page | Nothing drawn |
 | 3.12 | Phone: by default you're in scroll mode | Finger drag scrolls. Tap "Draw" in the bottom bar (it turns yellow), then drag: draws |
 | 3.13 | Phone: tap a box, then drag it / its handles | Moves / resizes without scrolling the page |
-| 3.14 | Keyboard only: Tab to "Add box", Enter | Box appears mid-page with focus |
+| 3.14 | Keyboard only: Tab to "More tools", Enter, then "Add box" | Box appears mid-page with focus |
 | 3.15 | Arrow keys / Shift+arrows / Alt+arrows on the focused box | Moves a little / moves more / resizes |
 
 ## 4. Page tools
@@ -82,14 +83,14 @@ screenshot. "Decision" notes are things to decide, not bugs.
 
 ## 5. Suggestions (automatic detection)
 
-The findings panel is on the right on wide screens ("Findings (N)" hides/shows it; on tablets it starts hidden). On phones tap "Findings" in the bottom bar. Values are partly hidden (ABC•••••4Q) until you press "Show values".
+The Review list is on the right on wide screens ("Review (N)" hides/shows it; on tablets it starts hidden). On phones tap "Review" in the bottom bar. Values are shown in full. Tick rows and press "Redact selected", or use "Redact all".
 
 | # | File | Expected |
 |---|---|---|
 | 5.1 | `05-fake-pii.pdf` | 7 suggestions: name Asha Testuser, email, PAN ABCPT1234Q, Aadhaar 2345 6789 0124, phone, card 4111 1111 1111 1111, SSN. **Not** suggested: the card ending 1112 (bad checksum) or 1234 5678 9012 (Aadhaar can't start with 1) |
-| 5.2 | Same | Aadhaar and card say "Format + checksum"; PAN, email, phone say "Format match"; name says "Next to a label" |
+| 5.2 | Same | Aadhaar and card say "checksum valid"; PAN, email, phone say "format matches"; name says "next to its label" |
 | 5.3 | Same | Every suggestion shows a dashed yellow outline on the page, over the value only (never the label). Tapping an outline redacts it |
-| 5.4 | Click a finding's value, or "Next finding" | Jumps to it on the page and its outline pulses (a steady ring if reduced motion is on) |
+| 5.4 | Click a finding's value, or "Next finding" | Jumps to it on the page and a blue ring marks it |
 | 5.5 | Redact one; Ignore one; then "Ignored. Restore" | Box appears / row greys out / back to pending |
 | 5.6 | Redact a suggestion, then Undo | Box gone and the suggestion is pending again |
 | 5.7 | "Redact all N" and "Redact these N" | Adds boxes for all pending (or that category) in one undo step |
@@ -102,8 +103,7 @@ The findings panel is on the right on wide screens ("Findings (N)" hides/shows i
 | 5.14 | `19-mixed-text-and-card-image.pdf` | Before OCR: PAN from the text, the card image outlined "Image: not checked", and a photo suggestion. After OCR: PAN, ASHA TESTUSER and 14/08/1995 from inside the image |
 | 5.15 | `02-multi-page.pdf` | "No sensitive data detected. Please box anything we missed." |
 | 5.16 | Any file: "Did we miss something?" link | Opens a GitHub issue form in a new tab with tick boxes only. Nothing from your file is in it |
-| 5.17 | Redact one finding, then "Scan again" | BYTE scans again; the count comes back the same and the one you redacted is still "Marked" |
-| 5.18 | Watch BYTE at the top of the panel | Scanning while checking, "!" while findings wait, chomps briefly when you redact, ^ ^ only on the export screen after every check passes |
+| 5.17 | Redact one finding, then "Scan again" | It scans again; the count comes back the same and the one you redacted is still "Marked" |
 
 ## 6. Export and verification (the most important section)
 
@@ -112,7 +112,7 @@ The findings panel is on the right on wide screens ("Findings (N)" hides/shows i
 | 6.1 | Export with pending suggestions | Dialog warns that N suggestions aren't reviewed |
 | 6.2 | Balanced, then High resolution | Progress per page; High gives a sharper, larger file |
 | 6.3 | Cancel during export (use `12-large-100-pages.pdf`) | Stops; back to editing; boxes intact |
-| 6.4 | After export | "Your document is ready to share.", a preview **of the new file** and 6 green checks: opens, page count, page sizes, no text, no metadata, no active content |
+| 6.4 | After export | "Your document is ready to share.", a preview **of the new file** and a verification report: "6 of 6 checks passed" (opens, page count, page sizes, text layer, document details, hidden content). "Copy report" copies it as text. Download appears only when all 6 pass |
 | 6.5 | Download and open in Chrome, Edge, Adobe Reader, phone viewer | Looks like the preview; black boxes where you put them |
 | 6.6 | In the downloaded file: Ctrl+A, Ctrl+F for a redacted value, drag-select under a box | No text at all; search finds nothing |
 | 6.7 | File > Properties in Adobe Reader | No title, author, subject or keywords. Producer "Redacty" |
@@ -135,7 +135,7 @@ The findings panel is on the right on wide screens ("Findings (N)" hides/shows i
 | 7.4 | Tick "Remember my boxes", draw 2 boxes, Close, reopen the same file | Banner "Bring back your 2 boxes?" → Restore works. Local storage has an entry with numbers only, no text |
 | 7.5 | Open a different file | No banner |
 | 7.6 | "Forget all saved boxes"; untick the setting | Entries deleted; unticking deletes everything too |
-| 7.7 | Click "Stays on your device" | Privacy page with "Check it yourself" steps; Escape closes it |
+| 7.7 | Click "How privacy works" | Privacy page with "Check it yourself" steps; Escape closes it |
 | 7.8 | After deploying: run the URL through securityheaders.com | CSP, X-Frame-Options, HSTS, Referrer-Policy, nosniff present |
 
 ## 8. Phones and browsers
@@ -165,20 +165,20 @@ For each screen, note what feels off: start, password, editor (desktop), editor 
 dialog, output preview, privacy page. Questions to ask yourself:
 
 - Is it obvious what to do first? Is the primary action the most visible thing?
-- Do labels use everyday words? ("Black out", "Put back", "Format match": do they make sense to a non-technical user?)
-- Phone: is the bottom bar (Pages, Draw, Undo, Findings, Export) easy to reach? Is the findings sheet easy to open and close (Done, tap outside, Escape)?
+- Do labels use everyday words? ("Black out", "Put back", "format matches", "checksum valid": do they make sense to a non-technical user?)
+- Phone: is the bottom bar (Pages, Draw, Undo, Review, Export) easy to reach? Is the Review sheet easy to open and close (Done, tap outside, Escape)?
 - Suggestions list: with 12+ items, is it scannable? Should categories collapse?
-- "Remember my boxes" now sits at the bottom of the findings panel. Is it findable there?
-- Masked values: does "Show values" make sense, or should values be visible by default?
-- BYTE: charming or distracting? Too big or small in the panel header?
+- "Remember my boxes" now sits at the bottom of the Review list. Is it findable there?
+- "More tools" holds Add box, Clear page and Clear all. Is that where you'd look for them?
+- The highlighter yellow marks suggestions only; black means redacted. Does that read clearly?
 - Do the warnings feel trustworthy without being scary?
-- Colours, spacing, font sizes, icons (⟲ ⟳ are text symbols today; proper icons could replace them).
+- Colours, spacing, font sizes, icons.
 
 ### Closing and discarding
 
 | # | Action | Expected |
 |---|---|---|
-| 10.1 | Add a box, press Close (or the logo) | "Close without exporting?" Keep working / Discard and close. Escape = keep working |
+| 10.1 | Add a box, press Close (or the wordmark) | "Close without exporting?" Keep working / Discard and close. Escape = keep working |
 | 10.2 | Same with "Remember my boxes" on | Closes straight away (your boxes are saved on this device) |
 | 10.3 | Add a box, then reload the tab | The browser asks before leaving |
 

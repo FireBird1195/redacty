@@ -6,9 +6,9 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 193 unit tests and 76 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 190 unit tests and 76 browser tests pass.
 
-![Redacty workspace: page thumbnails, the document with suggested redactions outlined, and the findings panel](docs/screenshots/1440-2-workspace.png)
+![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
 ## What it does
 
@@ -27,9 +27,8 @@ download it.
 - **Export** a new PDF made of images only, then **verify** it: opens correctly, right page count and sizes, no text
   layer, no metadata, no scripts, attachments, forms or links.
 - **Remember my boxes** (optional, off by default): keeps box positions on this device for 7 days. Never the PDF.
-- **Meet BYTE**, the mascot. It shows what is really happening (scanning, findings waiting, a box added) and only
-  celebrates after the exported file passes every check. Brand name, logo text and mascot name live in
-  [`src/brand.ts`](src/brand.ts).
+- **Try it without your own file**: the home page has a sample payslip with invented details.
+- The brand name and headline live in [`src/brand.ts`](src/brand.ts).
 
 ## Privacy, and how to check it yourself
 
@@ -40,7 +39,7 @@ download it.
   request or upload. Another test turns the network off and redacts a file end to end.
 - Check it yourself: open DevTools, Network tab, and redact a file. Or load the page, switch off Wi-Fi, and use it.
 
-The in-app privacy page (the "Stays on your device" badge) lists every claim with a way to verify it.
+The in-app privacy page ("How privacy works") lists every claim with a way to verify it.
 
 ## How it works
 

@@ -14,6 +14,7 @@ test('privacy page opens from the header badge and closes with Escape', async ({
 test('keyboard only: add a box, move and resize it with arrow keys', async ({ page }) => {
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Add box' }).click();
   await expect(page.getByTestId('redaction-box')).toBeFocused();
   const [a] = await storedRects(page);
@@ -40,11 +41,13 @@ test('remember my boxes: off by default; when on, the same file offers to restor
   await expectPageRendered(page, 1);
   const toggle = page.getByLabel('Remember my boxes on this device');
   await expect(toggle).not.toBeChecked();
+  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Add box' }).click();
   // Off: nothing is saved.
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('redacty:boxes:')))).toEqual([]);
 
   await toggle.check();
+  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Add box' }).click();
   const saved = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('redacty:boxes:')));
   expect(saved).toHaveLength(1);
@@ -88,7 +91,7 @@ test('closing with unsaved boxes asks first, and the logo does too', async ({ pa
 
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await dialog.getByRole('button', { name: 'Discard and close' }).click();
-  await expect(page.getByRole('heading', { name: 'Your documents. Your secrets. Your control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Redact a PDF without uploading it.' })).toBeVisible();
 });
 
 test('next finding jumps to it and highlights it; scan again keeps decisions', async ({ page }) => {
@@ -97,7 +100,7 @@ test('next finding jumps to it and highlights it; scan again keeps decisions', a
   await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
 
   await panel.getByRole('button', { name: 'Next finding' }).click();
-  await expect(page.locator('[data-testid=suggestion-outline].anim-highlight')).toHaveCount(1);
+  await expect(page.locator('[data-testid=suggestion-outline].is-target')).toHaveCount(1);
 
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
   await expect(panel.getByTestId('findings-summary')).toContainText('1 marked');

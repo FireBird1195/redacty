@@ -100,11 +100,11 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       aria-label={thumbnail ? undefined : `Page ${page.index + 1}`}
       data-testid={thumbnail ? `thumb-${page.index + 1}` : `page-${page.index + 1}`}
       data-status={status}
-      className="relative overflow-hidden bg-white shadow-sm ring-1 ring-stone-300"
+      className="relative overflow-hidden bg-white"
       style={{ width: cssWidth, height: cssHeight }}
     >
       {status !== 'done' && !thumbnail && (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-stone-400">
+        <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-2">
           {status === 'error' ? `Page ${page.index + 1} could not be displayed` : `Loading page ${page.index + 1}…`}
         </div>
       )}

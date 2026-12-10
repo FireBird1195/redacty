@@ -1,3 +1,5 @@
+import { Icon } from '../Icon';
+
 interface Props {
   pageNumber: number;
   removed: boolean;
@@ -10,20 +12,16 @@ interface Props {
 
 /** Small bar above each page: turn it, black it out, or leave it out of the export. */
 export function PageActions({ pageNumber, removed, canRemove, onTurn, onBlackOut, onSetRemoved }: Props) {
-  const btn = 'rounded-md px-2 py-1 text-xs text-muted hover:bg-navy-3 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
+  const btn =
+    'inline-flex h-7 items-center rounded-[var(--radius-ctl)] px-2 text-[13px] text-ink-2 hover:bg-paper hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent';
   return (
-    <div
-      role="group"
-      aria-label={`Page ${pageNumber} actions`}
-      data-testid={`page-actions-${pageNumber}`}
-      className="mb-1.5 flex items-center gap-1 text-xs text-muted"
-    >
-      <span className="mr-auto font-mono text-faint">PAGE {String(pageNumber).padStart(2, '0')}</span>
+    <div role="group" aria-label={`Page ${pageNumber} actions`} data-testid={`page-actions-${pageNumber}`} className="mb-1.5 flex items-center gap-0.5">
+      <span className="mr-auto text-[13px] text-ink-2">Page {pageNumber}</span>
       <button type="button" className={btn} disabled={removed} onClick={() => onTurn(-90)} aria-label={`Turn page ${pageNumber} left`} title="Turn left">
-        ⟲
+        <Icon name="rotateLeft" className="size-4" />
       </button>
       <button type="button" className={btn} disabled={removed} onClick={() => onTurn(90)} aria-label={`Turn page ${pageNumber} right`} title="Turn right">
-        ⟳
+        <Icon name="rotateRight" className="size-4" />
       </button>
       <button type="button" className={btn} disabled={removed} onClick={onBlackOut} aria-label={`Black out page ${pageNumber}`}>
         Black out

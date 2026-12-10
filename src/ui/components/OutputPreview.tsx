@@ -3,8 +3,10 @@ import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { openPdf, type OpenedPdf } from '../../pdf/load';
 import type { ExportResult } from '../../types/export';
 import { PageView } from './PageView';
-import { Mascot } from '../brand/Mascot';
 import { btn } from '../kit';
+import { BRAND } from '../../brand';
+import { Icon } from '../Icon';
+import type { VerificationCheck } from '../../types/export';
 
 interface Props {
   result: ExportResult;
@@ -48,66 +50,100 @@ export function OutputPreview({ result, onBack }: Props) {
 
   const sizeKb = result.bytes.length / 1024;
   const sizeLabel = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(sizeKb))} KB`;
-  const column = Math.max(0, Math.min(width - 32, 760));
-  // The pipeline refuses to hand back a file that fails a check, but the
-  // screen never celebrates or offers a download unless every check passed.
-  const passed = result.verification.passed && result.verification.checks.every((c) => c.passed);
+  const column = Math.max(0, Math.min(width - 48, 760));
+  // The pipeline refuses to hand back a file that fails a check, but this
+  // screen never offers a download unless every check passed.
+  const checks = result.verification.checks;
+  const passedCount = checks.filter((c) => c.passed).length;
+  const passed = result.verification.passed && passedCount === checks.length;
+  const [copied, setCopied] = useState(false);
+
+  async function copyReport() {
+    const text = [
+      `Verification report for ${result.fileName}`,
+      `${result.pageCount} ${result.pageCount === 1 ? 'page' : 'pages'}, ${sizeLabel}, checked ${new Date().toLocaleString()}`,
+      ...checks.map((c) => `${c.passed ? 'PASS' : 'FAIL'}  ${CHECK_NAMES[c.id] ?? c.label}: ${resultText(c)}`),
+      `${passedCount} of ${checks.length} checks passed. Checked in the browser by ${BRAND.name}.`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-void" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-navy px-4 py-3">
-        <Mascot state={passed ? 'success' : 'error'} size={44} className="shrink-0" />
+    <div className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
+      <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-3 sm:px-6">
         <div className="mr-auto min-w-0">
-          <h2 className="font-semibold">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
-          <p className="truncate font-mono text-xs text-muted">
-            {result.fileName} · {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'} · {sizeLabel}
+          <h2 className="text-lg font-semibold">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
+          <p className="truncate text-[13px] text-ink-2">
+            {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
         </div>
-        <button type="button" onClick={onBack} className={btn.ghost}>
+        <button type="button" onClick={onBack} className={btn.quiet}>
           Back to editing
         </button>
         {passed && (
           <a href={url} download={result.fileName} data-testid="download" className={btn.primary}>
+            <Icon name="download" className="size-[18px]" />
             Download
           </a>
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
-          aria-label="Safety checks"
-          className="max-h-[40vh] overflow-y-auto border-b border-line bg-navy p-4 text-sm md:max-h-none md:w-80 md:shrink-0 md:border-r md:border-b-0"
+          aria-labelledby="report-title"
+          className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-rule p-4 sm:p-6 md:max-h-none md:w-[380px] md:border-r md:border-b-0"
           data-testid="verification"
         >
-          <h3 className="font-semibold">Checks on the new file</h3>
-          <ul className="mt-3 space-y-2.5">
-            {result.verification.checks.map((c) => (
-              <li key={c.id} className="flex gap-2" data-check={c.id} data-passed={c.passed}>
-                <span aria-hidden className={['font-mono', c.passed ? 'text-ok' : 'text-danger'].join(' ')}>
-                  {c.passed ? '✓' : '✗'}
+          <h3 id="report-title" className="font-semibold">
+            Verification report
+          </h3>
+          <p className={['mt-1', passed ? 'text-pass' : 'text-error'].join(' ')}>
+            {passedCount} of {checks.length} checks passed
+          </p>
+          <p className="mt-1 text-[13px] text-ink-2">The new file was reopened in this tab and tested before you could download it.</p>
+          <dl className="mt-4 border-t border-rule">
+            {checks.map((c) => (
+              <div key={c.id} className="flex gap-3 border-b border-rule py-2.5" data-check={c.id} data-passed={c.passed}>
+                <span className={['mt-0.5 shrink-0', c.passed ? 'text-pass' : 'text-error'].join(' ')}>
+                  <Icon name={c.passed ? 'check' : 'cross'} className="size-[18px]" />
+                  <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
                 </span>
-                <span>
-                  {c.label}
-                  {c.detail && <span className="block text-xs text-muted">{c.detail}</span>}
-                </span>
-              </li>
+                <div className="min-w-0">
+                  <dt className="font-medium">{CHECK_NAMES[c.id] ?? c.label}</dt>
+                  <dd className={c.passed ? 'text-ink-2' : 'text-error'}>{resultText(c)}</dd>
+                </div>
+              </div>
             ))}
-          </ul>
-          <p className="mt-4 text-xs leading-relaxed text-muted">
-            These checks confirm the file has no original text or hidden data. They can't tell whether you boxed
-            everything sensitive. Look through every page before sharing.
+          </dl>
+          <div className="mt-4 flex items-center gap-3">
+            <button type="button" onClick={copyReport} className={`${btn.secondary} ${btn.small}`}>
+              Copy report
+            </button>
+            <span role="status" className="text-[13px] text-ink-2">
+              {copied ? 'Copied' : ''}
+            </span>
+          </div>
+          <p className="mt-4 text-[13px] text-ink-2">
+            These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
+            sensitive. Look through every page on the right before sharing.
           </p>
           {result.minDpi < 140 && (
-            <p className="mt-2 text-xs text-byte">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
+            <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
           )}
         </section>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-canvas" data-testid="preview-scroller">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller">
           {doc && column > 0 && (
-            <div className="flex flex-col items-center gap-5 py-5">
+            <div className="flex flex-col items-center gap-6 py-6">
               {doc.info.pages.map((p) => {
                 const scale = fitWidthScale(p, column);
                 const s = displayedSizePt(p);
                 return (
-                  <div key={p.index} data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_8px_30px_rgb(0_0_0/0.45)]">
+                  <div key={p.index} data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_1px_2px_rgb(0_0_0/0.1),0_4px_14px_rgb(0_0_0/0.08)]">
                     <PageView proxy={doc.proxy} page={p} cssWidth={s.width * scale} cssHeight={s.height * scale} scale={scale} scrollRoot={scroller} />
                   </div>
                 );
@@ -118,4 +154,37 @@ export function OutputPreview({ result, onBack }: Props) {
       </div>
     </div>
   );
+}
+
+
+
+/** Short names for the report; the full sentence stays in the check's label. */
+const CHECK_NAMES: Record<string, string> = {
+  opens: 'Opens as a PDF',
+  'page-count': 'Page count',
+  'page-sizes': 'Page sizes and orientation',
+  'no-text': 'Text layer',
+  'no-metadata': 'Document details',
+  'no-active-content': 'Hidden content',
+};
+
+/** What was found, in words. Failed checks show the detail the check reported. */
+function resultText(c: VerificationCheck): string {
+  if (!c.passed) return c.detail ?? 'Failed';
+  switch (c.id) {
+    case 'opens':
+      return 'Opens without errors';
+    case 'page-count':
+      return c.label.replace('It has the expected ', '') + ', as expected';
+    case 'page-sizes':
+      return 'Match the original';
+    case 'no-text':
+      return '0 characters: nothing to copy or search';
+    case 'no-metadata':
+      return 'Title, author, dates and XMP not carried over';
+    case 'no-active-content':
+      return 'No annotations, forms, attachments, scripts, bookmarks or fonts';
+    default:
+      return c.label;
+  }
 }

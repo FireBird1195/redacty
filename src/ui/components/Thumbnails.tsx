@@ -40,11 +40,11 @@ export function Thumbnails({ proxy, pages, boxes, removed, current, onGo }: Prop
                 aria-label={`Go to page ${page.index + 1}${isRemoved ? ' (removed)' : ''}${count ? `, ${count} ${count === 1 ? 'box' : 'boxes'}` : ''}`}
                 aria-current={current === page.index ? 'page' : undefined}
                 className={[
-                  'block rounded p-1 text-center text-xs',
-                  current === page.index ? 'bg-cyan/10 ring-2 ring-cyan' : 'hover:bg-navy-3',
+                  'block rounded-[var(--radius-ctl)] p-1.5 text-center text-xs',
+                  current === page.index ? 'ring-2 ring-ink' : 'hover:bg-shade',
                 ].join(' ')}
               >
-                <div className={['bg-paper', isRemoved ? 'opacity-30' : ''].join(' ')}>
+                <div className={['bg-paper ring-1 ring-rule', isRemoved ? 'opacity-30' : ''].join(' ')}>
                   <PageView
                     proxy={proxy}
                     page={page}
@@ -68,7 +68,7 @@ export function Thumbnails({ proxy, pages, boxes, removed, current, onGo }: Prop
                       })}
                   </PageView>
                 </div>
-                <span className={['mt-1 block font-mono', current === page.index ? 'text-cyan' : 'text-muted'].join(' ')}>
+                <span className={['mt-1 block', current === page.index ? 'font-semibold text-ink' : 'text-ink-2'].join(' ')}>
                   {page.index + 1}
                   {isRemoved ? ' · removed' : ''}
                 </span>

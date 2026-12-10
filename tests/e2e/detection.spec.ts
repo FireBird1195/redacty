@@ -6,10 +6,7 @@ test('finds fake identifiers and shows them for review, without redacting anythi
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
   await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
-  // Values are partly hidden until the user asks to see them.
-  await expect(panel).not.toContainText(FAKE.pan);
-  await expect(panel.getByText('ABC•••••4Q', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: 'Show values' }).click();
+  // Values are shown in full so the user can judge each one.
   for (const value of [FAKE.name, FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, '2345 6789 0124']) {
     await expect(panel.getByText(value, { exact: true })).toBeVisible();
   }
@@ -17,8 +14,8 @@ test('finds fake identifiers and shows them for review, without redacting anythi
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
   await expect(page.getByTestId('suggestion-outline')).toHaveCount(7);
   // Categories are distinguishable and evidence is labelled.
-  await expect(page.getByTestId('category-aadhaar')).toContainText('Format + checksum');
-  await expect(page.getByTestId('category-pan')).toContainText('Format match');
+  await expect(page.getByTestId('category-aadhaar')).toContainText('checksum valid');
+  await expect(page.getByTestId('category-pan')).toContainText('format matches');
 });
 
 test('accept one, reject one, restore it, and undo an accept', async ({ page }) => {
@@ -111,7 +108,6 @@ test('split and wrapped identifiers are found', async ({ page }) => {
   await openFixture(page, '06-split-identifiers.pdf');
   const panel = page.getByTestId('suggestions-panel');
   await expect(panel.getByTestId('findings-summary')).toContainText('3 found');
-  await panel.getByRole('button', { name: 'Show values' }).click();
   await expect(panel.getByText(FAKE.pan, { exact: true })).toBeVisible();
   await expect(panel.getByText(FAKE.email, { exact: true })).toBeVisible();
 });

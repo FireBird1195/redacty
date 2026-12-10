@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { btn, card } from '../kit';
+import { btn } from '../kit';
 
 interface Props {
   title: string;
@@ -31,19 +31,19 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-void/70 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-body"
         onClick={(e) => e.stopPropagation()}
-        className={`${card} w-full max-w-sm rounded-b-none p-5 shadow-2xl sm:rounded-b-[var(--radius-card)]`}
+        className="fade-in w-full max-w-sm bg-paper p-5 shadow-[0_8px_32px_rgb(0_0_0/0.2)] sm:rounded-[var(--radius-ctl)]"
       >
         <h2 id="confirm-title" className="text-lg font-semibold">
           {title}
         </h2>
-        <p id="confirm-body" className="mt-2 text-sm text-muted">
+        <p id="confirm-body" className="mt-2 text-ink-2">
           {body}
         </p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

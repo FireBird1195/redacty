@@ -87,7 +87,13 @@ const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]usto
 // A word, or an initial like "A." — so a full stop ends the name instead of
 // pulling in the next sentence.
 const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
-const NAME_VALUE = `${NAME_WORD}(?: ${NAME_WORD}){1,4}`;
+// In two-column forms the next label follows the name on the same line
+// ("Employee name Asha Testuser Employee ID ..."), so a name stops before
+// a word that is usually a label.
+const LABEL_WORDS = 'employee id department designation date pan aadhaar email mobile phone dob code no number gender address account bank uan ifsc pay emp grade location joining branch'.split(' ');
+const ci = (w: string) => w.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+const NOT_A_LABEL = `(?!(?:${LABEL_WORDS.map(ci).join('|')})(?![A-Za-z]))`;
+const NAME_VALUE = `${NAME_WORD}(?: ${NOT_A_LABEL}${NAME_WORD}){1,4}(?![A-Za-z0-9-])`;
 
 const SEP = '[ -]?';
 

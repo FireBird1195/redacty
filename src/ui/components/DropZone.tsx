@@ -3,14 +3,16 @@ import { btn } from '../kit';
 
 interface Props {
   onFile: (file: File) => void;
+  /** A short version, for under an error message. */
   compact?: boolean;
 }
 
 /**
- * File input via drag and drop or the system file picker.
- * Both use the browser's File API: the file is read locally, never uploaded.
+ * The drop target is drawn as a blank sheet of paper with one line already
+ * redacted: the empty state shows what the tool does.
  * The real <input type="file"> stays in the page (visually hidden) so keyboard
  * and screen-reader users, and mobile browsers, get the native picker.
+ * Either way the browser's File API reads the file locally; nothing is sent.
  */
 export function DropZone({ onFile, compact = false }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -33,23 +35,33 @@ export function DropZone({ onFile, compact = false }: Props) {
       onDrop={handleDrop}
       data-dragging={dragging}
       className={[
-        'flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed text-center transition-colors',
-        compact ? 'px-6 py-7' : 'px-6 py-12',
-        dragging ? 'border-byte bg-byte/10' : 'border-line bg-navy/70 hover:border-navy-3',
+        'relative flex flex-col bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.08)] ring-1 transition-[box-shadow]',
+        compact ? 'items-start gap-3 p-5' : 'aspect-[1/1.2] justify-between p-8 sm:aspect-[1/1.3] sm:p-10',
+        dragging ? 'ring-2 ring-link' : 'ring-rule',
       ].join(' ')}
     >
       {!compact && (
-        <svg aria-hidden viewBox="0 0 24 24" className="size-10 stroke-cyan" fill="none" strokeWidth="1.5">
-          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-          <path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" />
-        </svg>
+        // A few lines of "document", one of them already blacked out.
+        <div aria-hidden className="flex flex-col gap-2.5">
+          <span className="h-2 w-2/5 bg-rule" />
+          <span className="mt-3 h-1.5 w-11/12 bg-desk" />
+          <span className="h-1.5 w-4/5 bg-desk" />
+          <span className="flex gap-2">
+            <span className="h-1.5 w-1/4 bg-desk" />
+            <span className="-my-1 h-3.5 w-2/5 bg-redact" />
+          </span>
+          <span className="h-1.5 w-3/4 bg-desk" />
+        </div>
       )}
-      <button type="button" onClick={() => input.current?.click()} className={`${btn.primary} px-6 py-3 text-base`}>
-        Upload PDF
-      </button>
-      <p className="text-sm text-muted">
-        <span className="hidden sm:inline">or drag and drop it here · </span>up to 50 MB and 100 pages
-      </p>
+      <div className={compact ? '' : 'flex flex-col items-start gap-3'}>
+        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF here'}</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => input.current?.click()} className={btn.primary}>
+            {compact ? 'Open another PDF' : 'Open PDF'}
+          </button>
+          <span className="text-sm text-ink-2">Up to 50 MB and 100 pages</span>
+        </div>
+      </div>
       <input
         ref={input}
         type="file"

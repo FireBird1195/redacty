@@ -4,9 +4,7 @@ import type { ScanState } from '../../state/useScan';
 import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND } from '../../brand';
-import { Mascot, type MascotState } from '../brand/Mascot';
-import { badge, btn, notice } from '../kit';
-import { maskValue } from '../mask';
+import { btn, link, notice } from '../kit';
 
 /**
  * "What did we miss?" opens a pre-filled GitHub issue in a new tab. Nothing
@@ -42,8 +40,6 @@ interface Props {
   barcodes: BarcodeScanState;
   candidates: DetectionCandidate[];
   ocr: OcrState;
-  /** True for a moment after the user marks something, so BYTE can "eat" it. */
-  eating: boolean;
   onRunOcr: () => void;
   onRescan: () => void;
   statusOf: (c: DetectionCandidate) => CandidateStatus;
@@ -53,47 +49,37 @@ interface Props {
   onShow: (c: DetectionCandidate) => void;
 }
 
-const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Found', accepted: 'Marked', rejected: 'Ignored' };
+const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', accepted: 'Marked', rejected: 'Ignored' };
 
 /**
- * Findings panel. Nothing is redacted until the user marks it (Principle 5),
- * and the copy never claims the document is clean.
+ * The review list. Nothing is redacted until the user marks it (Principle 5),
+ * and the copy never claims the document is clean. Values are shown in full:
+ * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, eating, onRunOcr, onRescan, statusOf, onAccept, onReject, onRestore, onShow } = props;
-  const [reveal, setReveal] = useState(false);
+  const { scan, barcodes, candidates, ocr, onRunOcr, onRescan, statusOf, onAccept, onReject, onRestore, onShow } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
 
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
   const pending = candidates.filter((c) => statusOf(c) === 'pending');
   const marked = candidates.filter((c) => statusOf(c) === 'accepted').length;
-
-  const mascotState: MascotState = eating
-    ? 'eating'
-    : scan.status === 'error'
-      ? 'error'
-      : busy
-        ? 'scanning'
-        : ocr.status === 'running'
-          ? 'thinking'
-          : pending.length > 0
-            ? 'detecting'
-            : 'idle';
+  const selectedPending = pending.filter((c) => selected.has(c.id));
 
   const statusLine =
     scan.status === 'scanning'
-      ? `Checking page ${Math.min(scan.done + 1, scan.total)} of ${scan.total} for sensitive details…`
+      ? `Checking page ${Math.min(scan.done + 1, scan.total)} of ${scan.total}…`
       : scan.status === 'error'
         ? 'Automatic checking failed for this file. Please box sensitive areas yourself.'
         : barcodes.status === 'scanning'
           ? `Looking for QR codes, barcodes and photos: page ${barcodes.done + 1} of ${barcodes.total}…`
           : ocr.status === 'running'
             ? 'Reading text in images…'
-            : pending.length > 0
-              ? `${pending.length} to review`
-              : candidates.length > 0
-                ? 'All findings reviewed'
-                : 'Check finished';
+            : candidates.length === 0
+              ? 'Check finished'
+              : pending.length === 0
+                ? `All ${candidates.length} reviewed`
+                : `${pending.length} of ${candidates.length} still to review`;
 
   function showNext() {
     const order = [...pending].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y);
@@ -104,69 +90,70 @@ export function SuggestionsPanel(props: Props) {
     onShow(next);
   }
 
+  function toggle(id: string, on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
   return (
     <div className="flex flex-col text-sm" data-testid="suggestions-panel">
-      {/* Status header: BYTE reflects what is actually happening. */}
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <Mascot state={mascotState} size={40} className="shrink-0" />
+      <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Sensitive information</h2>
+          <h2 className="hidden text-[15px] font-semibold md:block">Review</h2>
           <p
             role={scan.status === 'error' ? 'alert' : 'status'}
             aria-live="polite"
-            className={['text-xs', scan.status === 'error' ? 'text-danger' : 'text-muted'].join(' ')}
+            className={scan.status === 'error' ? 'text-error' : 'text-ink-2'}
+            data-testid="findings-summary"
           >
             {statusLine}
+            {scan.status === 'done' && candidates.length > 0 && (
+              <span className="sr-only">
+                {' '}
+                ({candidates.length} found, {marked} marked)
+              </span>
+            )}
           </p>
         </div>
         {scan.status !== 'scanning' && (
-          <button type="button" onClick={onRescan} disabled={busy} className={`${btn.ghost} ${btn.small}`}>
+          <button type="button" onClick={onRescan} disabled={busy} className={`${btn.quiet} ${btn.small} text-ink-2`}>
             Scan again
           </button>
         )}
       </div>
 
       {scan.status === 'done' && (
-        <div className="flex flex-col gap-3 p-4">
-          <Notices scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
+        <>
+          <div className="flex flex-col gap-3 px-4 pt-3 empty:hidden">
+            <Notices scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
+          </div>
 
-          {candidates.length > 0 && (
-            <>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted" data-testid="findings-summary">
-                <span>
-                  <span className="text-ink">{candidates.length}</span> found
-                </span>
-                <span aria-hidden>·</span>
-                <span>
-                  <span className="text-ink">{marked}</span> marked
-                </span>
-                <span aria-hidden>·</span>
-                <span>
-                  <span className="text-byte">{pending.length}</span> to review
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {pending.length > 1 && (
-                  <button type="button" onClick={() => onAccept(pending)} className={`${btn.primary} py-1.5`}>
-                    Redact all {pending.length}
-                  </button>
-                )}
-                {pending.length > 0 && (
-                  <button type="button" onClick={showNext} className={`${btn.secondary} py-1.5`}>
-                    Next finding
-                  </button>
-                )}
+          {pending.length > 0 && (
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
+              {selectedPending.length > 0 ? (
                 <button
                   type="button"
-                  aria-pressed={reveal}
-                  onClick={() => setReveal((r) => !r)}
-                  className={`${btn.ghost} ml-auto ${btn.small}`}
-                  title="Values are partly hidden so people near you can't read them"
+                  onClick={() => {
+                    onAccept(selectedPending);
+                    setSelected(new Set());
+                  }}
+                  className={`${btn.secondary} ${btn.small}`}
                 >
-                  {reveal ? 'Hide values' : 'Show values'}
+                  Redact selected ({selectedPending.length})
                 </button>
-              </div>
-            </>
+              ) : pending.length > 1 ? (
+                <button type="button" onClick={() => onAccept(pending)} className={`${btn.secondary} ${btn.small}`}>
+                  Redact all {pending.length}
+                </button>
+              ) : null}
+              <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small}`}>
+                Next finding
+              </button>
+            </div>
           )}
 
           {CATEGORY_ORDER.map((category) => {
@@ -174,24 +161,25 @@ export function SuggestionsPanel(props: Props) {
             if (items.length === 0) return null;
             const pendingHere = items.filter((c) => statusOf(c) === 'pending');
             return (
-              <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`}>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">
-                    {CATEGORY_LABELS[category]} <span className="font-mono text-faint">({items.length})</span>
+              <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`} className="border-b border-rule">
+                <div className="flex items-baseline justify-between px-4 pt-3 pb-1">
+                  <h3 className="font-semibold">
+                    {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{items.length}</span>
                   </h3>
                   {pendingHere.length > 1 && (
-                    <button type="button" onClick={() => onAccept(pendingHere)} className="text-xs font-medium text-cyan hover:underline">
+                    <button type="button" onClick={() => onAccept(pendingHere)} className={`${link} text-[13px]`}>
                       Redact these {pendingHere.length}
                     </button>
                   )}
                 </div>
-                <ul className="flex flex-col gap-1.5">
+                <ul>
                   {items.map((c) => (
                     <SuggestionRow
                       key={c.id}
                       c={c}
-                      reveal={reveal}
                       status={statusOf(c)}
+                      checked={selected.has(c.id)}
+                      onCheck={(on) => toggle(c.id, on)}
                       onAccept={() => onAccept([c])}
                       onReject={() => onReject(c)}
                       onRestore={() => onRestore(c)}
@@ -206,14 +194,16 @@ export function SuggestionsPanel(props: Props) {
             );
           })}
 
-          <p className="text-xs leading-relaxed text-faint">
-            Findings come from patterns checked on this device. A match doesn't prove a number is real, and some details
-            can be missed, especially names, addresses and amounts. Look over every page before exporting.
-          </p>
-          <a href={MISSED_URL} target="_blank" rel="noopener noreferrer" className="text-xs text-cyan hover:underline" data-testid="report-missed">
-            Did we miss something? Tell us what kind (never the details)
-          </a>
-        </div>
+          <div className="flex flex-col gap-2 px-4 py-4 text-[13px] text-ink-2">
+            <p>
+              Suggestions come from patterns checked on this device. A match doesn't prove a number is real, and some
+              details can be missed, especially names, addresses and amounts. Look over every page before exporting.
+            </p>
+            <a href={MISSED_URL} target="_blank" rel="noopener noreferrer" className={link} data-testid="report-missed">
+              Did we miss something? Tell us what kind (never the details)
+            </a>
+          </div>
+        </>
       )}
     </div>
   );
@@ -252,22 +242,19 @@ function Notices({
         </p>
       )}
       {barcodes.status === 'scanning' && (
-        <p role="status" className="flex items-center gap-2 text-xs text-muted" data-testid="barcode-progress">
-          <span className="size-3 animate-spin rounded-full border-2 border-line border-t-cyan" />
+        <p role="status" className="text-ink-2" data-testid="barcode-progress">
           Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
         </p>
       )}
       {barcodes.status === 'error' && (
-        <p role="alert" className={notice.danger}>
+        <p role="alert" className={notice.error}>
           Checking for QR codes and barcodes failed. Please box any you see yourself.
         </p>
       )}
       {needsOcr && <OcrCard ocr={ocr} onRun={onRunOcr} />}
       {textPages > 0 && candidates.length === 0 && barcodes.status !== 'scanning' && (
-        <div className="rounded-lg bg-navy-2 p-3" data-testid="no-detections-box">
-          <p className="text-ink" data-testid="no-detections">
-            No sensitive data detected. Please box anything we missed.
-          </p>
+        <div className={notice.info} data-testid="no-detections-box">
+          <p data-testid="no-detections">No sensitive data detected. Please box anything we missed.</p>
         </div>
       )}
     </>
@@ -277,34 +264,31 @@ function Notices({
 function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
   if (ocr.status === 'running') {
     return (
-      <div role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
-        <p className="flex items-center gap-2">
-          <span className="size-4 animate-spin rounded-full border-2 border-line border-t-cyan" />
-          {ocr.loadingEngine ? 'Loading the text reader…' : `Reading images: ${ocr.done + 1} of ${ocr.total}…`}
-        </p>
-      </div>
+      <p role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
+        {ocr.loadingEngine ? 'Loading the text reader…' : `Reading images: ${ocr.done + 1} of ${ocr.total}…`}
+      </p>
     );
   }
   if (ocr.status === 'done') {
     return (
       <p className={notice.info} data-testid="ocr-done">
         Read text in {ocr.areas} image {ocr.areas === 1 ? 'area' : 'areas'}: {ocr.found}{' '}
-        {ocr.found === 1 ? 'finding' : 'findings'} added. Reading images is less reliable than reading text, so check
+        {ocr.found === 1 ? 'suggestion' : 'suggestions'} added. Reading images is less reliable than reading text, so check
         those areas yourself too.
       </p>
     );
   }
   return (
-    <div className="rounded-lg bg-navy-2 p-3 ring-1 ring-line">
+    <div>
       {ocr.status === 'error' && (
-        <p role="alert" className="mb-2 text-danger">
+        <p role="alert" className="mb-2 text-error">
           Reading images failed: {ocr.message}
         </p>
       )}
       <button type="button" onClick={onRun} className={`${btn.secondary} w-full`}>
         Read text in images (OCR)
       </button>
-      <p className="mt-2 text-xs leading-relaxed text-faint">
+      <p className="mt-1.5 text-[13px] text-ink-2">
         Runs on this device. The first time, it loads about 7 MB from this site. It can take a minute and may misread
         blurry text.
       </p>
@@ -314,58 +298,70 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
 
 function SuggestionRow(props: {
   c: DetectionCandidate;
-  reveal: boolean;
   status: CandidateStatus;
+  checked: boolean;
+  onCheck: (on: boolean) => void;
   onAccept: () => void;
   onReject: () => void;
   onRestore: () => void;
   onShow: () => void;
 }) {
-  const { c, status, reveal } = props;
-  const shown = reveal ? c.matchedText : maskValue(c.matchedText, c.category);
+  const { c, status } = props;
   return (
     <li
       data-testid="suggestion"
       data-status={status}
       data-category={c.category}
-      className={[
-        'rounded-lg p-2.5 ring-1 transition-colors',
-        status === 'accepted' ? 'bg-black ring-line' : status === 'rejected' ? 'bg-navy ring-line opacity-60' : 'bg-navy-2 ring-byte/40',
-      ].join(' ')}
+      className="flex items-start gap-3 px-4 py-2 hover:bg-shade"
     >
-      <button type="button" onClick={props.onShow} className="block w-full text-left" aria-label={`Show on page ${c.page + 1}`}>
-        <span className={['block truncate font-mono text-[13px]', status === 'rejected' ? 'line-through' : ''].join(' ')}>
-          {shown}
-        </span>
-        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-          <span className="font-mono">p.{c.page + 1}</span>
+      {status === 'pending' ? (
+        <input
+          type="checkbox"
+          checked={props.checked}
+          onChange={(e) => props.onCheck(e.target.checked)}
+          aria-label={`Select ${c.matchedText}`}
+          className="mt-1 size-4 shrink-0 accent-ink"
+        />
+      ) : status === 'accepted' ? (
+        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0 bg-redact" />
+      ) : (
+        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
+      )}
+      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left" aria-label={`Show on page ${c.page + 1}`}>
+        <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
           <span
-            className={status === 'pending' ? badge.warn : status === 'accepted' ? 'inline-flex rounded bg-ink px-1.5 py-0.5 text-[11px] font-semibold text-void' : badge.neutral}
-            data-testid="finding-status"
+            className={[
+              status === 'pending' ? '-mx-0.5 box-decoration-clone bg-hl/60 px-0.5' : '',
+              status === 'rejected' ? 'text-ink-2 line-through' : '',
+            ].join(' ')}
           >
+            {c.matchedText}
+          </span>
+        </span>
+        <span className="mt-0.5 block text-[13px] text-ink-2">
+          Page {c.page + 1}, {reason(c)}
+          {c.fromImage ? ', read from an image' : ''}
+          <span className="sr-only">. Status: </span>
+          <span className="sr-only" data-testid="finding-status">
             {STATUS_WORD[status]}
           </span>
-          <span className={badge.neutral} title={badgeTitle(c)}>
-            {badgeText(c)}
-          </span>
-          {c.fromImage && <span className={badge.info}>Read from image</span>}
         </span>
       </button>
-      <div className="mt-2 flex gap-2">
+      <div className="flex shrink-0 items-center gap-1">
         {status === 'pending' && (
           <>
-            <button type="button" onClick={props.onAccept} className={`${btn.redact} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
+            <button type="button" onClick={props.onAccept} className={`${btn.secondary} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
               Redact
             </button>
-            <button type="button" onClick={props.onReject} className={`${btn.ghost} ${btn.small}`} aria-label={`Ignore ${c.matchedText}`}>
+            <button type="button" onClick={props.onReject} className={`${btn.quiet} ${btn.small} text-ink-2`} aria-label={`Ignore ${c.matchedText}`}>
               Ignore
             </button>
           </>
         )}
-        {status === 'accepted' && <span className="text-xs text-muted">Box added. Removed for good when you export.</span>}
+        {status === 'accepted' && <span className="py-1 text-[13px] text-ink-2">Marked</span>}
         {status === 'rejected' && (
-          <button type="button" onClick={props.onRestore} className="text-xs text-cyan hover:underline">
-            Ignored. Restore
+          <button type="button" onClick={props.onRestore} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">
+            Restore
           </button>
         )}
       </div>
@@ -373,20 +369,11 @@ function SuggestionRow(props: {
   );
 }
 
-function badgeText(c: DetectionCandidate): string {
-  if (c.evidence) return c.evidence;
-  if (c.category === 'barcode') return 'Code decoded';
-  if (c.category === 'image') return 'Image area';
-  if (c.validation === 'format-and-checksum') return 'Format + checksum';
-  return c.category === 'name' || c.category === 'dob' ? 'Next to a label' : 'Format match';
-}
-
-function badgeTitle(c: DetectionCandidate): string {
-  if (c.evidence) return 'A line of capitalised words read from an image, like a name printed on an ID card. Check it.';
-  if (c.category === 'barcode') return 'A code was read here. Codes can hold personal details even when the visible text is hidden.';
-  if (c.category === 'image') return 'An image is drawn here. Photos, signatures and stamps often identify a person.';
-  if (c.validation === 'format-and-checksum') return 'The format and built-in check digit both match. Still not proof that the number is real.';
-  return c.category === 'name' || c.category === 'dob'
-    ? 'Found right after a label such as "Name" or "Date of birth".'
-    : 'The format matches. There is no check digit to confirm it.';
+/** Why this was suggested, in plain words. */
+function reason(c: DetectionCandidate): string {
+  if (c.evidence) return c.evidence.charAt(0).toLowerCase() + c.evidence.slice(1);
+  if (c.category === 'barcode') return 'code decoded';
+  if (c.category === 'image') return 'image area';
+  if (c.validation === 'format-and-checksum') return 'checksum valid';
+  return c.category === 'name' || c.category === 'dob' ? 'next to its label' : 'format matches';
 }

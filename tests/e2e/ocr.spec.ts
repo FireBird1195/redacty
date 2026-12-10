@@ -17,10 +17,9 @@ test('mixed page: warns about the image, then OCR finds the PAN, name and DOB in
 
   await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
-  await panel.getByRole('button', { name: 'Show values' }).click();
   await expect(page.getByTestId('image-region')).toHaveCount(0);
 
-  const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'Read from image' });
+  const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' });
   await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
@@ -41,7 +40,6 @@ test('scanned payslip: OCR finds identifiers on a page with no text layer', asyn
   const panel = page.getByTestId('suggestions-panel');
   await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
-  await panel.getByRole('button', { name: 'Show values' }).click();
   for (const value of [FAKE.pan, FAKE.email, FAKE.creditCard]) {
     await expect(panel.locator('[data-testid=suggestion]', { hasText: value })).toHaveCount(1);
   }
@@ -55,8 +53,7 @@ test('photocopied ID card with bilingual labels: OCR finds the PAN, name and dat
   const panel = page.getByTestId('suggestions-panel');
   await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
-  await panel.getByRole('button', { name: 'Show values' }).click();
-  const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'Read from image' });
+  const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' });
   await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);

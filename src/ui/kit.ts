@@ -1,40 +1,29 @@
 /**
- * Shared class names for the design system, so every button, card and badge
- * looks and behaves the same. Kept as strings (not components) so they can be
- * applied to <button>, <a> and <label> alike.
+ * Shared class names, so every button and field looks and behaves the same.
+ * Strings rather than components, so they work on <button>, <a> and <label>.
  */
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 select-none';
+  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-ctl)] font-medium whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-40';
 
 export const btn = {
-  /** Main action on a screen: yellow. One per area. */
-  primary: `${base} bg-byte px-4 py-2 text-void hover:bg-byte-strong active:translate-y-px`,
-  /** Secondary action: outlined. */
-  secondary: `${base} px-3.5 py-2 text-ink ring-1 ring-line hover:bg-navy-3 hover:ring-navy-3`,
-  /** Quiet action in toolbars. */
-  ghost: `${base} px-2.5 py-1.5 text-muted hover:bg-navy-3 hover:text-ink disabled:hover:bg-transparent`,
-  /** Per-row "Redact": outlined in yellow so a long list isn't a wall of yellow. */
-  redact: `${base} px-3.5 py-2 text-byte ring-1 ring-byte/60 hover:bg-byte hover:text-void`,
-  /** Destructive confirmation. */
-  danger: `${base} bg-danger px-4 py-2 text-void hover:brightness-110`,
-  /** Square icon button. */
-  icon: `${base} size-9 text-lg text-muted hover:bg-navy-3 hover:text-ink disabled:hover:bg-transparent`,
-  small: 'px-2.5 py-1 text-xs',
+  /** The one main action on a screen: ink fill. */
+  primary: `${base} h-9 bg-ink px-4 text-paper hover:bg-[#333]`,
+  /** Everything else that matters: outlined. */
+  secondary: `${base} h-9 bg-paper px-3.5 text-ink ring-1 ring-rule-strong ring-inset hover:bg-shade`,
+  /** Toolbar actions. */
+  quiet: `${base} h-9 px-2.5 text-ink hover:bg-shade disabled:hover:bg-transparent`,
+  /** Destructive: red words, asks for confirmation elsewhere. */
+  danger: `${base} h-9 bg-error px-4 text-paper hover:brightness-110`,
+  /** Square icon-only button; always carries an aria-label. */
+  icon: `${base} size-9 text-ink hover:bg-shade disabled:hover:bg-transparent`,
+  small: 'h-7 px-2.5 text-[13px]',
 };
 
-export const card = 'rounded-[var(--radius-card)] bg-navy ring-1 ring-line';
-
-export const badge = {
-  neutral: 'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-navy-3 text-muted',
-  info: 'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-cyan/15 text-cyan',
-  ok: 'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-ok/15 text-ok',
-  warn: 'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-byte/15 text-byte',
-  danger: 'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-danger/15 text-danger',
-};
+/** A plain text link, blue and underlined like the rest of the web. */
+export const link = 'text-link underline underline-offset-2 hover:no-underline';
 
 export const notice = {
-  info: 'rounded-lg bg-cyan/10 p-3 text-sm text-ink ring-1 ring-cyan/30',
-  warn: 'rounded-lg bg-byte/10 p-3 text-sm text-ink ring-1 ring-byte/40',
-  danger: 'rounded-lg bg-danger/10 p-3 text-sm text-ink ring-1 ring-danger/50',
-  ok: 'rounded-lg bg-ok/10 p-3 text-sm text-ink ring-1 ring-ok/40',
+  info: 'border-l-4 border-rule-strong bg-shade px-3 py-2.5 text-sm',
+  warn: 'border-l-4 border-hl-edge bg-hl/25 px-3 py-2.5 text-sm',
+  error: 'border-l-4 border-error bg-error/5 px-3 py-2.5 text-sm',
 };

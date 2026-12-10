@@ -17,8 +17,8 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="fixed inset-0 z-50 overflow-y-auto bg-void" data-testid="privacy-page">
-      <div className="mx-auto max-w-2xl px-5 py-8 text-[15px] leading-relaxed text-ink/90">
+    <div role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="fixed inset-0 z-50 overflow-y-auto bg-paper" data-testid="privacy-page">
+      <div className="mx-auto max-w-2xl px-5 py-8 leading-relaxed text-ink">
         <div className="mb-6 flex items-center justify-between">
           <h1 id="privacy-title" className="text-2xl font-semibold tracking-tight">
             How {BRAND.name} keeps your file private
@@ -46,7 +46,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 
         <Section title="Redaction removes the information, not just hides it">
           <p>
-            Many tools draw a black rectangle over text but leave the text underneath, where anyone can copy it. {BRAND.name}
+            Many tools draw a black rectangle over text but leave the text underneath, where anyone can copy it. {BRAND.name}{' '}
             instead turns every page into a picture, paints the boxes into that picture, and builds a new PDF from the
             pictures. The original text, hidden layers, form fields, comments, attachments, scripts and metadata are not
             copied into the new file.
@@ -90,7 +90,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
         <Section title="Open source">
           <p>
             Every line of {BRAND.name} is public, so anyone can check these claims:{' '}
-            <a className="text-cyan underline" href={BRAND.repoUrl} target="_blank" rel="noopener noreferrer">
+            <a className="text-link underline" href={BRAND.repoUrl} target="_blank" rel="noopener noreferrer">
               github.com/FireBird1195/redacty
             </a>
             .
@@ -104,7 +104,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-7">
-      <h2 className="mb-2 text-lg font-semibold text-ink">{title}</h2>
+      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
       <div className="space-y-3">{children}</div>
     </section>
   );
@@ -112,8 +112,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Check({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg bg-navy p-3 font-mono text-[13px] ring-1 ring-line">
-      <span className="font-sans font-medium text-cyan">Check it yourself: </span>
+    <p className="border-l-4 border-rule-strong bg-shade px-3 py-2.5">
+      <span className="font-semibold">Check it yourself: </span>
       {children}
     </p>
   );
