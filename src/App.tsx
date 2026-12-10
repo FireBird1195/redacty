@@ -1,7 +1,7 @@
 import { DropZone } from './ui/components/DropZone';
 import { ErrorMessage } from './ui/components/ErrorMessage';
 import { Wordmark } from './ui/brand/Wordmark';
-import { Home, type InfoPage } from './ui/home/Home';
+import { Home, type InfoPage, type SampleKind } from './ui/home/Home';
 import { InfoDoc } from './ui/home/InfoDoc';
 import { useWindowFileDrop } from './ui/home/useWindowFileDrop';
 import { PasswordPrompt } from './ui/components/PasswordPrompt';
@@ -14,7 +14,7 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 const Viewer = lazy(() => import('./ui/components/Viewer').then((m) => ({ default: m.Viewer })));
 
 /** Bundled with the app: an invented payslip, so people can try it before using a real document. */
-const SAMPLE_URL = './sample/sample-payslip.pdf';
+const SAMPLES: Record<SampleKind, string> = { payslip: 'sample-payslip.pdf', statement: 'sample-bank-statement.pdf' };
 
 export default function App() {
   const { state, openFile, submitPassword, reset } = useDocument();
@@ -26,13 +26,14 @@ export default function App() {
   const closeInfo = useCallback(() => setInfo(null), []);
   const showInfo = useCallback((page: InfoPage) => (page === 'privacy' ? setPrivacyOpen(true) : setInfo(page)), []);
 
-  async function openSample() {
+  async function openSample(kind: SampleKind) {
     setSampleError(false);
     try {
       // Fetched from this site only (the security policy allows nothing else).
-      const res = await fetch(SAMPLE_URL);
+      const name = SAMPLES[kind];
+      const res = await fetch(`./sample/${name}`);
       if (!res.ok) throw new Error(String(res.status));
-      openFile(new File([await res.blob()], 'sample-payslip.pdf', { type: 'application/pdf' }));
+      openFile(new File([await res.blob()], name, { type: 'application/pdf' }));
     } catch {
       setSampleError(true);
     }
@@ -48,7 +49,15 @@ export default function App() {
       {dragging && <DropOverlay />}
       {state.status === 'ready' ? (
         <main className="flex min-h-0 flex-1 flex-col">
-          <Suspense fallback={<p role="status" className="p-6 text-ink-2">Loading the editor…</p>}>
+          <Suspense
+            fallback={
+              <div className="on-dark flex flex-1 items-start justify-center bg-night px-5 pt-16 text-chalk">
+                <div className="w-full max-w-xl bg-cream px-6 py-8 text-case-ink sm:px-10">
+                  <Opening fileName={state.doc.info.fileName} />
+                </div>
+              </div>
+            }
+          >
             <Viewer key={state.doc.info.id} doc={state.doc} onClose={reset} onPrivacy={openPrivacy} />
           </Suspense>
         </main>
@@ -69,9 +78,7 @@ export default function App() {
           <main className="mx-auto max-w-6xl px-5 pt-6 pb-16 sm:px-8">
             <div className="max-w-xl bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10">
               {state.status === 'loading' && (
-                <p role="status" aria-live="polite" className="text-lg">
-                  Opening <span className="font-semibold">{state.fileName}</span>…
-                </p>
+                <Opening fileName={state.fileName} />
               )}
               {state.status === 'needs-password' && (
                 <PasswordPrompt fileName={state.fileName} incorrect={state.incorrect} onSubmit={submitPassword} onCancel={reset} />
@@ -94,12 +101,37 @@ export default function App() {
 function DropOverlay() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-night/80 p-6">
-      <div className="flex flex-col items-center gap-2 rounded-2xl border-4 border-dashed border-gold bg-cream px-10 py-12 text-center text-case-ink">
+      <div className="marching flex flex-col items-center gap-2 px-10 py-12 text-center text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.4)]">
         <p className="text-[32px] font-extrabold tracking-[-0.03em]">Drop it to open</p>
         <p className="inline-flex items-center gap-2 font-semibold text-teal">
           <span className="size-2 rounded-full bg-teal" />
           Opens in this tab. Not uploaded.
         </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * While the file is read: a page being scanned, so the wait reads as work
+ * happening on this device (and says nothing is uploaded, which is true).
+ */
+function Opening({ fileName }: { fileName: string }) {
+  return (
+    <div role="status" aria-live="polite" className="flex items-center gap-5">
+      <div aria-hidden className="relative h-20 w-16 shrink-0 overflow-hidden border-2 border-case-ink bg-white">
+        <div className="mx-2 mt-3 h-1.5 w-8 bg-case-ink" />
+        <div className="mx-2 mt-2 h-1 w-10 bg-case-ink/25" />
+        <div className="mx-2 mt-1.5 h-1 w-9 bg-case-ink/25" />
+        <div className="mx-2 mt-1.5 h-1 w-10 bg-case-ink/25" />
+        <div className="mx-2 mt-1.5 h-1 w-7 bg-case-ink/25" />
+        <div className="scan-line absolute inset-x-0 top-1/2 h-0.5 bg-stamp shadow-[0_0_8px_2px_rgb(179_38_30/0.45)]" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[18px] leading-snug">
+          Opening <span className="font-semibold [overflow-wrap:anywhere]">{fileName}</span>…
+        </p>
+        <p className="mt-1 text-[15px] text-teal">Reading it on this device. Nothing is uploaded.</p>
       </div>
     </div>
   );

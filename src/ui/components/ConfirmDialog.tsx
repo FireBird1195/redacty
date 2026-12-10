@@ -31,16 +31,16 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/80 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-body"
         onClick={(e) => e.stopPropagation()}
-        className="fade-in w-full max-w-sm bg-paper p-5 shadow-[0_8px_32px_rgb(0_0_0/0.2)] sm:rounded-[var(--radius-ctl)]"
+        className="fade-in w-full max-w-sm border-t-[6px] border-stamp bg-paper p-5 shadow-[0_20px_48px_rgb(0_0_0/0.45)]"
       >
-        <h2 id="confirm-title" className="text-lg font-semibold">
+        <h2 id="confirm-title" className="text-lg font-bold tracking-[-0.012em]">
           {title}
         </h2>
         <p id="confirm-body" className="mt-2 text-ink-2">

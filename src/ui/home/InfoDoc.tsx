@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { BRAND } from '../../brand';
+import { BRAND, contactHref } from '../../brand';
 import { Tag } from './caseKit';
 
 /**
@@ -16,9 +16,9 @@ export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose:
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const title = doc === 'policy' ? 'Privacy policy' : 'Open-source licences';
+  const title = doc === 'policy' ? 'Privacy policy' : 'Credits';
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
+    <div role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
           <div className="flex items-start justify-between gap-4">
@@ -82,17 +82,17 @@ function Policy() {
           includes your PDF.
         </p>
       </Part>
-      <Part title="Links to other sites">
+      <Part title="Emails you send">
         <p>
-          Links to GitHub (source code, problem reports) open GitHub, which has its own privacy policy. The "What did we miss?"
-          link fills in a form on GitHub that contains nothing from your document; you choose what to post.
+          "Contact me" and "What did we miss?" open your own email app with a short message ready. Nothing from your document
+          is included, and nothing is sent until you press send. If you write, your email is used only to reply to you.
         </p>
       </Part>
       <Part title="Questions">
         <p>
-          Open an issue on{' '}
-          <a href={`${BRAND.repoUrl}/issues`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
-            GitHub
+          Write to{' '}
+          <a href={contactHref(`${BRAND.name} privacy question`)} className="font-semibold underline underline-offset-4">
+            {BRAND.contactEmail}
           </a>
           . If this policy changes, the date at the top changes too.
         </p>
@@ -116,7 +116,7 @@ function Licences() {
   return (
     <>
       <p>
-        {BRAND.name} is open source under the MIT licence and stands on these projects. Every one of them is bundled and served
+        {BRAND.name} stands on the shoulders of these open-source projects. Every one of them is bundled and served
         from this site, never from a third-party server.
       </p>
       <dl className="border-t-2 border-case-ink">
@@ -128,13 +128,7 @@ function Licences() {
           </div>
         ))}
       </dl>
-      <p>
-        Full licence texts are in each project's repository and in the{' '}
-        <a href={BRAND.repoUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
-          {BRAND.name} source code
-        </a>
-        .
-      </p>
+      <p>Full licence texts are in each project's own repository. Thank you to everyone who builds these in the open.</p>
     </>
   );
 }

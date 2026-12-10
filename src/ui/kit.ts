@@ -7,7 +7,9 @@ const base =
 
 export const btn = {
   /** The one main action on a screen: ink fill. */
-  primary: `${base} h-9 bg-ink px-4 text-paper hover:bg-[#333]`,
+  primary: `${base} h-9 bg-ink px-4 text-paper hover:opacity-90`,
+  /** The finishing action (export, download): gold, like a sticker you can't miss. */
+  gold: `${base} h-9 bg-gold px-4 font-semibold text-case-ink shadow-[0_2px_0_#9c7a22] hover:brightness-105 active:translate-y-px active:shadow-none`,
   /** Everything else that matters: outlined. */
   secondary: `${base} h-9 bg-paper px-3.5 text-ink ring-1 ring-rule-strong ring-inset hover:bg-shade`,
   /** Toolbar actions. */
@@ -19,7 +21,7 @@ export const btn = {
   small: 'h-7 px-2.5 text-[13px]',
 };
 
-/** A plain text link, blue and underlined like the rest of the web. */
+/** A plain text link, underlined like the rest of the web. */
 export const link = 'text-link underline underline-offset-2 hover:no-underline';
 
 export const notice = {

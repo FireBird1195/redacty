@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { expectPageRendered, openFixture, storedRects } from './helpers.ts';
 import { FAKE } from '../../scripts/fixture-values.ts';
 
-test('privacy page opens from the header badge and closes with Escape', async ({ page }) => {
+test('privacy page opens from the footer link and closes with Escape', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'How privacy works' }).click();
+  await page.getByRole('button', { name: 'How privacy works', exact: true }).click();
   await expect(page.getByTestId('privacy-page')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Redaction removes the information, not just hides it' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -25,13 +25,12 @@ test('keyboard only: add a box, move and resize it with arrow keys', async ({ pa
   expect(b.width - a.width).toBeCloseTo(0.005, 3);
 });
 
-test('"What did we miss?" links to a GitHub issue that contains nothing from the document', async ({ page }) => {
+test('"What did we miss?" opens an email that contains nothing from the document', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   const link = page.getByTestId('report-missed');
   const href = (await link.getAttribute('href'))!;
-  expect(new URL(href).origin).toBe('https://github.com');
-  expect(await link.getAttribute('rel')).toContain('noreferrer');
+  expect(href.startsWith('mailto:')).toBe(true);
   const decoded = decodeURIComponent(href);
   for (const secret of ['ABCPT1234Q', 'Asha', 'asha.testuser', '05-fake-pii']) expect(decoded).not.toContain(secret);
 });
@@ -91,7 +90,7 @@ test('closing with unsaved boxes asks first, and the logo does too', async ({ pa
 
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await dialog.getByRole('button', { name: 'Discard and close' }).click();
-  await expect(page.getByRole('heading', { name: 'Redact a PDF without uploading it.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
 });
 
 test('next finding jumps to it and highlights it; scan again keeps decisions', async ({ page }) => {

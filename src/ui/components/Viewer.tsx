@@ -347,15 +347,15 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-paper">
       {/* Top bar: where you are, and the one main action. */}
-      <div className="flex h-13 shrink-0 items-center gap-1 border-b border-rule px-2 sm:gap-2 sm:px-3">
-        <button type="button" onClick={requestClose} aria-label={`${BRAND.name}, start over`} className="hidden shrink-0 px-1 lg:block">
+      <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
+        <button type="button" onClick={requestClose} aria-label={`${BRAND.name}, start over`} className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
           <Wordmark />
         </button>
         <span aria-hidden className="mx-1 hidden h-6 w-px bg-rule lg:block" />
         <button type="button" onClick={requestClose} className={`${btn.quiet} shrink-0`} title="Close this document">
           Close
         </button>
-        <p className="min-w-0 flex-1 truncate font-medium" title={info.fileName}>
+        <p className="min-w-0 flex-1 truncate font-mono text-[14px]" title={info.fileName}>
           {info.fileName}
         </p>
         <nav aria-label="Page navigation" className="flex shrink-0 items-center">
@@ -382,14 +382,14 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           </button>
         </span>
         <span className="hidden shrink-0 md:contents">
-          <button type="button" onClick={() => setExportOpen(true)} className={btn.primary}>
+          <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
             Export redacted PDF
           </button>
         </span>
       </div>
 
       {/* Tools: how a drag behaves, the less common edits, zoom and panels. */}
-      <div role="toolbar" aria-label="Redaction tools" className="flex h-11 shrink-0 items-center gap-1 border-b border-rule px-2 text-sm sm:px-3">
+      <div role="toolbar" aria-label="Redaction tools" className="flex h-11 shrink-0 items-center gap-1 border-b border-manila-edge bg-manila px-2 text-sm sm:px-3">
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
           <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
             Select
@@ -510,7 +510,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
                   role="region"
                   aria-label="Earlier work on this file"
                   data-testid="restore-banner"
-                  className="flex w-full max-w-xl flex-wrap items-center gap-3 bg-paper p-3 text-sm ring-1 ring-rule"
+                  className="fade-in flex w-full max-w-xl flex-wrap items-center gap-3 bg-sticky p-3 text-sm text-case-ink shadow-[0_6px_16px_rgb(0_0_0/0.35)] -rotate-[0.4deg]"
                 >
                   <p className="mr-auto">
                     You worked on this file here on {new Date(savedWork.savedAt).toLocaleDateString()}. Bring back your{' '}
@@ -556,7 +556,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
                       }
                       onSetRemoved={(removed) => edit({ type: 'setRemoved', page: page.index, removed })}
                     />
-                    <div className="relative shadow-[0_1px_2px_rgb(0_0_0/0.1),0_4px_14px_rgb(0_0_0/0.08)]">
+                    <div className="relative shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
                       <PageView
                         proxy={proxy}
                         page={page}
@@ -640,7 +640,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       </div>
 
       {/* Phone action bar: the main steps, where a thumb can reach them. */}
-      <nav aria-label="Main actions" className="grid grid-cols-5 border-t border-rule bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label="Main actions" className="ed-dark grid grid-cols-5 border-t border-black/40 bg-night pb-[env(safe-area-inset-bottom)] md:hidden">
         <BottomButton icon="pages" onClick={() => setSheet((s) => (s === 'pages' ? null : 'pages'))} pressed={sheet === 'pages'}>
           Pages
         </BottomButton>
@@ -803,13 +803,13 @@ function BottomButton(props: {
       aria-label={props.label}
       className={[
         'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium disabled:opacity-40',
-        props.primary ? 'bg-ink text-paper' : props.pressed ? 'bg-shade text-ink' : 'text-ink-2',
+        props.primary ? 'bg-gold font-semibold text-case-ink' : props.pressed ? 'bg-shade text-ink' : 'text-ink-2',
       ].join(' ')}
     >
       <Icon name={props.icon} className="size-5" />
       {props.children}
       {props.badge !== undefined && (
-        <span aria-hidden className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-hl px-1 text-[11px] font-semibold text-ink tabular-nums">
+        <span aria-hidden className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
           {props.badge}
         </span>
       )}

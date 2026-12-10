@@ -234,7 +234,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                 }
               }}
               className={[
-                selected ? 'block h-full w-full cursor-move bg-black' : 'block h-full w-full cursor-pointer bg-black',
+                // ink-wipe: a new box is drawn like a marker stroke (feedback that it took).
+                selected ? 'ink-wipe block h-full w-full cursor-move bg-black' : 'ink-wipe block h-full w-full cursor-pointer bg-black',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-link',
                 selected ? 'outline-2 outline-offset-1 outline-link' : '',
               ].join(' ')}

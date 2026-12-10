@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { btn } from '../kit';
+import { Tag } from '../home/caseKit';
 import { BRAND } from '../../brand';
 
 /**
@@ -17,13 +17,22 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="fixed inset-0 z-50 overflow-y-auto bg-paper" data-testid="privacy-page">
-      <div className="mx-auto max-w-2xl px-5 py-8 leading-relaxed text-ink">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 id="privacy-title" className="text-2xl font-semibold tracking-tight">
-            How {BRAND.name} keeps your file private
-          </h1>
-          <button ref={closeBtn} type="button" onClick={onClose} className={btn.secondary}>
+    <div role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="privacy-page">
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
+       <div className="bg-cream px-6 py-8 text-[16px] leading-relaxed text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <Tag>Case notes · Privacy</Tag>
+            <h1 id="privacy-title" className="mt-3 text-[30px] leading-tight font-extrabold tracking-[-0.02em] sm:text-[36px]">
+              How {BRAND.name} keeps your file private
+            </h1>
+          </div>
+          <button
+            ref={closeBtn}
+            type="button"
+            onClick={onClose}
+            className="h-10 shrink-0 rounded-md border-2 border-case-ink px-4 font-semibold hover:bg-case-ink hover:text-cream"
+          >
             Close
           </button>
         </div>
@@ -87,15 +96,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           </ul>
         </Section>
 
-        <Section title="Open source">
-          <p>
-            Every line of {BRAND.name} is public, so anyone can check these claims:{' '}
-            <a className="text-link underline" href={BRAND.repoUrl} target="_blank" rel="noopener noreferrer">
-              github.com/FireBird1195/redacty
-            </a>
-            .
-          </p>
-        </Section>
+       </div>
       </div>
     </div>
   );
@@ -104,7 +105,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-7">
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-2 text-[20px] font-bold">{title}</h2>
       <div className="space-y-3">{children}</div>
     </section>
   );
@@ -112,9 +113,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Check({ children }: { children: React.ReactNode }) {
   return (
-    <p className="border-l-4 border-rule-strong bg-shade px-3 py-2.5">
-      <span className="font-semibold">Check it yourself: </span>
-      {children}
+    <p className="flex gap-3 rounded-md border-2 border-teal/60 bg-teal/5 px-4 py-3">
+      <span aria-hidden className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-teal text-[13px] font-bold text-cream">✓</span>
+      <span>
+        <span className="font-bold">Check it yourself: </span>
+        {children}
+      </span>
     </p>
   );
 }

@@ -3,11 +3,11 @@ import { listPages } from '../../detect/scan';
 import type { ScanState } from '../../state/useScan';
 import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
-import { BRAND } from '../../brand';
+import { BRAND, contactHref } from '../../brand';
 import { btn, link, notice } from '../kit';
 
 /**
- * "What did we miss?" opens a pre-filled GitHub issue in a new tab. Nothing
+ * "What did we miss?" opens a pre-filled email to the maker. Nothing
  * from the document is included: the user only ticks what KIND of detail was
  * missed. This is the only learning loop, and it's fully voluntary.
  */
@@ -24,7 +24,7 @@ const MISSED_BODY = `Which kind of detail did ${BRAND.name} miss? Tick any that 
 
 What kind of document was it? (for example: payslip, bank statement, ID card)
 `;
-const MISSED_URL = `${BRAND.repoUrl}/issues/new?labels=missed-detection&title=${encodeURIComponent('Missed detection: ')}&body=${encodeURIComponent(MISSED_BODY)}`;
+const MISSED_URL = contactHref(`${BRAND.name} missed something`, MISSED_BODY);
 
 /** pending = Found (not decided), accepted = Marked (a box will remove it on export), rejected = Ignored. */
 export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
@@ -103,7 +103,7 @@ export function SuggestionsPanel(props: Props) {
     <div className="flex flex-col text-sm" data-testid="suggestions-panel">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="hidden text-[15px] font-semibold md:block">Review</h2>
+          <h2 className="hidden text-[17px] font-bold tracking-[-0.012em] md:block">Review</h2>
           <p
             role={scan.status === 'error' ? 'alert' : 'status'}
             aria-live="polite"
@@ -118,6 +118,15 @@ export function SuggestionsPanel(props: Props) {
               </span>
             )}
           </p>
+          {/* Goal gradient: a bar that fills as each finding is decided. The words above say the same. */}
+          {scan.status === 'done' && candidates.length > 0 && (
+            <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
+                style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
+              />
+            </div>
+          )}
         </div>
         {scan.status !== 'scanning' && (
           <button type="button" onClick={onRescan} disabled={busy} className={`${btn.quiet} ${btn.small} text-ink-2`}>
@@ -199,7 +208,7 @@ export function SuggestionsPanel(props: Props) {
               Suggestions come from patterns checked on this device. A match doesn't prove a number is real, and some
               details can be missed, especially names, addresses and amounts. Look over every page before exporting.
             </p>
-            <a href={MISSED_URL} target="_blank" rel="noopener noreferrer" className={link} data-testid="report-missed">
+            <a href={MISSED_URL} className={link} data-testid="report-missed">
               Did we miss something? Tell us what kind (never the details)
             </a>
           </div>

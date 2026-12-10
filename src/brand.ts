@@ -4,7 +4,13 @@
  */
 export const BRAND = {
   name: 'Redacty',
-  repoUrl: 'https://github.com/FireBird1195/redacty',
-  /** The home page heading: what the tool does, in plain words. */
-  headline: 'Redact a PDF without uploading it.',
+  /** Who made it, and how to reach them. Shown in the footer. */
+  maker: 'Tejas Pande',
+  contactEmail: 'tejaspande1195@gmail.com',
+  /** The home page heading. */
+  headline: 'Black it out. For real.',
 } as const;
+
+/** A mailto link with a subject line, for "Contact me" and "Tell us what we missed". */
+export const contactHref = (subject = `Hello from ${BRAND.name}`, body = '') =>
+  `mailto:${BRAND.contactEmail}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`;

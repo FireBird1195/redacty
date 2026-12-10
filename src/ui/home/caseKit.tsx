@@ -16,7 +16,7 @@ export function Tag({ children, className = '' }: { children: ReactNode; classNa
 
 export function Stamp({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <span aria-hidden className={`stamp pointer-events-none inline-block select-none ${className}`}>
+    <span aria-hidden className={`stamp pointer-events-none select-none ${/\bhidden\b/.test(className) ? '' : 'inline-block'} ${className}`}>
       {children}
     </span>
   );
@@ -81,3 +81,4 @@ export function Tick() {
     </span>
   );
 }
+
