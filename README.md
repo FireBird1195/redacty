@@ -6,7 +6,7 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 190 unit tests and 76 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 193 unit tests and 78 browser tests pass.
 
 ![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
@@ -20,14 +20,14 @@ download it.
     IBAN (with checksum), partly hidden IDs
   - Personal: names and dates of birth next to their labels, addresses, phone numbers, emails, US SSNs, other long
     numbers
-  - Images: QR codes and barcodes (decoded so you can see what's inside), photos, and, on request, text inside images
-    and scans (OCR)
+  - Images: QR codes and barcodes (decoded so you can see what's inside), photos, and text inside images and scans (OCR,
+    runs by itself after opening; "Missed something?" runs a deeper pass)
 - **Edit**: draw, move, resize and delete boxes (mouse, touch, pen or keyboard), black out a page, turn pages,
   remove pages, undo and redo everything, page thumbnails.
 - **Export** a new PDF made of images only, then **verify** it: opens correctly, right page count and sizes, no text
   layer, no metadata, no scripts, attachments, forms or links.
 - **Remember my boxes** (optional, off by default): keeps box positions on this device for 7 days. Never the PDF.
-- **Try it without your own file**: the home page has a sample payslip with invented details.
+- **Try it without your own file**: the home page has a sample payslip and bank statement with invented details.
 - The brand name and headline live in [`src/brand.ts`](src/brand.ts).
 
 ## Privacy, and how to check it yourself
@@ -50,7 +50,7 @@ flowchart LR
   L --> I[Page pictures]
   T --> D[Pattern rules + checksums]
   I --> Q[QR/barcode reader]
-  I -->|on request| O[OCR]
+  I -->|automatically| O[OCR]
   D & Q & O --> S[Suggestions you review]
   S --> B[Boxes, stored as page fractions]
   B --> X[Export: render page to pixels, paint boxes, JPEG]
@@ -65,7 +65,8 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 - Suggestions come from patterns. They can miss things (unusual names, unlabelled addresses, handwriting) and can
   flag harmless things. Always review every page.
-- OCR can misread blurry text. It runs only when you ask.
+- OCR can misread blurry text, small print and handwriting. It runs by itself on scans and pictures, and says so
+  when it's done; check those pages yourself.
 - The exported file has no selectable text (on purpose) and is usually larger than the original.
 
 ## Run it locally (Windows, macOS or Linux)
@@ -99,6 +100,8 @@ security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
 - [Architecture](docs/architecture.md)
 - [Build reports](docs/) (phases 2 to 7)
 - [Case study](docs/case-study.md) and [launch kit](docs/launch-kit.md)
+- [Testing on your phone](docs/phone-testing.md)
+- [Review brief for outside reviewers](REVIEW-BRIEF.md)
 - [UI redesign plan](docs/ui-redesign-plan.md) and [screenshots](docs/screenshots/) (`node scripts/screenshots.mjs` retakes them)
 
 ## License
