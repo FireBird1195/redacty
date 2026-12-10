@@ -1,0 +1,121 @@
+%PDF-1.7
+%
+
+1 0 obj
+<<
+/Type /Pages
+/Kids [ 5 0 R ]
+/Count 1
+>>
+endobj
+
+2 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction 9 0 R
+>>
+endobj
+
+3 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+>>
+endobj
+
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica-Bold
+/Encoding /WinAnsiEncoding
+>>
+endobj
+
+5 0 obj
+<<
+/Type /Page
+/Parent 1 0 R
+/Resources <<
+/Font <<
+/Helvetica-Bold-7098480789 4 0 R
+/Helvetica-9742682568 3 0 R
+/Helvetica-2000805986 3 0 R
+>>
+/XObject <<
+>>
+/ExtGState <<
+>>
+>>
+/MediaBox [ 0 0 595.28 841.89 ]
+/Annots [ 7 0 R 8 0 R ]
+/Contents [ 6 0 R ]
+>>
+endobj
+
+6 0 obj
+<<
+/Filter /FlateDecode
+/Length 206
+>>
+stream
+xœuËJCA†÷yŠY­™\g@O;n„yÑ*JEñùÍW–Brÿÿ>aê€iÄ×\Ş?‡ï×Ç‡Íôq|Ú8Ö"½ÔD˜ú3¤~yùÏI1¹çm\û;\I¶1»X¬6[s&´±—¥óØ»™ÆÄË]LG½Nıú´÷°ê©ºR+)Óy;6Ã‹¢di|C£“°¢
+g&fÍ+jÛr¢GˆXPk±5=Sşcßo³‰0ˆæ S/Á»w´]Ğ¶…vÿO÷¿_S[
+endstream
+endobj
+
+7 0 obj
+<<
+/Type /Annot
+/Subtype /Text
+/Rect [ 300 690 320 710 ]
+/Contents (Reviewer note: Aadhaar 2345 6789 0124)
+/T (Reviewer)
+>>
+endobj
+
+8 0 obj
+<<
+/Type /Annot
+/Subtype /Link
+/Rect [ 50 650 250 665 ]
+/Border [ 0 0 0 ]
+/A <<
+/S /URI
+/URI (https://example.com/tracking)
+>>
+>>
+endobj
+
+9 0 obj
+<<
+/S /JavaScript
+/JS (app.alert('fixture javascript');)
+>>
+endobj
+
+xref
+0 10
+0000000000 65535 f 
+0000000016 00000 n 
+0000000076 00000 n 
+0000000144 00000 n 
+0000000242 00000 n 
+0000000345 00000 n 
+0000000619 00000 n 
+0000000898 00000 n 
+0000001038 00000 n 
+0000001184 00000 n 
+
+trailer
+<<
+/Size 10
+/Root 2 0 R
+>>
+
+startxref
+1260
+%%EOF

@@ -1,0 +1,344 @@
+/**
+ * Generates the synthetic PDF test suite in tests/fixtures/.
+ * Run with:  npm run fixtures
+ *
+ * Every file is built from scratch with pdf-lib, so we know exactly what is
+ * inside each one (text, positions, metadata, annotations...). That is what
+ * lets automated tests make precise claims like "this string must not appear
+ * in the output".
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
+import {
+  PDFDocument,
+  PDFName,
+  PDFString,
+  StandardFonts,
+  degrees,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from '@cantoo/pdf-lib';
+import { FAKE, FIXTURE_PASSWORD } from './fixture-values.ts';
+
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures');
+mkdirSync(OUT, { recursive: true });
+
+const A4: [number, number] = [595.28, 841.89];
+const LETTER: [number, number] = [612, 792];
+const A3_LANDSCAPE: [number, number] = [1190.55, 841.89];
+const RECEIPT: [number, number] = [226.77, 566.93]; // 80 x 200 mm
+
+// Fixed dates so the generated files are identical on every run.
+const FIXED_DATE = new Date('2026-01-01T00:00:00Z');
+
+async function newDoc() {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  return { doc, font, bold };
+}
+
+async function save(doc: PDFDocument, name: string) {
+  const bytes = await doc.save({ useObjectStreams: false });
+  writeFileSync(join(OUT, name), bytes);
+  console.log(`  ${name.padEnd(30)} ${(bytes.length / 1024).toFixed(1)} KB`);
+}
+
+function heading(page: PDFPage, text: string, bold: PDFFont) {
+  page.drawText(text, { x: 50, y: page.getHeight() - 70, size: 20, font: bold });
+}
+
+/** Verhoeff check digit (used by Aadhaar) so the fake number is well-formed. */
+function verhoeffCheckDigit(digits: string): string {
+  const d = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+  ];
+  const p = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+  ];
+  const inv = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9];
+  let c = 0;
+  const rev = digits.split('').reverse();
+  for (let i = 0; i < rev.length; i++) c = d[c][p[(i + 1) % 8][Number(rev[i])]];
+  return String(inv[c]);
+}
+const aadhaarBase = FAKE.aadhaar.replace(/\s/g, '').slice(0, 11);
+const aadhaarDigits = aadhaarBase + verhoeffCheckDigit(aadhaarBase);
+const AADHAAR = `${aadhaarDigits.slice(0, 4)} ${aadhaarDigits.slice(4, 8)} ${aadhaarDigits.slice(8)}`;
+
+/** Minimal greyscale PNG encoder, so the "scanned" fixture needs no image library. */
+function makePng(width: number, height: number, pixel: (x: number, y: number) => number): Uint8Array {
+  const raw = Buffer.alloc((width + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width + 1)] = 0;
+    for (let x = 0; x < width; x++) raw[y * (width + 1) + 1 + x] = pixel(x, y);
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const c = Buffer.alloc(4);
+    c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 0; // greyscale
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function piiLines(): string[] {
+  return [
+    `Employee name: ${FAKE.name}`,
+    `Email: ${FAKE.email}`,
+    `PAN: ${FAKE.pan}`,
+    `Aadhaar: ${AADHAAR}`,
+    `Mobile: ${FAKE.phoneIndia}`,
+    `Card on file: ${FAKE.creditCard}`,
+    `US SSN: ${FAKE.ssnUs}`,
+    `Annual CTC: ${FAKE.salary}`,
+    '',
+    'Decoys (should not be treated as valid):',
+    `Reference no: ${FAKE.creditCardBadLuhn}`,
+    `Order id: ${FAKE.aadhaarStartsWith1}`,
+  ];
+}
+
+async function main() {
+  console.log(`Writing fixtures to ${OUT}`);
+
+  // 1. One page of plain text
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Redacty test: one page', bold);
+    page.drawText('The quick brown fox jumps over the lazy dog.', { x: 50, y: 720, size: 12, font });
+    await save(doc, '01-one-page-text.pdf');
+  }
+
+  // 2. Multi-page
+  {
+    const { doc, bold } = await newDoc();
+    for (let i = 1; i <= 5; i++) {
+      const page = doc.addPage(A4);
+      heading(page, `Page ${i} of 5`, bold);
+      page.drawText(String(i), { x: 240, y: 380, size: 160, font: bold, color: rgb(0.85, 0.85, 0.85) });
+    }
+    await save(doc, '02-multi-page.pdf');
+  }
+
+  // 3. Rotated pages. Each says "TOP" at the top of the page as stored; the
+  //    /Rotate value tells viewers to turn the page when displaying it.
+  {
+    const { doc, bold } = await newDoc();
+    for (const r of [0, 90, 180, 270]) {
+      const page = doc.addPage(A4);
+      page.setRotation(degrees(r));
+      page.drawText(`TOP (stored), /Rotate ${r}`, { x: 50, y: A4[1] - 60, size: 18, font: bold });
+      page.drawRectangle({ x: 40, y: A4[1] - 80, width: 120, height: 8, color: rgb(0.8, 0.1, 0.1) });
+    }
+    await save(doc, '03-rotated-pages.pdf');
+  }
+
+  // 4. Different page sizes in one document
+  {
+    const { doc, bold, font } = await newDoc();
+    for (const [label, size] of [['A4 portrait', A4], ['US Letter', LETTER], ['A3 landscape', A3_LANDSCAPE], ['Receipt 80x200mm', RECEIPT]] as const) {
+      const page = doc.addPage([...size]);
+      page.drawText(label, { x: 20, y: page.getHeight() - 40, size: 16, font: bold });
+      page.drawText(`${size[0]} x ${size[1]} pt`, { x: 20, y: page.getHeight() - 60, size: 10, font });
+    }
+    await save(doc, '04-mixed-page-sizes.pdf');
+  }
+
+  // 5. Fake PII, one identifier per line
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Synthetic payslip (fake data)', bold);
+    piiLines().forEach((line, i) => page.drawText(line, { x: 50, y: 720 - i * 22, size: 12, font }));
+    await save(doc, '05-fake-pii.pdf');
+  }
+
+  // 6. Identifiers split across several text items (as many real PDFs do)
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Split identifiers (fake data)', bold);
+    let x = 50;
+    page.drawText('PAN:', { x, y: 700, size: 12, font });
+    for (const part of [FAKE.pan.slice(0, 5), FAKE.pan.slice(5, 9), FAKE.pan.slice(9)]) {
+      x = x === 50 ? 85 : x;
+      page.drawText(part, { x, y: 700, size: 12, font });
+      x += font.widthOfTextAtSize(part, 12);
+    }
+    x = 120;
+    page.drawText('Aadhaar:', { x: 50, y: 670, size: 12, font });
+    for (const part of AADHAAR.split(' ')) {
+      page.drawText(part, { x, y: 670, size: 12, font });
+      x += font.widthOfTextAtSize(part + ' ', 12);
+    }
+    // Email broken across two lines
+    page.drawText('Email: asha.testuser@', { x: 50, y: 640, size: 12, font });
+    page.drawText('example.com', { x: 50, y: 624, size: 12, font });
+    await save(doc, '06-split-identifiers.pdf');
+  }
+
+  // 7. "Scanned" page: an image of text-like marks, with no text layer at all
+  {
+    const { doc } = await newDoc();
+    const w = 600;
+    const h = 840;
+    const png = makePng(w, h, (px, py) => {
+      const inLine = py > 100 && py % 40 < 14 && py < 700;
+      const inWord = px > 60 && px < 540 && (px >> 4) % 5 !== 0;
+      return inLine && inWord ? 40 : 245;
+    });
+    const img = await doc.embedPng(png);
+    const page = doc.addPage(A4);
+    page.drawImage(img, { x: 0, y: 0, width: A4[0], height: A4[1] });
+    await save(doc, '07-scanned-image-only.pdf');
+  }
+
+  // 8. Annotations (a sticky note and a link) plus a JavaScript open action
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Annotations and active content', bold);
+    page.drawText(`PAN: ${FAKE.pan}`, { x: 50, y: 700, size: 12, font });
+    const ctx = doc.context;
+    const note = ctx.obj({
+      Type: 'Annot',
+      Subtype: 'Text',
+      Rect: [300, 690, 320, 710],
+      Contents: PDFString.of(`Reviewer note: Aadhaar ${AADHAAR}`),
+      T: PDFString.of('Reviewer'),
+    });
+    const link = ctx.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [50, 650, 250, 665],
+      Border: [0, 0, 0],
+      A: { S: 'URI', URI: PDFString.of('https://example.com/tracking') },
+    });
+    page.drawText('Link to example.com', { x: 50, y: 653, size: 12, font, color: rgb(0, 0, 0.8) });
+    page.node.set(PDFName.of('Annots'), ctx.obj([ctx.register(note), ctx.register(link)]));
+    const js = ctx.obj({ S: 'JavaScript', JS: PDFString.of("app.alert('fixture javascript');") });
+    doc.catalog.set(PDFName.of('OpenAction'), ctx.register(js));
+    await save(doc, '08-annotations-and-javascript.pdf');
+  }
+
+  // 9. Interactive form fields holding sensitive values
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Form fields (fake data)', bold);
+    const form = doc.getForm();
+    page.drawText('PAN', { x: 50, y: 705, size: 12, font });
+    const pan = form.createTextField('pan');
+    pan.setText(FAKE.pan);
+    pan.addToPage(page, { x: 150, y: 695, width: 200, height: 24 });
+    page.drawText('Email', { x: 50, y: 665, size: 12, font });
+    const email = form.createTextField('email');
+    email.setText(FAKE.email);
+    email.addToPage(page, { x: 150, y: 655, width: 250, height: 24 });
+    page.drawText('I agree', { x: 50, y: 625, size: 12, font });
+    const agree = form.createCheckBox('agree');
+    agree.check();
+    agree.addToPage(page, { x: 150, y: 620, width: 16, height: 16 });
+    await save(doc, '09-form-fields.pdf');
+  }
+
+  // 10. Rich metadata: Info dictionary, XMP, and an attached file
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Metadata and attachments', bold);
+    page.drawText('This page looks harmless. The secrets are in the metadata.', { x: 50, y: 700, size: 12, font });
+    doc.setTitle(`Payslip for ${FAKE.name}`);
+    doc.setAuthor(FAKE.name);
+    doc.setSubject(`PAN ${FAKE.pan}`);
+    doc.setKeywords(['salary', FAKE.email]);
+    doc.setCreator('Fixture HR System 9.1');
+    doc.setProducer('Fixture PDF Producer');
+    doc.setCreationDate(FIXED_DATE);
+    doc.setModificationDate(FIXED_DATE);
+    const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:creator><rdf:Seq><rdf:li>${FAKE.name}</rdf:li></rdf:Seq></dc:creator>
+<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Contact ${FAKE.email}</rdf:li></rdf:Alt></dc:description>
+</rdf:Description></rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>`;
+    const stream = doc.context.stream(xmp, { Type: 'Metadata', Subtype: 'XML' });
+    doc.catalog.set(PDFName.of('Metadata'), doc.context.register(stream));
+    await doc.attach(new TextEncoder().encode(`Bank account for ${FAKE.name}: 000123456789`), 'bank-details.txt', {
+      mimeType: 'text/plain',
+      description: 'Attached bank details',
+      creationDate: FIXED_DATE,
+      modificationDate: FIXED_DATE,
+    });
+    await save(doc, '10-metadata-and-attachment.pdf');
+  }
+
+  // 11. Password-protected
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Password-protected (fake data)', bold);
+    page.drawText(`PAN: ${FAKE.pan}`, { x: 50, y: 700, size: 12, font });
+    doc.encrypt({ userPassword: FIXTURE_PASSWORD, ownerPassword: `${FIXTURE_PASSWORD}-owner` });
+    await save(doc, '11-password-protected.pdf');
+  }
+
+  // 12. Large documents: exactly at the page limit, and one over it
+  for (const [count, name] of [[100, '12-large-100-pages.pdf'], [101, '13-too-many-pages-101.pdf']] as const) {
+    const { doc, font, bold } = await newDoc();
+    for (let i = 1; i <= count; i++) {
+      const page = doc.addPage(A4);
+      heading(page, `Large document, page ${i} of ${count}`, bold);
+      for (let l = 0; l < 30; l++) {
+        page.drawText(`Line ${l + 1}: Lorem ipsum dolor sit amet, consectetur adipiscing elit.`, {
+          x: 50,
+          y: 720 - l * 20,
+          size: 10,
+          font,
+        });
+      }
+    }
+    await save(doc, name);
+  }
+
+  // 14. Invalid inputs
+  writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
+  writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));
+  writeFileSync(join(OUT, '16-empty.pdf'), '');
+  console.log('  14-not-a-pdf.pdf, 15-corrupt.pdf, 16-empty.pdf');
+}
+
+await main();
