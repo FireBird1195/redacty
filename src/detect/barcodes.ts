@@ -80,18 +80,26 @@ export async function warmBarcodeReader(): Promise<void> {
 
 /**
  * The reader's WebAssembly file is fetched on first use, and the library
- * remembers a failed fetch for good. So after a failure, forget it, and the
- * next call downloads it again (a dropped connection shouldn't break QR codes
- * for the rest of the visit).
+ * remembers a failed fetch for good. So after a failure, throw that reader
+ * away and try once more with a fresh one (a dropped connection shouldn't
+ * break QR codes for the rest of the visit). If the second try fails too, the
+ * page is reported as not checked.
  */
 async function readWithRetry<T>(read: (r: Reader) => Promise<T>): Promise<T> {
-  const reader = await getReader();
+  const attempt = async () => {
+    const reader = await getReader();
+    try {
+      return await read(reader);
+    } catch (err) {
+      reader.purgeZXingModule();
+      readerPromise = null;
+      throw err;
+    }
+  };
   try {
-    return await read(reader);
-  } catch (err) {
-    reader.purgeZXingModule();
-    readerPromise = null;
-    throw err;
+    return await attempt();
+  } catch {
+    return attempt();
   }
 }
 

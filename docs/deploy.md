@@ -12,14 +12,20 @@ Free plan limits that matter (checked December 2026, https://developers.cloudfla
 
 Steps (needs your Cloudflare account):
 
-1. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > pick `FireBird1195/redacty`.
-2. Framework preset: None. Build command: `npm run build`. Output directory: `dist`.
-3. Environment variable: `NODE_VERSION` = `22`.
-4. Deploy. You get `https://<project>.pages.dev`. A custom domain is optional.
+1. Cloudflare dashboard > **Workers & Pages** > **Create application**. At the bottom, choose **Continue to Pages** (or
+   **Get started** under Pages), then **Import an existing Git repository**. Steps checked December 2026:
+   https://developers.cloudflare.com/pages/get-started/git-integration/
+2. Choose GitHub, allow Cloudflare to see `FireBird1195/redacty`, pick it, **Begin setup**.
+3. Production branch: `main`. Framework preset: None. Build command: `npm run build`. Build output directory: `dist`.
+4. Environment variable: `NODE_VERSION` = `24` (the same as CI).
+5. **Save and Deploy**. You get `https://<project>.pages.dev`. Every push to `main` redeploys. A custom domain is optional.
+
+The repository has no `functions/` folder, so Pages runs no server code for this site. Keep it that way.
 
 After deploying, check:
 
-- https://securityheaders.com with your URL: expect CSP, X-Frame-Options, HSTS, Referrer-Policy and more.
+- https://securityheaders.com with your URL: expect CSP (with `frame-ancestors`), HSTS, X-Content-Type-Options, Referrer-Policy and more.
+- In the Pages project, Settings > Functions should show no functions.
 - Open the site, DevTools > Network, redact a file: only requests to your own domain.
 - Turn off Wi-Fi after the start screen loads: opening, redacting and exporting still work.
 

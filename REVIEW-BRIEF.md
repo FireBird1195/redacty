@@ -1,6 +1,6 @@
 # Redacty: brief for outside reviewers
 
-> **Round 2.** Round 1 findings and what was done about each are in `REVIEW-LOG.md`. Please re-check the "Fixed"
+> **Round 4.** Earlier findings and what was done about each are in `REVIEW-LOG.md`. Please re-check the "Fixed"
 > items against the code, challenge anything under "Checked, no change needed" or "Later", then give a clear
 > verdict: **approve for launch**, or **not yet** with the blocking items. Launch waits for every reviewer's approval.
 >
@@ -53,8 +53,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (218 tests)
-  e2e/        Playwright (88 tests), fixtures are generated fake PDFs
+  unit/       Vitest (225 tests)
+  e2e/        Playwright (95 tests, including axe-core accessibility scans), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```

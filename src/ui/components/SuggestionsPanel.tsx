@@ -436,7 +436,7 @@ function SuggestionRow(props: {
       ) : (
         <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
       )}
-      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left" aria-label={`Show on page ${c.page + 1}`}>
+      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left">
         <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
           {status === 'accepted' && !props.revealed ? (
             // Once marked, the value is hidden here too (screen sharing, people
@@ -465,6 +465,7 @@ function SuggestionRow(props: {
           <span className="sr-only" data-testid="finding-status">
             {STATUS_WORD[status]}
           </span>
+          <span className="sr-only">. Shows it on the page.</span>
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-1">

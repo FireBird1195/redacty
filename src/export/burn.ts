@@ -34,16 +34,57 @@ export function burnRedactions(ctx: CanvasRenderingContext2D | OffscreenCanvasRe
   ctx.restore();
 }
 
-/** Confirms every pixel inside each box is pure black (used right after burning). */
+/**
+ * How far from pure black a pixel may read and still count as black. Some
+ * browsers add faint random noise whenever a page reads pixels back, to stop
+ * fingerprinting (Safari 26 by default, Brave, and others), so a filled box
+ * can read as 0-20 instead of exactly 0. Anything left unburned still fails:
+ * paper and backgrounds read near 255, and coloured text well above this.
+ */
+export const BLACK_TOLERANCE = 48;
+
+function nearBlack(d: Uint8ClampedArray, i: number) {
+  return d[i] <= BLACK_TOLERANCE && d[i + 1] <= BLACK_TOLERANCE && d[i + 2] <= BLACK_TOLERANCE && d[i + 3] >= 255 - BLACK_TOLERANCE;
+}
+
+/** Confirms every pixel inside each box reads as black (used right after burning). */
 export function verifyBurned(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, pixelRects: NormalizedRect[]): boolean {
   const { width, height } = ctx.canvas;
   for (const r of pixelRects) {
     const s = snapOutward(r, width, height);
     if (s.width === 0 || s.height === 0) continue;
     const data = ctx.getImageData(s.x, s.y, s.width, s.height).data;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 0 || data[i + 3] !== 255) return false;
-    }
+    for (let i = 0; i < data.length; i += 4) if (!nearBlack(data, i)) return false;
   }
   return true;
+}
+
+/**
+ * Whether this browser lets the page read back what it drew, closely enough
+ * to check a box. Some privacy settings (Firefox's resist-fingerprinting mode,
+ * for one) hand back blank or random pixels instead; then no box can ever be
+ * confirmed, and the user deserves to be told why.
+ */
+export function canCheckPixels(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 8, 8);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 4, 8);
+    const d = ctx.getImageData(0, 0, 8, 8).data;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const i = (y * 8 + x) * 4;
+        const black = nearBlack(d, i);
+        if ((x < 4) !== black) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }

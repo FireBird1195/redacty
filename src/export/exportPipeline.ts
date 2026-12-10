@@ -5,7 +5,7 @@ import type { PageInfo } from '../types/pdf';
 import type { RedactionRect } from '../types/redaction';
 import { QUALITY_DPI, QUALITY_JPEG, type ExportPage, type ExportProgress, type ExportQuality, type ExportResult } from '../types/export';
 import { addImagePage, createOutputDocument, saveOutput } from './build';
-import { burnRedactions, verifyBurned } from './burn';
+import { burnRedactions, canCheckPixels, verifyBurned } from './burn';
 import { verifyOutput } from './verify';
 import { safeOutputName, tidyFileName } from './outputName';
 
@@ -38,6 +38,24 @@ function deviceInfo() {
   const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
   const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return { deviceMemoryGb: nav?.deviceMemory, phone };
+}
+
+/**
+ * Keeps count of the finished page images and stops the export, cleanly and
+ * with advice, the moment they pass the budget: before the browser runs out
+ * of memory and reloads the tab. Returns the function to call after each page.
+ */
+export function memoryBudget(budget: number, pageCount: number, quality: ExportQuality) {
+  let used = 0;
+  return (bytes: number, pageIndex: number) => {
+    used += bytes;
+    if (used <= budget) return;
+    const mb = Math.round(budget / (1024 * 1024));
+    throw new ExportError(
+      `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${pageIndex + 1} of ${pageCount}). ${quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
+      'too-large',
+    );
+  };
 }
 
 export class ExportError extends Error {
@@ -94,8 +112,7 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   };
   const out = await createOutputDocument();
   let minDpi = Infinity;
-  const budget = o.budgetBytes ?? exportBudgetBytes();
-  let used = 0;
+  const spend = memoryBudget(o.budgetBytes ?? exportBudgetBytes(), o.pages.length, o.quality);
 
   for (let i = 0; i < o.pages.length; i++) {
     check();
@@ -134,20 +151,18 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
       const pixelRects = o.boxes.filter((b) => b.page === index).map((b) => toCanvasPixels(b.rect, pageInfo, scale * (canvas.width / viewport.width)));
       burnRedactions(ctx, pixelRects);
       if (!verifyBurned(ctx, pixelRects)) {
+        if (!canCheckPixels()) {
+          throw new ExportError(
+            "This browser's privacy setting hides page images from the page itself, so the boxes can't be checked. Try another browser, or allow canvas access for this site.",
+            'burn-failed',
+          );
+        }
         throw new ExportError(`Redaction on page ${index + 1} could not be confirmed`, 'burn-failed');
       }
 
       const jpeg = await canvasToJpeg(canvas, QUALITY_JPEG[o.quality]);
       check();
-      used += jpeg.length;
-      if (used > budget) {
-        // Stop cleanly before the browser runs out of memory and reloads the tab.
-        const mb = Math.round(budget / (1024 * 1024));
-        throw new ExportError(
-          `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${i + 1} of ${o.pages.length}). ${o.quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
-          'too-large',
-        );
-      }
+      spend(jpeg.length, i);
       await addImagePage(out, jpeg, wPt, hPt);
     } finally {
       // Release pixel memory immediately; on phones this is what keeps

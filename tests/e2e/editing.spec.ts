@@ -34,7 +34,7 @@ test('turning a page changes its shape, keeps boxes on the content, and undo tur
   const portrait = await pageBox(page, 1);
   expect(portrait.height).toBeGreaterThan(portrait.width);
 
-  await page.getByRole('button', { name: 'Turn page 1 right' }).click();
+  await page.getByRole('button', { name: 'Turn right, page 1' }).click();
   await expectPageRendered(page, 1);
   const landscape = await pageBox(page, 1);
   expect(landscape.width).toBeGreaterThan(landscape.height);
@@ -52,7 +52,7 @@ test('turning a page changes its shape, keeps boxes on the content, and undo tur
 test('a turned page exports turned', async ({ page }) => {
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
-  await page.getByRole('button', { name: 'Turn page 1 left' }).click();
+  await page.getByRole('button', { name: 'Turn left, page 1' }).click();
   await exportAndPreview(page);
   await expect(page.locator('[data-check=page-sizes]')).toHaveAttribute('data-passed', 'true');
   const { path } = await downloadOutput(page);
@@ -65,10 +65,10 @@ test('removed pages are left out of the export, and the last page cannot be remo
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   await goToPage(page, 2);
-  await page.getByRole('button', { name: 'Remove page 2' }).click();
+  await page.getByRole('button', { name: 'Leave out page 2' }).click();
   await expect(page.getByTestId('removed-2')).toBeVisible();
   await goToPage(page, 4);
-  await page.getByRole('button', { name: 'Remove page 4' }).click();
+  await page.getByRole('button', { name: 'Leave out page 4' }).click();
   await page.getByRole('button', { name: 'Put page 4 back' }).first().click();
   await expect(page.getByTestId('removed-4')).toHaveCount(0);
 
@@ -85,7 +85,7 @@ test('removed pages are left out of the export, and the last page cannot be remo
 
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
-  await expect(page.getByRole('button', { name: 'Remove page 1' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Leave out page 1' })).toBeDisabled();
 });
 
 test('black out page covers the whole page in the export', async ({ page }) => {
@@ -158,7 +158,7 @@ test('thumbnails jump to a page and show removed pages', async ({ page }) => {
   const thumbs = page.getByTestId('thumbnails');
   await expect(thumbs.getByRole('button')).toHaveCount(5);
   await goToPage(page, 3);
-  await page.getByRole('button', { name: 'Remove page 3' }).click();
+  await page.getByRole('button', { name: 'Leave out page 3' }).click();
   await expect(thumbs.getByRole('button', { name: 'Go to page 3 (removed)' })).toBeVisible();
   await thumbs.getByRole('button', { name: /Go to page 4/ }).click();
   await expect(page.getByTestId('page-indicator')).toHaveText('Page 4 of 5');

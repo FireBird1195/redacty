@@ -4,12 +4,12 @@ Redacty ships only when every outside reviewer (GPT, Gemini, and any other we ad
 each review, what was decided about every finding, and why. Reviewers: please check the "Fixed" items in the code and
 say whether you agree with the "Declined" and "Later" decisions.
 
-Status: **round 2 done, round 3 needed** (both reviewers to re-check against the current code).
+Status: **round 3 done.** Gemini approved for launch; GPT said not yet, pending the maker's own pre-launch checks (below). Round 4 is a confirmation pass.
 
 | Reviewer | Round 1 verdict | Round 2 verdict | Round 3 verdict |
 | --- | --- | --- | --- |
-| Gemini | Strong, with UX defects and E2E blind spots | Not yet | pending |
-| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | pending |
+| Gemini | Strong, with UX defects and E2E blind spots | Not yet | **Approve for launch** (4 low nits) |
+| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | Not yet: no code blocker, but device, usability, header and accessibility checks still to do |
 
 ## Round 1 (10 Dec 2026)
 
@@ -101,4 +101,42 @@ Both reviewers said "not yet". Every finding was checked against the code before
 - Five task-based usability sessions (P): a pre-launch gate run by the maker, plan in `docs/usability-test-plan.md`.
 - Testing on real low-memory phones: needs real devices, not possible in this build environment.
 - Feature freeze continues; the round 1 "Later" list stands.
+
+## Round 3 (11 Dec 2026)
+
+### Found by the maker while testing: export refused in Safari
+
+Exporting the sample bank statement failed with "Redaction on page 1 could not be confirmed". Cause: Safari 26 (by default) and Brave add faint random noise to pixels a page reads back from a canvas, to stop fingerprinting. The check that every pixel inside a box is black demanded exactly 0,0,0, so the noise failed it. The boxes were burned correctly; only the check misread them.
+
+- The check now accepts "clearly black" (each colour channel at most 48 of 255, nearly opaque). Paper, backgrounds and coloured or grey text still fail it.
+- If a browser blocks pixel reading entirely (some strict privacy modes return blank pixels), the user is told exactly that, and no file is made.
+- Proof: `tests/e2e/review-fixes.spec.ts` "export works in browsers that add noise to canvas read-back" and "a browser that blocks canvas read-back gets a clear reason, and no file". Both failed on the old code and pass now. Unit cases in `tests/unit/export.test.ts` "checking a burned box tolerates anti-fingerprinting noise".
+
+### Fixed
+
+| Finding | What changed | Proof |
+| --- | --- | --- |
+| G: `readWithRetry` reset the reader but didn't retry | It now really tries once more with a fresh reader before reporting the page as not checked. | code: `src/detect/barcodes.ts` |
+| G: a replaced OCR run could still add its results | The abort check now comes before results are added. | code: `Viewer.tsx` `runOcr` |
+| G: export progress briefly showed all pages, not the kept ones | Uses the kept page count from the start. | code: `Viewer.tsx` `startExport` |
+| G: brief still said Round 2 | Updated. | `REVIEW-BRIEF.md` |
+| P: no test that the memory ceiling really stops an export | Budget logic is its own function with unit tests, and a browser test makes every page image 60 MB on a "1 GB" device: export stops at page 2 with the advice, and no file. | `tests/unit/export.test.ts`, `tests/e2e/review-fixes.spec.ts` "an export too big for the device stops cleanly" |
+| P: privacy test allowed same-site requests with a query string | It now fails on any query string, and on any fake document value or the file name appearing in any URL, plain or encoded. | `tests/e2e/privacy.spec.ts` "a whole journey sends nothing anywhere" |
+| P: no accessibility evidence | axe-core scans (WCAG 2.0 to 2.2, A and AA rules) of the start screen, editor, export dialog, finished screen, privacy page and, on a phone, the start screen, editor and review sheet. What it found was fixed: buttons whose spoken name didn't contain their visible text (2.5.3), the suggestion list buttons that read only "Show on page 1" instead of the detail, the check list markup, and a preview that couldn't be scrolled by keyboard. | `tests/e2e/a11y.spec.ts`, `tests/e2e/mobile.spec.ts` |
+| P: CI run evidence | Last push ran green on GitHub Actions: https://github.com/FireBird1195/redacty/actions/runs/48634478691 | link |
+
+One documented exception in the accessibility scan: the highlights drawn over the page's own text are as small as that text. WCAG 2.5.8 allows this because each has a full-size equivalent (Redact / Keep in the review list).
+
+### Checked, no change needed
+
+- G: the 400 ms delay before opening the mail app on desktop Safari. Can't be tested here; added to the maker's launch checks below.
+- G/P: the PDF.js "standardFontDataUrl" warning in unit output. It comes from Node, where tests can't fetch the font files; browsers get them from the site itself. Harmless, left as is.
+
+### Maker's launch checks (not possible from the build environment)
+
+1. Deploy to Cloudflare Pages (`docs/deploy.md`), then check the live headers (CSP, HSTS, frame-ancestors, nosniff, Referrer-Policy) and that the project has no Functions.
+2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
+3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
+4. A short VoiceOver or NVDA pass through open, review, export, download.
+5. The five usability sessions in `docs/usability-test-plan.md`.
 

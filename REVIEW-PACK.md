@@ -9,7 +9,7 @@ source behind each claim, and every test by name. All personal-looking data in t
 
 # Redacty: brief for outside reviewers
 
-> **Round 2.** Round 1 findings and what was done about each are in `REVIEW-LOG.md`. Please re-check the "Fixed"
+> **Round 4.** Earlier findings and what was done about each are in `REVIEW-LOG.md`. Please re-check the "Fixed"
 > items against the code, challenge anything under "Checked, no change needed" or "Later", then give a clear
 > verdict: **approve for launch**, or **not yet** with the blocking items. Launch waits for every reviewer's approval.
 >
@@ -62,8 +62,8 @@ src/
   ui/         React components: home/, components/ (Viewer, SuggestionsPanel, OutputPreview), brand/
   lib/        small helpers (e.g. newId.ts: UUIDs that also work on plain http)
 tests/
-  unit/       Vitest (218 tests)
-  e2e/        Playwright (88 tests), fixtures are generated fake PDFs
+  unit/       Vitest (225 tests)
+  e2e/        Playwright (95 tests, including axe-core accessibility scans), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
 showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```
@@ -140,12 +140,12 @@ Redacty ships only when every outside reviewer (GPT, Gemini, and any other we ad
 each review, what was decided about every finding, and why. Reviewers: please check the "Fixed" items in the code and
 say whether you agree with the "Declined" and "Later" decisions.
 
-Status: **round 2 done, round 3 needed** (both reviewers to re-check against the current code).
+Status: **round 3 done.** Gemini approved for launch; GPT said not yet, pending the maker's own pre-launch checks (below). Round 4 is a confirmation pass.
 
 | Reviewer | Round 1 verdict | Round 2 verdict | Round 3 verdict |
 | --- | --- | --- | --- |
-| Gemini | Strong, with UX defects and E2E blind spots | Not yet | pending |
-| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | pending |
+| Gemini | Strong, with UX defects and E2E blind spots | Not yet | **Approve for launch** (4 low nits) |
+| GPT | Not launch-ready yet; freeze features, fix reliability | Not yet | Not yet: no code blocker, but device, usability, header and accessibility checks still to do |
 
 ## Round 1 (10 Dec 2026)
 
@@ -237,6 +237,44 @@ Both reviewers said "not yet". Every finding was checked against the code before
 - Five task-based usability sessions (P): a pre-launch gate run by the maker, plan in `docs/usability-test-plan.md`.
 - Testing on real low-memory phones: needs real devices, not possible in this build environment.
 - Feature freeze continues; the round 1 "Later" list stands.
+
+## Round 3 (11 Dec 2026)
+
+### Found by the maker while testing: export refused in Safari
+
+Exporting the sample bank statement failed with "Redaction on page 1 could not be confirmed". Cause: Safari 26 (by default) and Brave add faint random noise to pixels a page reads back from a canvas, to stop fingerprinting. The check that every pixel inside a box is black demanded exactly 0,0,0, so the noise failed it. The boxes were burned correctly; only the check misread them.
+
+- The check now accepts "clearly black" (each colour channel at most 48 of 255, nearly opaque). Paper, backgrounds and coloured or grey text still fail it.
+- If a browser blocks pixel reading entirely (some strict privacy modes return blank pixels), the user is told exactly that, and no file is made.
+- Proof: `tests/e2e/review-fixes.spec.ts` "export works in browsers that add noise to canvas read-back" and "a browser that blocks canvas read-back gets a clear reason, and no file". Both failed on the old code and pass now. Unit cases in `tests/unit/export.test.ts` "checking a burned box tolerates anti-fingerprinting noise".
+
+### Fixed
+
+| Finding | What changed | Proof |
+| --- | --- | --- |
+| G: `readWithRetry` reset the reader but didn't retry | It now really tries once more with a fresh reader before reporting the page as not checked. | code: `src/detect/barcodes.ts` |
+| G: a replaced OCR run could still add its results | The abort check now comes before results are added. | code: `Viewer.tsx` `runOcr` |
+| G: export progress briefly showed all pages, not the kept ones | Uses the kept page count from the start. | code: `Viewer.tsx` `startExport` |
+| G: brief still said Round 2 | Updated. | `REVIEW-BRIEF.md` |
+| P: no test that the memory ceiling really stops an export | Budget logic is its own function with unit tests, and a browser test makes every page image 60 MB on a "1 GB" device: export stops at page 2 with the advice, and no file. | `tests/unit/export.test.ts`, `tests/e2e/review-fixes.spec.ts` "an export too big for the device stops cleanly" |
+| P: privacy test allowed same-site requests with a query string | It now fails on any query string, and on any fake document value or the file name appearing in any URL, plain or encoded. | `tests/e2e/privacy.spec.ts` "a whole journey sends nothing anywhere" |
+| P: no accessibility evidence | axe-core scans (WCAG 2.0 to 2.2, A and AA rules) of the start screen, editor, export dialog, finished screen, privacy page and, on a phone, the start screen, editor and review sheet. What it found was fixed: buttons whose spoken name didn't contain their visible text (2.5.3), the suggestion list buttons that read only "Show on page 1" instead of the detail, the check list markup, and a preview that couldn't be scrolled by keyboard. | `tests/e2e/a11y.spec.ts`, `tests/e2e/mobile.spec.ts` |
+| P: CI run evidence | Last push ran green on GitHub Actions: https://github.com/FireBird1195/redacty/actions/runs/48634478691 | link |
+
+One documented exception in the accessibility scan: the highlights drawn over the page's own text are as small as that text. WCAG 2.5.8 allows this because each has a full-size equivalent (Redact / Keep in the review list).
+
+### Checked, no change needed
+
+- G: the 400 ms delay before opening the mail app on desktop Safari. Can't be tested here; added to the maker's launch checks below.
+- G/P: the PDF.js "standardFontDataUrl" warning in unit output. It comes from Node, where tests can't fetch the font files; browsers get them from the site itself. Harmless, left as is.
+
+### Maker's launch checks (not possible from the build environment)
+
+1. Deploy to Cloudflare Pages (`docs/deploy.md`), then check the live headers (CSP, HSTS, frame-ancestors, nosniff, Referrer-Policy) and that the project has no Functions.
+2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
+3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
+4. A short VoiceOver or NVDA pass through open, review, export, download.
+5. The five usability sessions in `docs/usability-test-plan.md`.
 
 
 ---
@@ -334,14 +372,20 @@ Free plan limits that matter (checked December 2026, https://developers.cloudfla
 
 Steps (needs your Cloudflare account):
 
-1. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > pick `FireBird1195/redacty`.
-2. Framework preset: None. Build command: `npm run build`. Output directory: `dist`.
-3. Environment variable: `NODE_VERSION` = `22`.
-4. Deploy. You get `https://<project>.pages.dev`. A custom domain is optional.
+1. Cloudflare dashboard > **Workers & Pages** > **Create application**. At the bottom, choose **Continue to Pages** (or
+   **Get started** under Pages), then **Import an existing Git repository**. Steps checked December 2026:
+   https://developers.cloudflare.com/pages/get-started/git-integration/
+2. Choose GitHub, allow Cloudflare to see `FireBird1195/redacty`, pick it, **Begin setup**.
+3. Production branch: `main`. Framework preset: None. Build command: `npm run build`. Build output directory: `dist`.
+4. Environment variable: `NODE_VERSION` = `24` (the same as CI).
+5. **Save and Deploy**. You get `https://<project>.pages.dev`. Every push to `main` redeploys. A custom domain is optional.
+
+The repository has no `functions/` folder, so Pages runs no server code for this site. Keep it that way.
 
 After deploying, check:
 
-- https://securityheaders.com with your URL: expect CSP, X-Frame-Options, HSTS, Referrer-Policy and more.
+- https://securityheaders.com with your URL: expect CSP (with `frame-ancestors`), HSTS, X-Content-Type-Options, Referrer-Policy and more.
+- In the Pages project, Settings > Functions should show no functions.
 - Open the site, DevTools > Network, redact a file: only requests to your own domain.
 - Turn off Wi-Fi after the start screen loads: opening, redacting and exporting still work.
 
@@ -393,6 +437,7 @@ settings); the CSP still applies through the meta tag.
     "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "^26.6.6",
@@ -1956,18 +2001,26 @@ export async function warmBarcodeReader(): Promise<void> {
 
 /**
  * The reader's WebAssembly file is fetched on first use, and the library
- * remembers a failed fetch for good. So after a failure, forget it, and the
- * next call downloads it again (a dropped connection shouldn't break QR codes
- * for the rest of the visit).
+ * remembers a failed fetch for good. So after a failure, throw that reader
+ * away and try once more with a fresh one (a dropped connection shouldn't
+ * break QR codes for the rest of the visit). If the second try fails too, the
+ * page is reported as not checked.
  */
 async function readWithRetry<T>(read: (r: Reader) => Promise<T>): Promise<T> {
-  const reader = await getReader();
+  const attempt = async () => {
+    const reader = await getReader();
+    try {
+      return await read(reader);
+    } catch (err) {
+      reader.purgeZXingModule();
+      readerPromise = null;
+      throw err;
+    }
+  };
   try {
-    return await read(reader);
-  } catch (err) {
-    reader.purgeZXingModule();
-    readerPromise = null;
-    throw err;
+    return await attempt();
+  } catch {
+    return attempt();
   }
 }
 
@@ -2126,7 +2179,7 @@ import type { PageInfo } from '../types/pdf';
 import type { RedactionRect } from '../types/redaction';
 import { QUALITY_DPI, QUALITY_JPEG, type ExportPage, type ExportProgress, type ExportQuality, type ExportResult } from '../types/export';
 import { addImagePage, createOutputDocument, saveOutput } from './build';
-import { burnRedactions, verifyBurned } from './burn';
+import { burnRedactions, canCheckPixels, verifyBurned } from './burn';
 import { verifyOutput } from './verify';
 import { safeOutputName, tidyFileName } from './outputName';
 
@@ -2159,6 +2212,24 @@ function deviceInfo() {
   const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
   const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return { deviceMemoryGb: nav?.deviceMemory, phone };
+}
+
+/**
+ * Keeps count of the finished page images and stops the export, cleanly and
+ * with advice, the moment they pass the budget: before the browser runs out
+ * of memory and reloads the tab. Returns the function to call after each page.
+ */
+export function memoryBudget(budget: number, pageCount: number, quality: ExportQuality) {
+  let used = 0;
+  return (bytes: number, pageIndex: number) => {
+    used += bytes;
+    if (used <= budget) return;
+    const mb = Math.round(budget / (1024 * 1024));
+    throw new ExportError(
+      `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${pageIndex + 1} of ${pageCount}). ${quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
+      'too-large',
+    );
+  };
 }
 
 export class ExportError extends Error {
@@ -2215,8 +2286,7 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
   };
   const out = await createOutputDocument();
   let minDpi = Infinity;
-  const budget = o.budgetBytes ?? exportBudgetBytes();
-  let used = 0;
+  const spend = memoryBudget(o.budgetBytes ?? exportBudgetBytes(), o.pages.length, o.quality);
 
   for (let i = 0; i < o.pages.length; i++) {
     check();
@@ -2255,20 +2325,18 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
       const pixelRects = o.boxes.filter((b) => b.page === index).map((b) => toCanvasPixels(b.rect, pageInfo, scale * (canvas.width / viewport.width)));
       burnRedactions(ctx, pixelRects);
       if (!verifyBurned(ctx, pixelRects)) {
+        if (!canCheckPixels()) {
+          throw new ExportError(
+            "This browser's privacy setting hides page images from the page itself, so the boxes can't be checked. Try another browser, or allow canvas access for this site.",
+            'burn-failed',
+          );
+        }
         throw new ExportError(`Redaction on page ${index + 1} could not be confirmed`, 'burn-failed');
       }
 
       const jpeg = await canvasToJpeg(canvas, QUALITY_JPEG[o.quality]);
       check();
-      used += jpeg.length;
-      if (used > budget) {
-        // Stop cleanly before the browser runs out of memory and reloads the tab.
-        const mb = Math.round(budget / (1024 * 1024));
-        throw new ExportError(
-          `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${i + 1} of ${o.pages.length}). ${o.quality === 'high' ? 'Try Balanced quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
-          'too-large',
-        );
-      }
+      spend(jpeg.length, i);
       await addImagePage(out, jpeg, wPt, hPt);
     } finally {
       // Release pixel memory immediately; on phones this is what keeps
@@ -2345,18 +2413,59 @@ export function burnRedactions(ctx: CanvasRenderingContext2D | OffscreenCanvasRe
   ctx.restore();
 }
 
-/** Confirms every pixel inside each box is pure black (used right after burning). */
+/**
+ * How far from pure black a pixel may read and still count as black. Some
+ * browsers add faint random noise whenever a page reads pixels back, to stop
+ * fingerprinting (Safari 26 by default, Brave, and others), so a filled box
+ * can read as 0-20 instead of exactly 0. Anything left unburned still fails:
+ * paper and backgrounds read near 255, and coloured text well above this.
+ */
+export const BLACK_TOLERANCE = 48;
+
+function nearBlack(d: Uint8ClampedArray, i: number) {
+  return d[i] <= BLACK_TOLERANCE && d[i + 1] <= BLACK_TOLERANCE && d[i + 2] <= BLACK_TOLERANCE && d[i + 3] >= 255 - BLACK_TOLERANCE;
+}
+
+/** Confirms every pixel inside each box reads as black (used right after burning). */
 export function verifyBurned(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, pixelRects: NormalizedRect[]): boolean {
   const { width, height } = ctx.canvas;
   for (const r of pixelRects) {
     const s = snapOutward(r, width, height);
     if (s.width === 0 || s.height === 0) continue;
     const data = ctx.getImageData(s.x, s.y, s.width, s.height).data;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 0 || data[i + 3] !== 255) return false;
-    }
+    for (let i = 0; i < data.length; i += 4) if (!nearBlack(data, i)) return false;
   }
   return true;
+}
+
+/**
+ * Whether this browser lets the page read back what it drew, closely enough
+ * to check a box. Some privacy settings (Firefox's resist-fingerprinting mode,
+ * for one) hand back blank or random pixels instead; then no box can ever be
+ * confirmed, and the user deserves to be told why.
+ */
+export function canCheckPixels(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 8, 8);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 4, 8);
+    const d = ctx.getImageData(0, 0, 8, 8).data;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const i = (y * 8 + x) * 4;
+        const black = nearBlack(d, i);
+        if ((x < 4) !== black) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 ```
 
@@ -2909,9 +3018,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       });
       // Whole-image suggestions are left out of the comparison: the details
       // found inside an image are what replaces them.
+      if (controller.signal.aborted) return; // a newer scan replaced this one: keep none of its results
       const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
       setOcrCandidates((prev) => [...prev, ...fresh]);
-      if (controller.signal.aborted) return;
       setOcr({ status: 'done', found: fresh.length, areas, deep });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -2948,7 +3057,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     const controller = new AbortController();
     exportAbort.current = controller;
     setExportError(null);
-    setExportProgress({ phase: 'rendering', done: 0, total: info.pageCount });
+    setExportProgress({ phase: 'rendering', done: 0, total: keptPages.length });
     try {
       // The PDF writer is only needed at export, so it's downloaded then.
       const { exportRedactedPdf } = await import('../../export/exportPipeline');
@@ -3221,7 +3330,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <ToolButton
             icon="rotateLeft"
             short="Turn left"
-            label={`Turn page ${viewer.currentPage + 1} left`}
+            label={`Turn left, page ${viewer.currentPage + 1}`}
             tip="Turn this page left"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
@@ -3229,7 +3338,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <ToolButton
             icon="rotateRight"
             short="Turn right"
-            label={`Turn page ${viewer.currentPage + 1} right`}
+            label={`Turn right, page ${viewer.currentPage + 1}`}
             tip="Turn this page right"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
@@ -3256,7 +3365,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             <ToolButton
               icon="restorePage"
               short="Put back"
-              label={`Put page ${viewer.currentPage + 1} back`}
+              label={`Put back page ${viewer.currentPage + 1}`}
               tip="Put this page back in the export"
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: false })}
             />
@@ -3264,7 +3373,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             <ToolButton
               icon="removePage"
               short="Leave out"
-              label={`Remove page ${viewer.currentPage + 1}`}
+              label={`Leave out page ${viewer.currentPage + 1}`}
               tip={keptPages.length > 1 ? 'Leave this page out of the export' : "Can't leave out the only page"}
               disabled={keptPages.length <= 1}
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
@@ -3286,7 +3395,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             type="button"
             onClick={() => dispatch({ type: 'zoomFit' })}
             className="h-8 min-w-12 rounded-[var(--radius-ctl)] px-1.5 text-[13px] tabular-nums hover:bg-shade"
-            aria-label="Fit page to width"
+            aria-label={`${Math.round(viewer.zoom * 100)}%, fit page to width`}
             data-tip="Fit page to width"
             data-testid="zoom-level"
           >
@@ -3459,10 +3568,12 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           icon="review"
           onClick={() => setSheet((s) => (s === 'findings' ? null : 'findings'))}
           pressed={sheet === 'findings'}
-          label={reviewLabel}
           badge={scan.status === 'done' && pendingCount > 0 ? pendingCount : undefined}
+          badgeSuffix=" left"
         >
+          {/* Spoken as what's on screen: "Review 7 left", so voice control users can say what they see. */}
           Review
+          {scan.status === 'done' && candidates.length > 0 && pendingCount === 0 && <span className="sr-only"> (all done)</span>}
         </BottomButton>
         <BottomButton icon="download" onClick={() => setExportOpen(true)} primary label="Export redacted PDF">
           Export
@@ -3614,6 +3725,8 @@ function BottomButton(props: {
   disabled?: boolean;
   primary?: boolean;
   badge?: number;
+  /** Words read after the count by screen readers, e.g. " left". */
+  badgeSuffix?: string;
 }) {
   return (
     <button
@@ -3629,11 +3742,13 @@ function BottomButton(props: {
     >
       <Icon name={props.icon} className="size-5" />
       {props.children}
+      {props.badge !== undefined && ' '}
       {props.badge !== undefined && (
-        <span aria-hidden className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
+        <span className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
           {props.badge}
         </span>
       )}
+      {props.badge !== undefined && props.badgeSuffix && <span className="sr-only">{props.badgeSuffix}</span>}
     </button>
   );
 }
@@ -4101,7 +4216,7 @@ function SuggestionRow(props: {
       ) : (
         <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
       )}
-      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left" aria-label={`Show on page ${c.page + 1}`}>
+      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left">
         <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
           {status === 'accepted' && !props.revealed ? (
             // Once marked, the value is hidden here too (screen sharing, people
@@ -4130,6 +4245,7 @@ function SuggestionRow(props: {
           <span className="sr-only" data-testid="finding-status">
             {STATUS_WORD[status]}
           </span>
+          <span className="sr-only">. Shows it on the page.</span>
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-1">
@@ -4535,9 +4651,9 @@ export function OutputPreview({ result, onBack }: Props) {
               )}
             </div>
             <p className="mt-1 font-sans text-[13px] text-ink-2">The new file was reopened in this tab and tested before you could download it.</p>
-            <dl className="mt-3 border-t border-dashed border-ink/40">
+            <ul className="mt-3 border-t border-dashed border-ink/40">
               {checks.map((c, i) => (
-                <div
+                <li
                   key={c.id}
                   className="rise-in flex gap-3 border-b border-dashed border-ink/25 py-2.5"
                   style={{ '--i': i } as CSSProperties}
@@ -4549,12 +4665,12 @@ export function OutputPreview({ result, onBack }: Props) {
                     <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
                   </span>
                   <div className="min-w-0">
-                    <dt className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</dt>
-                    <dd className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</dd>
+                    <p className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</p>
+                    <p className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</p>
                   </div>
-                </div>
+                </li>
               ))}
-            </dl>
+            </ul>
           </div>
           <div className="mt-4 flex items-center gap-3">
             <button type="button" onClick={copyReport} className={`${btn.secondary} ${btn.small} bg-cream`}>
@@ -4573,7 +4689,7 @@ export function OutputPreview({ result, onBack }: Props) {
           )}
           </div>
         </section>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
           {previewFailed && (
             <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
               The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
@@ -5266,6 +5382,68 @@ test('the Review count says what it counts', async ({ page }) => {
   // Marked values are hidden in the list until asked for.
   await expect(page.getByTestId('suggestions-panel')).not.toContainText(FAKE.pan);
 });
+
+/** Makes every pixel read-back faintly noisy, as Safari 26 and Brave do against fingerprinting. */
+const NOISY_READBACK = () => {
+  const real = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof real>) {
+    const img = real.apply(this, args);
+    for (let i = 0; i < img.data.length; i++) if (i % 4 !== 3) img.data[i] = Math.max(0, Math.min(255, img.data[i] + Math.round(Math.random() * 24 - 12)));
+    return img;
+  };
+};
+
+/** Hands back white for every pixel read, as some strict privacy modes do. */
+const BLOCKED_READBACK = () => {
+  const real = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof real>) {
+    const img = real.apply(this, args);
+    img.data.fill(255);
+    return img;
+  };
+};
+
+async function redactAllAndExport(page: import('@playwright/test').Page) {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+}
+
+test('export works in browsers that add noise to canvas read-back (Safari 26, Brave)', async ({ page }) => {
+  await page.addInitScript(NOISY_READBACK);
+  await redactAllAndExport(page);
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 30_000 });
+});
+
+test('a browser that blocks canvas read-back gets a clear reason, and no file', async ({ page }) => {
+  await page.addInitScript(BLOCKED_READBACK);
+  await redactAllAndExport(page);
+  await expect(page.getByRole('dialog', { name: 'Create redacted PDF' })).toContainText("privacy setting hides page images", { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
+});
+
+test('an export too big for the device stops cleanly with advice, and makes no file', async ({ page }) => {
+  // GPT round 3: prove the whole-document budget really stops the export.
+  // The browser reports 1 GB of memory (a 96 MB budget) and every page image
+  // is padded to 60 MB, so the second page passes the budget.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'deviceMemory', { get: () => 1 });
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+      real.call(this, (blob) => cb(blob && type === 'image/jpeg' ? new Blob([blob, new Uint8Array(60 * 1024 * 1024)], { type }) : blob), type, quality);
+    };
+  });
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create redacted PDF' });
+  await expect(dialog).toContainText('too big to export on this device', { timeout: 30_000 });
+  await expect(dialog).toContainText('96 MB by page 2');
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
+});
 ```
 
 ## `tests/e2e/privacy.spec.ts`
@@ -5407,7 +5585,17 @@ test('a whole journey sends nothing anywhere, and breaks no security rule', asyn
     expect(url.origin, `unexpected request to ${r.url()}`).toBe(origin);
     expect(['GET', 'HEAD'], `unexpected ${r.method()} to ${r.url()}`).toContain(r.method());
     expect(r.postData() ?? '', `body sent to ${r.url()}`).toBe('');
+    // Nothing can ride along in the address either (GPT round 3): the site
+    // never needs a query string, and no detail from the document or its
+    // file name may appear anywhere in a URL, plain or encoded.
+    expect(url.search, `query string sent to ${r.url()}`).toBe('');
+    const seen = decodeURIComponent(r.url()).toLowerCase();
+    for (const value of [...Object.values(FAKE).map(String), '05-fake-pii']) {
+      const v = value.toLowerCase();
+      expect(seen.includes(v) || seen.includes(v.replace(/\s+/g, '')), `"${value}" in ${r.url()}`).toBe(false);
+    }
   }
+  expect(requests.length, 'the journey made requests (or this check proves nothing)').toBeGreaterThan(3);
   expect(csp).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { cspv: string[] }).cspv)).toEqual([]);
 });
@@ -5429,6 +5617,67 @@ test('React sets style values in a way the security policy allows (the export ba
   // If the second were 37 too, the policy would not be enforced at all.
   expect(result[1]).not.toBe(37);
 });
+```
+
+## `tests/e2e/a11y.spec.ts`
+
+```ts
+/**
+ * Automated accessibility scan (axe-core) of every main screen, against the
+ * WCAG 2.0/2.1/2.2 A and AA rules axe can check by machine. This is not a
+ * full WCAG audit: screen-reader use and judgement calls still need a person.
+ */
+import { expect, test } from '@playwright/test';
+import { scan } from './a11y-scan.ts';
+import { expectPageRendered, openFixture } from './helpers.ts';
+
+test('start screen', async ({ page }) => {
+  await page.goto('/');
+  await scan(page, 'The start screen');
+});
+
+test('editor with suggestions, export dialog and finished screen', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await scan(page, 'The editor');
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await scan(page, 'The export dialog');
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await scan(page, 'The finished screen');
+});
+
+test('privacy page', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Privacy' }).first().click();
+  await scan(page, 'The privacy page');
+});
+```
+
+## `tests/e2e/a11y-scan.ts`
+
+```ts
+/** Runs axe-core against the WCAG A/AA rules it can check by machine, and fails with a readable list. */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+export async function scan(page: Page, what: string) {
+  // Let fade-ins finish first, or colours are measured mid-fade.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
+  const { violations: all } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  // One documented exception. The highlights drawn over the page's own text
+  // (data-candidate-id) are as small as the text they cover. WCAG 2.5.8 allows
+  // that when an equivalent control meets the size: every highlight has the
+  // same Redact / Keep buttons, full size, in the review list.
+  const violations = all
+    .map((v) => (v.id === 'target-size' ? { ...v, nodes: v.nodes.filter((n) => !n.target.join(' ').includes('data-candidate-id')) } : v))
+    .filter((v) => v.nodes.length > 0);
+  const summary = violations.map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s): ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${process.env.AXE_DETAIL ? n.failureSummary : ''}`).join(', ')}`);
+  expect(summary, `${what} has accessibility problems`).toEqual([]);
+}
 ```
 
 ---
@@ -5517,7 +5766,7 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - keeps a source for every real character
 - marks a wide gap (a column break) with a tab
 
-## `tests/unit/export.test.ts` (12)
+## `tests/unit/export.test.ts` (19)
 
 - rounds outward and adds a 1px margin, so partly covered pixels become black
 - never goes outside the canvas
@@ -5529,8 +5778,15 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - makes typed names safe for any system
 - scales with the memory the browser reports, within limits
 - is cautious when the browser does not say, more so on phones
+- stops the export on the page that passes the budget, with advice
+- lets an export that fits run to the end
 - finds structure after a stream whose end marker has no line break before it
 - decodes escaped names, so /J#53 is seen as /JS
+- passes pure black
+- passes black with small noise
+- fails if any pixel is paper-white
+- fails grey text left visible
+- fails a see-through fill
 
 ## `tests/unit/idRules.test.ts` (14)
 
@@ -5652,6 +5908,12 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - reduces density so the canvas stays under the pixel budget
 - treats missing devicePixelRatio as 1
 
+## `tests/e2e/a11y.spec.ts` (3)
+
+- start screen
+- editor with suggestions, export dialog and finished screen
+- privacy page
+
 ## `tests/e2e/barcodes.spec.ts` (2)
 
 - finds QR codes, barcodes and photos, and the export leaves no readable code
@@ -5692,7 +5954,7 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - 100-page export completes and keeps every page
 - export makes no network requests beyond our own static files
 
-## `tests/e2e/mobile.spec.ts` (7)
+## `tests/e2e/mobile.spec.ts` (8)
 
 - on a phone, pages fit the screen width and navigation works
 - no horizontal scrolling on the start screen
@@ -5701,6 +5963,7 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - findings open as a bottom sheet on phones
 - on a phone, Share hands the redacted PDF to the phone share menu
 - on a phone, a first scan opened offline says why it can’t be read, and boxing still works
+- on a phone, the start screen, editor and review sheet pass the accessibility scan (incl. touch target size)
 
 ## `tests/e2e/ocr.spec.ts` (4)
 
@@ -5741,11 +6004,14 @@ Tests generated in a loop appear once here; the runner output below lists every 
 - select a box and delete it with the button or the keyboard
 - with drawing off, dragging does not create boxes
 
-## `tests/e2e/review-fixes.spec.ts` (3)
+## `tests/e2e/review-fixes.spec.ts` (6)
 
 - export says what the new file loses and lets you rename it
 - dialogs keep keyboard focus inside, close on Escape and hand focus back
 - the Review count says what it counts
+- export works in browsers that add noise to canvas read-back (Safari 26, Brave)
+- a browser that blocks canvas read-back gets a clear reason, and no file
+- an export too big for the device stops cleanly with advice, and makes no file
 
 ## `tests/e2e/rotation.spec.ts` (3)
 
@@ -5788,15 +6054,10 @@ Tests generated in a loop appear once here; the runner output below lists every 
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads a one-page document 64ms
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads every page of a multi-page document 7ms
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > records each page rotation 2ms
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > keeps different page sizes 11ms
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens a 100-page document (at the limit) 20ms
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
- ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf 120ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 08-annotations-and-javascript.pdf 110ms
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
@@ -5806,6 +6067,11 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads a one-page document 83ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > reads every page of a multi-page document 3ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > records each page rotation 3ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > keeps different page sizes 2ms
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens a 100-page document (at the limit) 35ms
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
@@ -5818,13 +6084,13 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
 stderr | tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
-stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
-Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
-
-stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
-Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
-
 stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
 stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys
@@ -5836,14 +6102,15 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
 stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
- ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys 91ms
- ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly 16ms
 stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin)
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
 stderr | tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin)
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > finds every planted identifier and none of the decoys 77ms
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > labels evidence honestly 15ms
+ ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin) 19ms
 stderr | tests/unit/detect.fixtures.test.ts > 06-split-identifiers.pdf: identifiers split across pieces and lines > finds the split PAN, split Aadhaar and wrapped email
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
@@ -5856,94 +6123,75 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
 stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > finds text on rotated pages
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
  ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens a scanned (image-only) PDF 1ms
- ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens PDFs with annotations, JavaScript, forms, metadata and attachments 3ms
- ✓ tests/unit/load.integration.test.ts > password-protected PDFs > asks for a password 70ms
- ✓ tests/unit/load.integration.test.ts > password-protected PDFs > reports a wrong password 120ms
-stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
-Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
-
-stderr | tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time
-Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
-
+ ✓ tests/unit/load.integration.test.ts > opening valid PDFs > opens PDFs with annotations, JavaScript, forms, metadata and attachments 4ms
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > asks for a password 62ms
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > reports a wrong password 116ms
 stderr | tests/unit/load.integration.test.ts > rejecting bad input > corrupt PDF
 Warning: Indexing all PDF objects
 
- ✓ tests/unit/load.integration.test.ts > password-protected PDFs > opens with the right password 70ms
+ ✓ tests/unit/load.integration.test.ts > password-protected PDFs > opens with the right password 84ms
  ✓ tests/unit/load.integration.test.ts > rejecting bad input > over the page limit 11ms
- ✓ tests/unit/load.integration.test.ts > rejecting bad input > not a PDF 1ms
- ✓ tests/unit/load.integration.test.ts > rejecting bad input > corrupt PDF 8ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > not a PDF 0ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > corrupt PDF 3ms
  ✓ tests/unit/load.integration.test.ts > rejecting bad input > empty file 0ms
- ✓ tests/unit/load.integration.test.ts > rejecting bad input > can be cancelled 1ms
+ ✓ tests/unit/load.integration.test.ts > rejecting bad input > can be cancelled 2ms
 stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
 stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
- ✓ tests/unit/idRules.test.ts > checksums > GSTIN check character 2ms
- ✓ tests/unit/idRules.test.ts > checksums > IBAN mod 97 0ms
- ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds DP IDs and client IDs next to their labels, not the labels 5ms
- ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds full NSDL and CDSL account numbers, and a CDSL BO ID is not mistaken for a card 2ms
- ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds a partly hidden PAN 1ms
- ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > ignores labels with no number after them 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > Account No: 012345678901 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > A/c No. 50100123456789 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > Folio No: 1234567/89 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > Policy Number 0012345678 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > UAN: 100123456789 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > Customer ID 87654321 0ms
- ✓ tests/unit/idRules.test.ts > labelled account numbers > Employee ID: EMP00421 0ms
- ✓ tests/unit/idRules.test.ts > government IDs > GSTIN wins over the PAN inside it 0ms
- ✓ tests/unit/idRules.test.ts > government IDs > passport, voter ID, driving licence, vehicle, ABHA 0ms
- ✓ tests/unit/idRules.test.ts > government IDs > rejects passport-like codes with a Q, X or Z first 0ms
- ✓ tests/unit/idRules.test.ts > payments and contact > UPI IDs, but not emails 0ms
- ✓ tests/unit/idRules.test.ts > payments and contact > IFSC branch codes 0ms
- ✓ tests/unit/idRules.test.ts > payments and contact > IBAN with checksum 0ms
- ✓ tests/unit/idRules.test.ts > addresses > takes the text after an Address label, and labelled PIN codes 1ms
- ✓ tests/unit/idRules.test.ts > other long numbers > catches unlabelled long numbers but not amounts or dates 0ms
+ ✓ tests/unit/detect.test.ts > true positives > PAN: ABCPT1234Q 5ms
+ ✓ tests/unit/detect.test.ts > true positives > pan ABCPT 1234 Q issued 2ms
+ ✓ tests/unit/detect.test.ts > true positives > Aadhaar 2345 6789 0124 0ms
+ ✓ tests/unit/detect.test.ts > true positives > UID:234567890124. 0ms
+ ✓ tests/unit/detect.test.ts > true positives > Mobile +91 98765 43210 0ms
+ ✓ tests/unit/detect.test.ts > true positives > call 9876543210 now 0ms
+ ✓ tests/unit/detect.test.ts > true positives > Tel 09876-543210 0ms
+ ✓ tests/unit/detect.test.ts > true positives > mail asha.testuser@example.com today 0ms
+ ✓ tests/unit/detect.test.ts > true positives > first.last+tag@sub.example.co.in 0ms
+ ✓ tests/unit/detect.test.ts > true positives > Card 4111 1111 1111 1111 0ms
+ ✓ tests/unit/detect.test.ts > true positives > Amex 3782-822463-10005 0ms
+ ✓ tests/unit/detect.test.ts > true positives > SSN 123-45-6789 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > card number that fails Luhn 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits starting with 1 (not Aadhaar) 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits with a bad Aadhaar checksum 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like code with invalid 4th letter 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like text inside a longer word 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > lowercase PAN-like text 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > all-same-digit phone 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > SSN in a never-issued range 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > dates and amounts 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > Call 5876543210 is suggested only as long_number 0ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 123456789 is suggested only as long_number 2ms
+ ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > user@localhost is suggested only as upi 0ms
+ ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > a valid card number is not also reported as a phone number 0ms
+ ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > several identifiers on one line are all found 0ms
+ ✓ tests/unit/detect.test.ts > normalisation > turns full-width digits, odd dashes and non-breaking spaces into plain ones 0ms
+ ✓ tests/unit/detect.test.ts > normalisation > finds a phone number typed with full-width digits 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > joins touching pieces without inserting a space 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a space for a visible gap 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a line break between lines, and an email wrapped after @ is still found 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > keeps a source for every real character 0ms
+ ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > marks a wide gap (a column break) with a tab 1ms
 stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
 stderr | tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
- ✓ tests/unit/detect.fixtures.test.ts > 05-fake-pii.pdf: one identifier per line > each box covers exactly where the identifier was drawn (with margin) 21ms
  ✓ tests/unit/detect.fixtures.test.ts > 06-split-identifiers.pdf: identifiers split across pieces and lines > finds the split PAN, split Aadhaar and wrapped email 7ms
- ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > reports an image-only page as having no text 7ms
- ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > a document with no identifiers yields no candidates 13ms
- ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > finds text on rotated pages 6ms
- ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time 400ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DOB: 12/03/1990 7ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > D.O.B. 05-11-1988 2ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth: 1 January 1990 1ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth
-14.08.1995 0ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > जन्म तिथि / Date of Birth
-12/03/1990 2ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Born on March 5, 1992 0ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DATE OF BIRTH 1990-03-12 0ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > leaves other dates alone 0ms
- ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > rejects impossible dates 1ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Employee name: Asha Testuser 1ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Father's Name
-RAMESH KUMAR TESTUSER 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > नाम / Name
-ASHA TESTUSER 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Name: A. K. Testuser 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a label followed by another label 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a single word (too ambiguous) 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores lowercase words 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores "name" inside another word 0ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > stops before the next label in a two-column form 1ms
- ✓ tests/unit/contextRules.test.ts > names (only after a name label) > redacts the value, not the label 0ms
- ✓ tests/unit/contextRules.test.ts > trailing punctuation > a name at the end of a sentence does not include the full stop 0ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes letters and digits by their position in a PAN 0ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes look-alikes in an Aadhaar number and still checks its checksum 3ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > only applies to text read from images 1ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > finds a capitalised name line on a card when the label is unreadable, but not card headings 1ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > accepts labels with words run together by OCR 0ms
- ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > a PAN after "Permanent Account Number" is a PAN, not an account number 0ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > reports an image-only page as having no text 9ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > a document with no identifiers yields no candidates 8ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > finds text on rotated pages 5ms
+ ✓ tests/unit/detect.fixtures.test.ts > scanned and other fixtures > scans 100 pages in reasonable time 368ms
 stderr | tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
@@ -5963,67 +6211,103 @@ stderr | tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs o
 Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
 
  ✓ tests/unit/detect.fixtures.test.ts > 17-other-fonts.pdf: boxes still cover identifiers in Times, Courier and bold fonts > every identifier is found and fully covered 41ms
- ✓ tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs on a statement like a CAS > finds every account and ID number, and never a label 8ms
+ ✓ tests/unit/detect.fixtures.test.ts > 21-investment-statement.pdf: IDs on a statement like a CAS > finds every account and ID number, and never a label 5ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DOB: 12/03/1990 8ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > D.O.B. 05-11-1988 2ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth: 1 January 1990 1ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Date of Birth
+14.08.1995 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > जन्म तिथि / Date of Birth
+12/03/1990 2ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > Born on March 5, 1992 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > DATE OF BIRTH 1990-03-12 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > leaves other dates alone 0ms
+ ✓ tests/unit/contextRules.test.ts > date of birth (only next to a birth-date label) > rejects impossible dates 1ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Employee name: Asha Testuser 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Father's Name
+RAMESH KUMAR TESTUSER 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > नाम / Name
+ASHA TESTUSER 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > Name: A. K. Testuser 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a label followed by another label 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores a single word (too ambiguous) 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores lowercase words 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > ignores "name" inside another word 0ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > stops before the next label in a two-column form 1ms
+ ✓ tests/unit/contextRules.test.ts > names (only after a name label) > redacts the value, not the label 0ms
+ ✓ tests/unit/contextRules.test.ts > trailing punctuation > a name at the end of a sentence does not include the full stop 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes letters and digits by their position in a PAN 2ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > fixes look-alikes in an Aadhaar number and still checks its checksum 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > only applies to text read from images 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > finds a capitalised name line on a card when the label is unreadable, but not card headings 1ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > accepts labels with words run together by OCR 0ms
+ ✓ tests/unit/contextRules.test.ts > OCR look-alike characters > a PAN after "Permanent Account Number" is a PAN, not an account number 0ms
  ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 09-form-fields.pdf 16ms
- ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf 9ms
- ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf 8ms
- ✓ tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands 661ms
- ✓ tests/unit/detect.test.ts > true positives > PAN: ABCPT1234Q 8ms
- ✓ tests/unit/detect.test.ts > true positives > pan ABCPT 1234 Q issued 3ms
- ✓ tests/unit/detect.test.ts > true positives > Aadhaar 2345 6789 0124 0ms
- ✓ tests/unit/detect.test.ts > true positives > UID:234567890124. 1ms
- ✓ tests/unit/detect.test.ts > true positives > Mobile +91 98765 43210 0ms
- ✓ tests/unit/detect.test.ts > true positives > call 9876543210 now 0ms
- ✓ tests/unit/detect.test.ts > true positives > Tel 09876-543210 0ms
- ✓ tests/unit/detect.test.ts > true positives > mail asha.testuser@example.com today 0ms
- ✓ tests/unit/detect.test.ts > true positives > first.last+tag@sub.example.co.in 1ms
- ✓ tests/unit/detect.test.ts > true positives > Card 4111 1111 1111 1111 1ms
- ✓ tests/unit/detect.test.ts > true positives > Amex 3782-822463-10005 0ms
- ✓ tests/unit/detect.test.ts > true positives > SSN 123-45-6789 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > card number that fails Luhn 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits starting with 1 (not Aadhaar) 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 12 digits with a bad Aadhaar checksum 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like code with invalid 4th letter 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > PAN-like text inside a longer word 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > lowercase PAN-like text 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > all-same-digit phone 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > SSN in a never-issued range 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > dates and amounts 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > Call 5876543210 is suggested only as long_number 3ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > 123456789 is suggested only as long_number 0ms
- ✓ tests/unit/detect.test.ts > false positives we deliberately avoid > user@localhost is suggested only as upi 0ms
- ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > a valid card number is not also reported as a phone number 0ms
- ✓ tests/unit/detect.test.ts > overlaps resolve to the strongest category > several identifiers on one line are all found 0ms
- ✓ tests/unit/detect.test.ts > normalisation > turns full-width digits, odd dashes and non-breaking spaces into plain ones 0ms
- ✓ tests/unit/detect.test.ts > normalisation > finds a phone number typed with full-width digits 0ms
- ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > joins touching pieces without inserting a space 1ms
- ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a space for a visible gap 0ms
- ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > inserts a line break between lines, and an email wrapped after @ is still found 0ms
- ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > keeps a source for every real character 0ms
- ✓ tests/unit/detect.test.ts > multi-token matching (identifier split across text pieces) > marks a wide gap (a column break) with a tab 1ms
- ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > is off by default and turning it off forgets everything 2ms
- ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > stores positions only, never text 1ms
- ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > expires after 7 days and ignores a different page count 2ms
- ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > forget removes saved work but not the setting 0ms
- ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > an empty document removes its entry 0ms
- ✓ tests/unit/round2Rules.test.ts > addresses > finds an address with numbers but no commas 10ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 10-metadata-and-attachment.pdf 10ms
+ ✓ tests/unit/verifyFixtures.test.ts > the verifier rejects files that were never redacted > 05-fake-pii.pdf 7ms
+ ✓ tests/unit/verifyFixtures.test.ts > cancelling during the final check > stops with a cancel wherever Cancel lands 637ms
+ ✓ tests/unit/idRules.test.ts > checksums > GSTIN check character 1ms
+ ✓ tests/unit/idRules.test.ts > checksums > IBAN mod 97 0ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds DP IDs and client IDs next to their labels, not the labels 5ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds full NSDL and CDSL account numbers, and a CDSL BO ID is not mistaken for a card 2ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > finds a partly hidden PAN 0ms
+ ✓ tests/unit/idRules.test.ts > demat and investment IDs (like a CAS statement) > ignores labels with no number after them 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Account No: 012345678901 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > A/c No. 50100123456789 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Folio No: 1234567/89 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Policy Number 0012345678 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > UAN: 100123456789 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Customer ID 87654321 0ms
+ ✓ tests/unit/idRules.test.ts > labelled account numbers > Employee ID: EMP00421 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > GSTIN wins over the PAN inside it 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > passport, voter ID, driving licence, vehicle, ABHA 0ms
+ ✓ tests/unit/idRules.test.ts > government IDs > rejects passport-like codes with a Q, X or Z first 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > UPI IDs, but not emails 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > IFSC branch codes 0ms
+ ✓ tests/unit/idRules.test.ts > payments and contact > IBAN with checksum 0ms
+ ✓ tests/unit/idRules.test.ts > addresses > takes the text after an Address label, and labelled PIN codes 0ms
+ ✓ tests/unit/idRules.test.ts > other long numbers > catches unlabelled long numbers but not amounts or dates 0ms
+ ✓ tests/unit/round2Rules.test.ts > addresses > finds an address with numbers but no commas 6ms
  ✓ tests/unit/round2Rules.test.ts > addresses > stops at a column break instead of taking in the next column 0ms
  ✓ tests/unit/round2Rules.test.ts > names after a title > Customer Name: Mr. Rohan Mehta 0ms
  ✓ tests/unit/round2Rules.test.ts > names after a title > Name: Smt Asha Testuser 0ms
  ✓ tests/unit/round2Rules.test.ts > names after a title > Name: DR. Neha Kulkarni 0ms
  ✓ tests/unit/round2Rules.test.ts > dates of birth > reads months in capitals 1ms
- ✓ tests/unit/round2Rules.test.ts > dates of birth > rejects days that do not exist 1ms
- ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > does not read ordinary words as a PAN or an Aadhaar number 1ms
- ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > still fixes a few misread characters 1ms
- ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 0 degrees 2ms
+ ✓ tests/unit/round2Rules.test.ts > dates of birth > rejects days that do not exist 0ms
+ ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > does not read ordinary words as a PAN or an Aadhaar number 0ms
+ ✓ tests/unit/round2Rules.test.ts > OCR look-alikes > still fixes a few misread characters 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > adds boxes and undoes them one by one 2ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > redo restores exactly what was undone 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > a new action after undo discards the redo branch 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > undo and redo do nothing at the ends 0ms
+ ✓ tests/unit/redactionReducer.test.ts > redaction history > caps history length 3ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > deletes one box and clears its selection 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear page removes only that page, and is undoable 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear all is a single undoable step 0ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > no-op actions do not pollute history 1ms
+ ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > selection is not part of undo history 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > turns a page both ways and wraps around 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > removes and restores a page, with undo in the same history as boxes 1ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > moves a box as one undo step and keeps it selected 0ms
+ ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > effective rotation adds the user turn to the page own rotation 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header at the start 2ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header after a few junk bytes (real-world generators) 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > rejects a header beyond the first 1024 bytes 0ms
+ ✓ tests/unit/validate.test.ts > PDF signature check > rejects other formats 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > empty file 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > too large 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > not a PDF 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > valid 0ms
+ ✓ tests/unit/validate.test.ts > validation errors > rejects oversize files before reading them 0ms
+ ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 0 degrees 1ms
  ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 90 degrees 0ms
  ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 180 degrees 0ms
  ✓ tests/unit/coords.test.ts > rotation: where the stored top-left corner is displayed > 270 degrees 0ms
- ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 0 degrees 1ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 0 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 0 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 90 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 90 degrees 0ms
- ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 180 degrees 1ms
+ ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 180 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 180 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > points at 270 degrees 0ms
  ✓ tests/unit/coords.test.ts > displayed <-> unrotated are exact inverses > rects at 270 degrees 0ms
@@ -6039,51 +6323,27 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
  ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > moves without changing size and stays on the page 1ms
  ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > resizes from a corner and never turns inside out 0ms
  ✓ tests/unit/coords.test.ts > adjustRect (move and resize) > clamps resizing to the page edge 0ms
- ✓ tests/unit/redactionReducer.test.ts > redaction history > adds boxes and undoes them one by one 3ms
- ✓ tests/unit/redactionReducer.test.ts > redaction history > redo restores exactly what was undone 1ms
- ✓ tests/unit/redactionReducer.test.ts > redaction history > a new action after undo discards the redo branch 0ms
- ✓ tests/unit/redactionReducer.test.ts > redaction history > undo and redo do nothing at the ends 0ms
- ✓ tests/unit/redactionReducer.test.ts > redaction history > caps history length 5ms
- ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > deletes one box and clears its selection 0ms
- ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear page removes only that page, and is undoable 0ms
- ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > clear all is a single undoable step 0ms
- ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > no-op actions do not pollute history 1ms
- ✓ tests/unit/redactionReducer.test.ts > deleting and clearing > selection is not part of undo history 0ms
- ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > turns a page both ways and wraps around 0ms
- ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > removes and restores a page, with undo in the same history as boxes 0ms
- ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > moves a box as one undo step and keeps it selected 0ms
- ✓ tests/unit/redactionReducer.test.ts > page edits and moving boxes > effective rotation adds the user turn to the page own rotation 0ms
- ✓ tests/unit/leaveGuard.test.ts > leave warning stays quiet only while a mail app opens > is quiet for one second after a mailto click, then warns again 3ms
- ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > rounds outward and adds a 1px margin, so partly covered pixels become black 2ms
- ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > never goes outside the canvas 0ms
- ✓ tests/unit/export.test.ts > export resolution > uses the requested DPI for normal pages 0ms
- ✓ tests/unit/export.test.ts > export resolution > reduces resolution for huge pages to stay under the device canvas limit 0ms
- ✓ tests/unit/export.test.ts > structure scan ignores binary image data > removes stream contents 1ms
- ✓ tests/unit/export.test.ts > output file name > never reuses the original name, which may hold a person's name or an ID 0ms
- ✓ tests/unit/export.test.ts > output file name > flags typed names that carry an identifier, with _ or - between words 9ms
- ✓ tests/unit/export.test.ts > output file name > makes typed names safe for any system 1ms
- ✓ tests/unit/export.test.ts > whole-document memory ceiling > scales with the memory the browser reports, within limits 1ms
- ✓ tests/unit/export.test.ts > whole-document memory ceiling > is cautious when the browser does not say, more so on phones 0ms
- ✓ tests/unit/export.test.ts > structure scan edge cases > finds structure after a stream whose end marker has no line break before it 0ms
- ✓ tests/unit/export.test.ts > structure scan edge cases > decodes escaped names, so /J#53 is seen as /JS 0ms
- ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header at the start 1ms
- ✓ tests/unit/validate.test.ts > PDF signature check > accepts a header after a few junk bytes (real-world generators) 0ms
- ✓ tests/unit/validate.test.ts > PDF signature check > rejects a header beyond the first 1024 bytes 0ms
- ✓ tests/unit/validate.test.ts > PDF signature check > rejects other formats 0ms
- ✓ tests/unit/validate.test.ts > validation errors > empty file 0ms
- ✓ tests/unit/validate.test.ts > validation errors > too large 0ms
- ✓ tests/unit/validate.test.ts > validation errors > not a PDF 0ms
- ✓ tests/unit/validate.test.ts > validation errors > valid 0ms
- ✓ tests/unit/validate.test.ts > validation errors > rejects oversize files before reading them 5ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > accepts well-known test card numbers 1ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects a single changed digit 0ms
+ ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects short numbers 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > validates check digits 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > catches swapped adjacent digits (what Verhoeff is designed for) 0ms
+ ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > rejects numbers starting with 0 or 1, wrong lengths, and placeholders 0ms
  ✓ tests/unit/barcodes.test.ts > cornersToRect > pads the code on every side and converts to fractions 2ms
  ✓ tests/unit/barcodes.test.ts > cornersToRect > covers a tilted code by its bounding box 0ms
  ✓ tests/unit/barcodes.test.ts > cornersToRect > maps a code on a 90 degree page back to stored coordinates 0ms
- ✓ tests/unit/barcodes.test.ts > cornersToRect > never goes outside the page 1ms
+ ✓ tests/unit/barcodes.test.ts > cornersToRect > never goes outside the page 0ms
  ✓ tests/unit/barcodes.test.ts > labels > names QR codes, other 2D codes and linear barcodes 0ms
  ✓ tests/unit/barcodes.test.ts > labels > shortens long content for the preview 1ms
- ✓ tests/unit/barcodes.test.ts > imageCandidates > suggests photos on text pages 2ms
+ ✓ tests/unit/barcodes.test.ts > imageCandidates > suggests photos on text pages 1ms
  ✓ tests/unit/barcodes.test.ts > imageCandidates > skips full-page backgrounds and scanned pages 0ms
  ✓ tests/unit/barcodes.test.ts > imageCandidates > skips an image that is a QR code already suggested 1ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > is off by default and turning it off forgets everything 2ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > stores positions only, never text 1ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > expires after 7 days and ignores a different page count 0ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > forget removes saved work but not the setting 0ms
+ ✓ tests/unit/rememberBoxes.test.ts > remember my boxes > an empty document removes its entry 0ms
+ ✓ tests/unit/newId.test.ts > newId > makes a v4 UUID even where randomUUID is missing (http pages) 4ms
  ✓ tests/unit/viewport.test.ts > displayed page size > keeps portrait for 0 and 180 degrees 2ms
  ✓ tests/unit/viewport.test.ts > displayed page size > swaps width and height for 90 and 270 degrees 0ms
  ✓ tests/unit/viewport.test.ts > fit to width > fills the available width 0ms
@@ -6092,127 +6352,147 @@ Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parame
  ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > uses the device pixel ratio when the canvas is small enough 0ms
  ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > reduces density so the canvas stays under the pixel budget 0ms
  ✓ tests/unit/viewport.test.ts > canvas pixel ratio (memory guard) > treats missing devicePixelRatio as 1 0ms
- ✓ tests/unit/newId.test.ts > newId > makes a v4 UUID even where randomUUID is missing (http pages) 5ms
+ ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > rounds outward and adds a 1px margin, so partly covered pixels become black 2ms
+ ✓ tests/unit/export.test.ts > snapping boxes to whole pixels > never goes outside the canvas 0ms
+ ✓ tests/unit/export.test.ts > export resolution > uses the requested DPI for normal pages 0ms
+ ✓ tests/unit/export.test.ts > export resolution > reduces resolution for huge pages to stay under the device canvas limit 0ms
+ ✓ tests/unit/export.test.ts > structure scan ignores binary image data > removes stream contents 0ms
+ ✓ tests/unit/export.test.ts > output file name > never reuses the original name, which may hold a person's name or an ID 0ms
+ ✓ tests/unit/export.test.ts > output file name > flags typed names that carry an identifier, with _ or - between words 7ms
+ ✓ tests/unit/export.test.ts > output file name > makes typed names safe for any system 0ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > scales with the memory the browser reports, within limits 0ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > is cautious when the browser does not say, more so on phones 0ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > stops the export on the page that passes the budget, with advice 1ms
+ ✓ tests/unit/export.test.ts > whole-document memory ceiling > lets an export that fits run to the end 0ms
+ ✓ tests/unit/export.test.ts > structure scan edge cases > finds structure after a stream whose end marker has no line break before it 0ms
+ ✓ tests/unit/export.test.ts > structure scan edge cases > decodes escaped names, so /J#53 is seen as /JS 0ms
+ ✓ tests/unit/export.test.ts > checking a burned box tolerates anti-fingerprinting noise > passes pure black 0ms
+ ✓ tests/unit/export.test.ts > checking a burned box tolerates anti-fingerprinting noise > passes black with small noise 0ms
+ ✓ tests/unit/export.test.ts > checking a burned box tolerates anti-fingerprinting noise > fails if any pixel is paper-white 0ms
+ ✓ tests/unit/export.test.ts > checking a burned box tolerates anti-fingerprinting noise > fails grey text left visible 0ms
+ ✓ tests/unit/export.test.ts > checking a burned box tolerates anti-fingerprinting noise > fails a see-through fill 0ms
+ ✓ tests/unit/leaveGuard.test.ts > leave warning stays quiet only while a mail app opens > is quiet for one second after a mailto click, then warns again 3ms
  ✓ tests/unit/viewerReducer.test.ts > viewer reducer > starts on the first page at fit width 2ms
- ✓ tests/unit/viewerReducer.test.ts > viewer reducer > does not go before the first or after the last page 1ms
- ✓ tests/unit/viewerReducer.test.ts > viewer reducer > steps zoom through fixed levels and clamps at the ends 0ms
- ✓ tests/unit/viewerReducer.test.ts > viewer reducer > a new document resets page and zoom 0ms
- ✓ tests/unit/validators.test.ts > Luhn (card numbers) > accepts well-known test card numbers 4ms
- ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects a single changed digit 0ms
- ✓ tests/unit/validators.test.ts > Luhn (card numbers) > rejects short numbers 0ms
- ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > validates check digits 0ms
- ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > catches swapped adjacent digits (what Verhoeff is designed for) 0ms
- ✓ tests/unit/validators.test.ts > Verhoeff (Aadhaar) > rejects numbers starting with 0 or 1, wrong lengths, and placeholders 0ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > does not go before the first or after the last page 0ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > steps zoom through fixed levels and clamps at the ends 2ms
+ ✓ tests/unit/viewerReducer.test.ts > viewer reducer > a new document resets page and zoom 1ms
+ ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops a finding sitting on an existing one, keeps new ones 2ms
+ ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops repeats within the new batch too 0ms
  ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is done only when every page was checked 2ms
  ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is partial, naming the pages, when some pages fail 0ms
  ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > is an error when no page could be checked, even if nothing was found 0ms
  ✓ tests/unit/barcodeScan.test.ts > QR and barcode scan over all pages > returns nothing once cancelled 0ms
- ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops a finding sitting on an existing one, keeps new ones 2ms
- ✓ tests/unit/dedupe.test.ts > withoutDuplicates > drops repeats within the new batch too 0ms
 
  Test Files  20 passed (20)
-      Tests  218 passed (218)
-   Start at  19:57:59
-   Duration  1.97s (tests 56%, import 35%, transform 7%, worker 2%)
+      Tests  225 passed (225)
+   Start at  20:14:38
+   Duration  1.99s (tests 50%, import 30%, transform 18%, worker 2%)
 
-    Isolate  20 workers spawned · ~101ms startup each (spawn + environment, per file)
-             at least ~570ms faster with isolate: false — reuses workers across files instead of one per file
+    Isolate  20 workers spawned · ~91ms startup each (spawn + environment, per file)
+             at least ~515ms faster with isolate: false — reuses workers across files instead of one per file
 ```
 
 ## `test-output/e2e.txt`
 
 ```
 
-Running 88 tests using 2 workers
+Running 95 tests using 2 workers
 
-  ✓   2 [desktop] › tests/e2e/barcodes.spec.ts:81:1 › the original fixture really has readable codes (so the test above means something) (414ms)
-  ✓   3 [desktop] › tests/e2e/detection.spec.ts:5:1 › finds fake identifiers and shows them for review, without redacting anything yet (1.3s)
-  ✓   1 [desktop] › tests/e2e/barcodes.spec.ts:26:1 › finds QR codes, barcodes and photos, and the export leaves no readable code (3.0s)
-  ✓   4 [desktop] › tests/e2e/detection.spec.ts:21:1 › accept one, reject one, restore it, and undo an accept (1.6s)
-  ✓   5 [desktop] › tests/e2e/detection.spec.ts:44:1 › redact all creates boxes for every pending suggestion in one undo step (1.2s)
-  ✓   6 [desktop] › tests/e2e/detection.spec.ts:55:1 › deleting a box made from a suggestion returns it to the review list (1.5s)
-  ✓   7 [desktop] › tests/e2e/detection.spec.ts:64:1 › accepted box lands on the identifier as rendered by PDF.js (1.2s)
-  ✓   8 [desktop] › tests/e2e/detection.spec.ts:93:1 › scanned PDF: clear message and no false comfort (1.2s)
-  ✓   9 [desktop] › tests/e2e/detection.spec.ts:101:1 › text PDF with nothing found: says so, and asks the user to check (1.8s)
-  ✓  10 [desktop] › tests/e2e/detection.spec.ts:107:1 › split and wrapped identifiers are found (1.3s)
-  ✓  11 [desktop] › tests/e2e/detection.spec.ts:115:1 › tapping a dashed suggestion on the page redacts it (1.2s)
-  ✓  12 [desktop] › tests/e2e/editing.spec.ts:29:1 › turning a page changes its shape, keeps boxes on the content, and undo turns it back (1.6s)
-  ✓  13 [desktop] › tests/e2e/editing.spec.ts:52:1 › a turned page exports turned (1.4s)
-  ✓  15 [desktop] › tests/e2e/editing.spec.ts:91:1 › black out page covers the whole page in the export (1.9s)
-  ✓  14 [desktop] › tests/e2e/editing.spec.ts:64:1 › removed pages are left out of the export, and the last page cannot be removed (3.2s)
-  ✓  16 [desktop] › tests/e2e/editing.spec.ts:105:1 › a selected box can be moved, resized and nudged with the keyboard, each as one undo step (2.0s)
-  ✓  17 [desktop] › tests/e2e/editing.spec.ts:149:1 › thumbnails jump to a page and show removed pages (1.5s)
-  ✓  18 [desktop] › tests/e2e/export.spec.ts:31:1 › fake payslip: redacted values are gone from every layer of the file (1.7s)
-  ✓  19 [desktop] › tests/e2e/export.spec.ts:86:1 › metadata, XMP and attachments are not carried over (1.7s)
-  ✓  20 [desktop] › tests/e2e/export.spec.ts:104:1 › annotations, hidden notes and JavaScript are removed (1.4s)
-  ✓  21 [desktop] › tests/e2e/export.spec.ts:117:1 › form fields: values are visible in the editor, redactable, and flattened to pixels (1.5s)
-  ✓  23 [desktop] › tests/e2e/export.spec.ts:159:1 › rotated page: the red marker lands in the same displayed spot in the output (2.3s)
-  ✓  22 [desktop] › tests/e2e/export.spec.ts:138:1 › page count, sizes and orientation are preserved (rotated and mixed sizes) (3.4s)
-  ✓  24 [desktop] › tests/e2e/export.spec.ts:181:1 › a box drawn on a rotated page is burned at the right place (2.0s)
-  ✓  25 [desktop] › tests/e2e/export.spec.ts:207:1 › high resolution produces a larger, sharper file (1.9s)
-  ✓  26 [desktop] › tests/e2e/export.spec.ts:221:1 › export can be cancelled, and no file is offered (1.7s)
-  ✓  28 [desktop] › tests/e2e/export.spec.ts:242:1 › export makes no network requests beyond our own static files (1.6s)
-  ✓  29 [desktop] › tests/e2e/ocr.spec.ts:7:1 › mixed page: reads the image by itself and finds the PAN, name and DOB inside it (2.0s)
-  ✓  30 [desktop] › tests/e2e/ocr.spec.ts:31:1 › scanned payslip: OCR runs by itself and finds identifiers on a page with no text layer (3.0s)
-  ✓  31 [desktop] › tests/e2e/ocr.spec.ts:44:1 › photocopied ID card with bilingual labels: OCR finds the PAN, name and date of birth (3.1s)
-  ✓  32 [desktop] › tests/e2e/ocr.spec.ts:55:1 › "Missed something?" scans deeper without listing anything twice and keeps decisions (3.2s)
-  ✓  33 [desktop] › tests/e2e/polish.spec.ts:5:1 › privacy page opens from the footer link and closes with Escape (424ms)
-  ✓  27 [desktop] › tests/e2e/export.spec.ts:233:1 › 100-page export completes and keeps every page (14.5s)
-  ✓  34 [desktop] › tests/e2e/polish.spec.ts:14:1 › keyboard only: add a box, move and resize it with arrow keys (1.4s)
-  ✓  35 [desktop] › tests/e2e/polish.spec.ts:27:1 › "What did we miss?" opens an email that contains nothing from the document (1.2s)
-  ✓  37 [desktop] › tests/e2e/polish.spec.ts:70:1 › closing with unsaved boxes asks first, and the logo does too (1.6s)
-  ✓  36 [desktop] › tests/e2e/polish.spec.ts:37:1 › remember my boxes: off by default; when on, the same file offers to restore; forget clears it (3.6s)
-  ✓  38 [desktop] › tests/e2e/polish.spec.ts:94:1 › next finding jumps to it and highlights it (2.0s)
-  ✓  39 [desktop] › tests/e2e/polish.spec.ts:107:1 › with no work yet, the logo goes straight to the home page (1.2s)
-  ✓  40 [desktop] › tests/e2e/privacy.spec.ts:11:1 › viewing a PDF with sensitive data makes no third-party or upload requests (1.3s)
-  ✓  41 [desktop] › tests/e2e/privacy.spec.ts:34:1 › the Content Security Policy blocks connections to other servers (199ms)
-  ✓  43 [desktop] › tests/e2e/privacy.spec.ts:64:1 › nothing about the document is stored in the browser (1.2s)
-  ✓  42 [desktop] › tests/e2e/privacy.spec.ts:47:1 › the app keeps working offline once loaded (1.6s)
-  ✓  44 [desktop] › tests/e2e/privacy.spec.ts:76:1 › works offline even if the connection drops before the first file is opened (2.3s)
-  ✓  45 [desktop] › tests/e2e/privacy.spec.ts:92:1 › on a computer, reading scans works even if the connection drops before the first file (3.0s)
-  ✓  47 [desktop] › tests/e2e/privacy.spec.ts:142:1 › React sets style values in a way the security policy allows (the export bar really moves) (213ms)
-  ✓  46 [desktop] › tests/e2e/privacy.spec.ts:106:1 › a whole journey sends nothing anywhere, and breaks no security rule (1.7s)
-  ✓  48 [desktop] › tests/e2e/redaction.spec.ts:21:1 › drawing a box with the mouse stores page fractions (1.6s)
-  ✓  49 [desktop] › tests/e2e/redaction.spec.ts:27:1 › dragging up and to the left also works (1.5s)
-  ✓  50 [desktop] › tests/e2e/redaction.spec.ts:32:1 › a tiny accidental drag does not create a box (1.5s)
-  ✓  51 [desktop] › tests/e2e/redaction.spec.ts:37:1 › boxes stay on the same spot of the page at every zoom level (2.1s)
-  ✓  52 [desktop] › tests/e2e/redaction.spec.ts:48:1 › boxes stay aligned when the window is resized (1.6s)
-  ✓  53 [desktop] › tests/e2e/redaction.spec.ts:57:1 › undo, redo, clear page and clear all (2.4s)
-  ✓  54 [desktop] › tests/e2e/redaction.spec.ts:93:1 › select a box and delete it with the button or the keyboard (1.8s)
-  ✓  55 [desktop] › tests/e2e/redaction.spec.ts:105:1 › with drawing off, dragging does not create boxes (1.6s)
-  ✓  56 [desktop] › tests/e2e/review-fixes.spec.ts:9:1 › export says what the new file loses and lets you rename it (1.6s)
-  ✓  57 [desktop] › tests/e2e/review-fixes.spec.ts:29:1 › dialogs keep keyboard focus inside, close on Escape and hand focus back (1.4s)
-  ✓  58 [desktop] › tests/e2e/review-fixes.spec.ts:44:1 › the Review count says what it counts (1.7s)
-  ✓  59 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 1: our rotation maths matches PDF.js rendering (1.3s)
-  ✓  60 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 2: our rotation maths matches PDF.js rendering (1.4s)
-  ✓  61 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 3: our rotation maths matches PDF.js rendering (1.6s)
-  ✓  62 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 4: our rotation maths matches PDF.js rendering (1.5s)
-  ✓  63 [desktop] › tests/e2e/rotation.spec.ts:43:1 › a box drawn on a 90 degree page is stored in unrotated coordinates (1.7s)
-  ✓  64 [desktop] › tests/e2e/rotation.spec.ts:56:1 › a box over the red bar on every rotated page covers red pixels (2.3s)
-  ✓  65 [desktop] › tests/e2e/security.spec.ts:11:1 › hidden text (white, under a box, invisible, off-page, tiny, orphaned, in metadata) never reaches the export (1.7s)
-  ✓  66 [desktop] › tests/e2e/security.spec.ts:35:1 › a file name that contains an identifier is not reused for the download (1.4s)
-  ✓  67 [desktop] › tests/e2e/security.spec.ts:49:1 › a hostile file name is shown as plain text, never run as code (1.1s)
-  ✓  69 [desktop] › tests/e2e/share.spec.ts:63:1 › Send it belongs to the finished screen only (1.5s)
-  ✓  68 [desktop] › tests/e2e/share.spec.ts:27:1 › WhatsApp and Gmail save the redacted file, open the app and say where to attach it (2.9s)
-  ✓  70 [desktop] › tests/e2e/viewer.spec.ts:5:1 › opens a multi-page PDF and navigates between pages (1.3s)
-  ✓  71 [desktop] › tests/e2e/viewer.spec.ts:20:1 › the rendered canvas actually contains the page drawing (1.1s)
-  ✓  72 [desktop] › tests/e2e/viewer.spec.ts:32:1 › respects page rotation (1.3s)
-  ✓  73 [desktop] › tests/e2e/viewer.spec.ts:43:1 › zoom changes page size proportionally and fit resets it (1.4s)
-  ✓  74 [desktop] › tests/e2e/viewer.spec.ts:56:1 › pages resize with the window (1.1s)
-  ✓  76 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 14-not-a-pdf.pdf (448ms)
-  ✓  77 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 15-corrupt.pdf (525ms)
-  ✓  78 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 16-empty.pdf (273ms)
-  ✓  75 [desktop] › tests/e2e/viewer.spec.ts:64:1 › mixed page sizes all render (1.7s)
-  ✓  79 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 13-too-many-pages-101.pdf (618ms)
-  ✓  81 [desktop] › tests/e2e/viewer.spec.ts:98:1 › closing returns to the start screen (1.3s)
-  ✓  80 [desktop] › tests/e2e/viewer.spec.ts:87:1 › password-protected PDF: wrong then right password (1.9s)
-  ✓  83 [mobile] › tests/e2e/mobile.spec.ts:14:1 › no horizontal scrolling on the start screen (286ms)
-  ✓  82 [mobile] › tests/e2e/mobile.spec.ts:4:1 › on a phone, pages fit the screen width and navigation works (1.5s)
-  ✓  84 [mobile] › tests/e2e/mobile.spec.ts:20:1 › drawing a box with a finger (real touch events) (1.5s)
-  ✓  86 [mobile] › tests/e2e/mobile.spec.ts:65:1 › findings open as a bottom sheet on phones (1.2s)
-  ✓  85 [mobile] › tests/e2e/mobile.spec.ts:48:1 › in scroll mode a finger drag scrolls instead of drawing (1.7s)
-  ✓  87 [mobile] › tests/e2e/mobile.spec.ts:76:1 › on a phone, Share hands the redacted PDF to the phone share menu (1.8s)
-  ✓  88 [mobile] › tests/e2e/mobile.spec.ts:103:1 › on a phone, a first scan opened offline says why it can’t be read, and boxing still works (2.3s)
+  ✓   2 [desktop] › tests/e2e/a11y.spec.ts:10:1 › start screen (1.3s)
+  ✓   3 [desktop] › tests/e2e/a11y.spec.ts:27:1 › privacy page (1.2s)
+  ✓   4 [desktop] › tests/e2e/barcodes.spec.ts:26:1 › finds QR codes, barcodes and photos, and the export leaves no readable code (2.8s)
+  ✓   5 [desktop] › tests/e2e/barcodes.spec.ts:81:1 › the original fixture really has readable codes (so the test above means something) (332ms)
+  ✓   1 [desktop] › tests/e2e/a11y.spec.ts:15:1 › editor with suggestions, export dialog and finished screen (5.8s)
+  ✓   6 [desktop] › tests/e2e/detection.spec.ts:5:1 › finds fake identifiers and shows them for review, without redacting anything yet (1.3s)
+  ✓   7 [desktop] › tests/e2e/detection.spec.ts:21:1 › accept one, reject one, restore it, and undo an accept (1.5s)
+  ✓   8 [desktop] › tests/e2e/detection.spec.ts:44:1 › redact all creates boxes for every pending suggestion in one undo step (1.4s)
+  ✓   9 [desktop] › tests/e2e/detection.spec.ts:55:1 › deleting a box made from a suggestion returns it to the review list (1.6s)
+  ✓  10 [desktop] › tests/e2e/detection.spec.ts:64:1 › accepted box lands on the identifier as rendered by PDF.js (1.3s)
+  ✓  11 [desktop] › tests/e2e/detection.spec.ts:93:1 › scanned PDF: clear message and no false comfort (1.2s)
+  ✓  13 [desktop] › tests/e2e/detection.spec.ts:107:1 › split and wrapped identifiers are found (1.2s)
+  ✓  12 [desktop] › tests/e2e/detection.spec.ts:101:1 › text PDF with nothing found: says so, and asks the user to check (1.8s)
+  ✓  14 [desktop] › tests/e2e/detection.spec.ts:115:1 › tapping a dashed suggestion on the page redacts it (1.3s)
+  ✓  15 [desktop] › tests/e2e/editing.spec.ts:29:1 › turning a page changes its shape, keeps boxes on the content, and undo turns it back (1.6s)
+  ✓  16 [desktop] › tests/e2e/editing.spec.ts:52:1 › a turned page exports turned (1.6s)
+  ✓  17 [desktop] › tests/e2e/editing.spec.ts:64:1 › removed pages are left out of the export, and the last page cannot be removed (3.4s)
+  ✓  18 [desktop] › tests/e2e/editing.spec.ts:91:1 › black out page covers the whole page in the export (2.5s)
+  ✓  20 [desktop] › tests/e2e/editing.spec.ts:149:1 › thumbnails jump to a page and show removed pages (1.8s)
+  ✓  19 [desktop] › tests/e2e/editing.spec.ts:105:1 › a selected box can be moved, resized and nudged with the keyboard, each as one undo step (2.1s)
+  ✓  21 [desktop] › tests/e2e/export.spec.ts:31:1 › fake payslip: redacted values are gone from every layer of the file (2.3s)
+  ✓  22 [desktop] › tests/e2e/export.spec.ts:86:1 › metadata, XMP and attachments are not carried over (2.5s)
+  ✓  23 [desktop] › tests/e2e/export.spec.ts:104:1 › annotations, hidden notes and JavaScript are removed (1.6s)
+  ✓  24 [desktop] › tests/e2e/export.spec.ts:117:1 › form fields: values are visible in the editor, redactable, and flattened to pixels (1.7s)
+  ✓  26 [desktop] › tests/e2e/export.spec.ts:159:1 › rotated page: the red marker lands in the same displayed spot in the output (2.4s)
+  ✓  25 [desktop] › tests/e2e/export.spec.ts:138:1 › page count, sizes and orientation are preserved (rotated and mixed sizes) (4.0s)
+  ✓  27 [desktop] › tests/e2e/export.spec.ts:181:1 › a box drawn on a rotated page is burned at the right place (2.1s)
+  ✓  28 [desktop] › tests/e2e/export.spec.ts:207:1 › high resolution produces a larger, sharper file (2.1s)
+  ✓  29 [desktop] › tests/e2e/export.spec.ts:221:1 › export can be cancelled, and no file is offered (1.7s)
+  ✓  31 [desktop] › tests/e2e/export.spec.ts:242:1 › export makes no network requests beyond our own static files (1.6s)
+  ✓  32 [desktop] › tests/e2e/ocr.spec.ts:7:1 › mixed page: reads the image by itself and finds the PAN, name and DOB inside it (2.1s)
+  ✓  33 [desktop] › tests/e2e/ocr.spec.ts:31:1 › scanned payslip: OCR runs by itself and finds identifiers on a page with no text layer (3.0s)
+  ✓  34 [desktop] › tests/e2e/ocr.spec.ts:44:1 › photocopied ID card with bilingual labels: OCR finds the PAN, name and date of birth (3.0s)
+  ✓  35 [desktop] › tests/e2e/ocr.spec.ts:55:1 › "Missed something?" scans deeper without listing anything twice and keeps decisions (3.3s)
+  ✓  36 [desktop] › tests/e2e/polish.spec.ts:5:1 › privacy page opens from the footer link and closes with Escape (554ms)
+  ✓  30 [desktop] › tests/e2e/export.spec.ts:233:1 › 100-page export completes and keeps every page (15.8s)
+  ✓  37 [desktop] › tests/e2e/polish.spec.ts:14:1 › keyboard only: add a box, move and resize it with arrow keys (1.3s)
+  ✓  38 [desktop] › tests/e2e/polish.spec.ts:27:1 › "What did we miss?" opens an email that contains nothing from the document (1.3s)
+  ✓  40 [desktop] › tests/e2e/polish.spec.ts:70:1 › closing with unsaved boxes asks first, and the logo does too (1.5s)
+  ✓  39 [desktop] › tests/e2e/polish.spec.ts:37:1 › remember my boxes: off by default; when on, the same file offers to restore; forget clears it (3.9s)
+  ✓  41 [desktop] › tests/e2e/polish.spec.ts:94:1 › next finding jumps to it and highlights it (2.2s)
+  ✓  42 [desktop] › tests/e2e/polish.spec.ts:107:1 › with no work yet, the logo goes straight to the home page (1.2s)
+  ✓  44 [desktop] › tests/e2e/privacy.spec.ts:34:1 › the Content Security Policy blocks connections to other servers (278ms)
+  ✓  43 [desktop] › tests/e2e/privacy.spec.ts:11:1 › viewing a PDF with sensitive data makes no third-party or upload requests (1.4s)
+  ✓  45 [desktop] › tests/e2e/privacy.spec.ts:47:1 › the app keeps working offline once loaded (1.7s)
+  ✓  46 [desktop] › tests/e2e/privacy.spec.ts:64:1 › nothing about the document is stored in the browser (1.2s)
+  ✓  47 [desktop] › tests/e2e/privacy.spec.ts:76:1 › works offline even if the connection drops before the first file is opened (2.4s)
+  ✓  48 [desktop] › tests/e2e/privacy.spec.ts:92:1 › on a computer, reading scans works even if the connection drops before the first file (3.1s)
+  ✓  50 [desktop] › tests/e2e/privacy.spec.ts:152:1 › React sets style values in a way the security policy allows (the export bar really moves) (196ms)
+  ✓  49 [desktop] › tests/e2e/privacy.spec.ts:106:1 › a whole journey sends nothing anywhere, and breaks no security rule (1.7s)
+  ✓  51 [desktop] › tests/e2e/redaction.spec.ts:21:1 › drawing a box with the mouse stores page fractions (2.0s)
+  ✓  52 [desktop] › tests/e2e/redaction.spec.ts:27:1 › dragging up and to the left also works (1.6s)
+  ✓  53 [desktop] › tests/e2e/redaction.spec.ts:32:1 › a tiny accidental drag does not create a box (1.6s)
+  ✓  54 [desktop] › tests/e2e/redaction.spec.ts:37:1 › boxes stay on the same spot of the page at every zoom level (2.3s)
+  ✓  55 [desktop] › tests/e2e/redaction.spec.ts:48:1 › boxes stay aligned when the window is resized (1.7s)
+  ✓  56 [desktop] › tests/e2e/redaction.spec.ts:57:1 › undo, redo, clear page and clear all (2.6s)
+  ✓  57 [desktop] › tests/e2e/redaction.spec.ts:93:1 › select a box and delete it with the button or the keyboard (2.1s)
+  ✓  58 [desktop] › tests/e2e/redaction.spec.ts:105:1 › with drawing off, dragging does not create boxes (1.6s)
+  ✓  59 [desktop] › tests/e2e/review-fixes.spec.ts:9:1 › export says what the new file loses and lets you rename it (1.6s)
+  ✓  60 [desktop] › tests/e2e/review-fixes.spec.ts:29:1 › dialogs keep keyboard focus inside, close on Escape and hand focus back (1.5s)
+  ✓  61 [desktop] › tests/e2e/review-fixes.spec.ts:44:1 › the Review count says what it counts (1.2s)
+  ✓  63 [desktop] › tests/e2e/review-fixes.spec.ts:89:1 › a browser that blocks canvas read-back gets a clear reason, and no file (1.5s)
+  ✓  62 [desktop] › tests/e2e/review-fixes.spec.ts:83:1 › export works in browsers that add noise to canvas read-back (Safari 26, Brave) (2.1s)
+  ✓  65 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 1: our rotation maths matches PDF.js rendering (1.4s)
+  ✓  64 [desktop] › tests/e2e/review-fixes.spec.ts:96:1 › an export too big for the device stops cleanly with advice, and makes no file (1.8s)
+  ✓  66 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 2: our rotation maths matches PDF.js rendering (1.4s)
+  ✓  67 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 3: our rotation maths matches PDF.js rendering (1.5s)
+  ✓  68 [desktop] › tests/e2e/rotation.spec.ts:28:3 › page 4: our rotation maths matches PDF.js rendering (1.6s)
+  ✓  69 [desktop] › tests/e2e/rotation.spec.ts:43:1 › a box drawn on a 90 degree page is stored in unrotated coordinates (1.7s)
+  ✓  71 [desktop] › tests/e2e/security.spec.ts:11:1 › hidden text (white, under a box, invisible, off-page, tiny, orphaned, in metadata) never reaches the export (1.5s)
+  ✓  70 [desktop] › tests/e2e/rotation.spec.ts:56:1 › a box over the red bar on every rotated page covers red pixels (2.3s)
+  ✓  72 [desktop] › tests/e2e/security.spec.ts:35:1 › a file name that contains an identifier is not reused for the download (1.5s)
+  ✓  73 [desktop] › tests/e2e/security.spec.ts:49:1 › a hostile file name is shown as plain text, never run as code (1.3s)
+  ✓  75 [desktop] › tests/e2e/share.spec.ts:63:1 › Send it belongs to the finished screen only (1.6s)
+  ✓  74 [desktop] › tests/e2e/share.spec.ts:27:1 › WhatsApp and Gmail save the redacted file, open the app and say where to attach it (2.6s)
+  ✓  76 [desktop] › tests/e2e/viewer.spec.ts:5:1 › opens a multi-page PDF and navigates between pages (1.5s)
+  ✓  77 [desktop] › tests/e2e/viewer.spec.ts:20:1 › the rendered canvas actually contains the page drawing (1.4s)
+  ✓  78 [desktop] › tests/e2e/viewer.spec.ts:32:1 › respects page rotation (1.6s)
+  ✓  79 [desktop] › tests/e2e/viewer.spec.ts:43:1 › zoom changes page size proportionally and fit resets it (1.5s)
+  ✓  80 [desktop] › tests/e2e/viewer.spec.ts:56:1 › pages resize with the window (1.3s)
+  ✓  82 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 14-not-a-pdf.pdf (510ms)
+  ✓  81 [desktop] › tests/e2e/viewer.spec.ts:64:1 › mixed page sizes all render (1.8s)
+  ✓  83 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 15-corrupt.pdf (620ms)
+  ✓  84 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 16-empty.pdf (520ms)
+  ✓  85 [desktop] › tests/e2e/viewer.spec.ts:80:5 › errors are clear › 13-too-many-pages-101.pdf (720ms)
+  ✓  87 [desktop] › tests/e2e/viewer.spec.ts:98:1 › closing returns to the start screen (1.4s)
+  ✓  86 [desktop] › tests/e2e/viewer.spec.ts:87:1 › password-protected PDF: wrong then right password (1.9s)
+  ✓  89 [mobile] › tests/e2e/mobile.spec.ts:15:1 › no horizontal scrolling on the start screen (333ms)
+  ✓  88 [mobile] › tests/e2e/mobile.spec.ts:5:1 › on a phone, pages fit the screen width and navigation works (1.6s)
+  ✓  90 [mobile] › tests/e2e/mobile.spec.ts:21:1 › drawing a box with a finger (real touch events) (1.6s)
+  ✓  91 [mobile] › tests/e2e/mobile.spec.ts:49:1 › in scroll mode a finger drag scrolls instead of drawing (1.8s)
+  ✓  92 [mobile] › tests/e2e/mobile.spec.ts:66:1 › findings open as a bottom sheet on phones (1.3s)
+  ✓  93 [mobile] › tests/e2e/mobile.spec.ts:77:1 › on a phone, Share hands the redacted PDF to the phone share menu (1.8s)
+  ✓  94 [mobile] › tests/e2e/mobile.spec.ts:104:1 › on a phone, a first scan opened offline says why it can’t be read, and boxing still works (2.5s)
+  ✓  95 [mobile] › tests/e2e/mobile.spec.ts:121:1 › on a phone, the start screen, editor and review sheet pass the accessibility scan (incl. touch target size) (3.5s)
 
-  88 passed (1.4m)
+  95 passed (1.6m)
 ```

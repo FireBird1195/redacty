@@ -157,7 +157,7 @@ Run sections 1.2, 3.1–3.13, 5.1, 5.13, 6.4–6.6 on each:
 - [ ] Whole flow with keyboard only: open file (Enter on the drop area), Add box, move it, accept a suggestion,
   export, download. Focus is always visible.
 - [ ] Browser zoom 200%: nothing overlaps or gets cut off.
-- [ ] Screen reader (NVDA on Windows, TalkBack on Android): buttons have names ("Turn page 1 right", "Redact
+- [ ] Screen reader (NVDA on Windows, TalkBack on Android): buttons have names ("Turn right, page 1", "Redact
   ABCPT1234Q"); progress is announced.
 
 ## 10. UI review (your design pass)

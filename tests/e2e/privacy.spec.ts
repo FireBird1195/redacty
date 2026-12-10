@@ -134,7 +134,17 @@ test('a whole journey sends nothing anywhere, and breaks no security rule', asyn
     expect(url.origin, `unexpected request to ${r.url()}`).toBe(origin);
     expect(['GET', 'HEAD'], `unexpected ${r.method()} to ${r.url()}`).toContain(r.method());
     expect(r.postData() ?? '', `body sent to ${r.url()}`).toBe('');
+    // Nothing can ride along in the address either (GPT round 3): the site
+    // never needs a query string, and no detail from the document or its
+    // file name may appear anywhere in a URL, plain or encoded.
+    expect(url.search, `query string sent to ${r.url()}`).toBe('');
+    const seen = decodeURIComponent(r.url()).toLowerCase();
+    for (const value of [...Object.values(FAKE).map(String), '05-fake-pii']) {
+      const v = value.toLowerCase();
+      expect(seen.includes(v) || seen.includes(v.replace(/\s+/g, '')), `"${value}" in ${r.url()}`).toBe(false);
+    }
   }
+  expect(requests.length, 'the journey made requests (or this check proves nothing)').toBeGreaterThan(3);
   expect(csp).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { cspv: string[] }).cspv)).toEqual([]);
 });

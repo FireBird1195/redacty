@@ -169,9 +169,9 @@ export function OutputPreview({ result, onBack }: Props) {
               )}
             </div>
             <p className="mt-1 font-sans text-[13px] text-ink-2">The new file was reopened in this tab and tested before you could download it.</p>
-            <dl className="mt-3 border-t border-dashed border-ink/40">
+            <ul className="mt-3 border-t border-dashed border-ink/40">
               {checks.map((c, i) => (
-                <div
+                <li
                   key={c.id}
                   className="rise-in flex gap-3 border-b border-dashed border-ink/25 py-2.5"
                   style={{ '--i': i } as CSSProperties}
@@ -183,12 +183,12 @@ export function OutputPreview({ result, onBack }: Props) {
                     <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
                   </span>
                   <div className="min-w-0">
-                    <dt className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</dt>
-                    <dd className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</dd>
+                    <p className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</p>
+                    <p className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</p>
                   </div>
-                </div>
+                </li>
               ))}
-            </dl>
+            </ul>
           </div>
           <div className="mt-4 flex items-center gap-3">
             <button type="button" onClick={copyReport} className={`${btn.secondary} ${btn.small} bg-cream`}>
@@ -207,7 +207,7 @@ export function OutputPreview({ result, onBack }: Props) {
           )}
           </div>
         </section>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
           {previewFailed && (
             <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
               The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading

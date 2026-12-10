@@ -45,6 +45,8 @@ const TESTS_IN_FULL = [
   'tests/unit/barcodeScan.test.ts',
   'tests/e2e/review-fixes.spec.ts',
   'tests/e2e/privacy.spec.ts',
+  'tests/e2e/a11y.spec.ts',
+  'tests/e2e/a11y-scan.ts',
 ];
 /** The runners' own output, saved by: npx vitest run --reporter=verbose > test-output/unit.txt, and npx playwright test --reporter=list > test-output/e2e.txt */
 const RUNNER_OUTPUT = ['test-output/unit.txt', 'test-output/e2e.txt'];
@@ -74,7 +76,8 @@ for (const dir of ['tests/unit', 'tests/e2e']) {
   }
 }
 
-const strip = (t) => t.replace(/\x1b\[[0-9;]*m/g, '');
+const ESC = String.fromCharCode(27);
+const strip = (t) => t.split(ESC).map((s, i) => (i === 0 ? s : s.replace(/^\[[0-9;]*m/, ""))).join("");
 parts.push('---\n\n# Runner output, unedited (colour codes removed)\n');
 for (const f of RUNNER_OUTPUT) parts.push(`## \`${f}\`\n\n\`\`\`\n${strip(readFileSync(f, 'utf8')).trimEnd()}\n\`\`\`\n`);
 

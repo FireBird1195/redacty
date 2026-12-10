@@ -178,9 +178,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       });
       // Whole-image suggestions are left out of the comparison: the details
       // found inside an image are what replaces them.
+      if (controller.signal.aborted) return; // a newer scan replaced this one: keep none of its results
       const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
       setOcrCandidates((prev) => [...prev, ...fresh]);
-      if (controller.signal.aborted) return;
       setOcr({ status: 'done', found: fresh.length, areas, deep });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -217,7 +217,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     const controller = new AbortController();
     exportAbort.current = controller;
     setExportError(null);
-    setExportProgress({ phase: 'rendering', done: 0, total: info.pageCount });
+    setExportProgress({ phase: 'rendering', done: 0, total: keptPages.length });
     try {
       // The PDF writer is only needed at export, so it's downloaded then.
       const { exportRedactedPdf } = await import('../../export/exportPipeline');
@@ -490,7 +490,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <ToolButton
             icon="rotateLeft"
             short="Turn left"
-            label={`Turn page ${viewer.currentPage + 1} left`}
+            label={`Turn left, page ${viewer.currentPage + 1}`}
             tip="Turn this page left"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
@@ -498,7 +498,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <ToolButton
             icon="rotateRight"
             short="Turn right"
-            label={`Turn page ${viewer.currentPage + 1} right`}
+            label={`Turn right, page ${viewer.currentPage + 1}`}
             tip="Turn this page right"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
@@ -525,7 +525,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             <ToolButton
               icon="restorePage"
               short="Put back"
-              label={`Put page ${viewer.currentPage + 1} back`}
+              label={`Put back page ${viewer.currentPage + 1}`}
               tip="Put this page back in the export"
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: false })}
             />
@@ -533,7 +533,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             <ToolButton
               icon="removePage"
               short="Leave out"
-              label={`Remove page ${viewer.currentPage + 1}`}
+              label={`Leave out page ${viewer.currentPage + 1}`}
               tip={keptPages.length > 1 ? 'Leave this page out of the export' : "Can't leave out the only page"}
               disabled={keptPages.length <= 1}
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
@@ -555,7 +555,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             type="button"
             onClick={() => dispatch({ type: 'zoomFit' })}
             className="h-8 min-w-12 rounded-[var(--radius-ctl)] px-1.5 text-[13px] tabular-nums hover:bg-shade"
-            aria-label="Fit page to width"
+            aria-label={`${Math.round(viewer.zoom * 100)}%, fit page to width`}
             data-tip="Fit page to width"
             data-testid="zoom-level"
           >
@@ -728,10 +728,12 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           icon="review"
           onClick={() => setSheet((s) => (s === 'findings' ? null : 'findings'))}
           pressed={sheet === 'findings'}
-          label={reviewLabel}
           badge={scan.status === 'done' && pendingCount > 0 ? pendingCount : undefined}
+          badgeSuffix=" left"
         >
+          {/* Spoken as what's on screen: "Review 7 left", so voice control users can say what they see. */}
           Review
+          {scan.status === 'done' && candidates.length > 0 && pendingCount === 0 && <span className="sr-only"> (all done)</span>}
         </BottomButton>
         <BottomButton icon="download" onClick={() => setExportOpen(true)} primary label="Export redacted PDF">
           Export
@@ -883,6 +885,8 @@ function BottomButton(props: {
   disabled?: boolean;
   primary?: boolean;
   badge?: number;
+  /** Words read after the count by screen readers, e.g. " left". */
+  badgeSuffix?: string;
 }) {
   return (
     <button
@@ -898,11 +902,13 @@ function BottomButton(props: {
     >
       <Icon name={props.icon} className="size-5" />
       {props.children}
+      {props.badge !== undefined && ' '}
       {props.badge !== undefined && (
-        <span aria-hidden className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
+        <span className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
           {props.badge}
         </span>
       )}
+      {props.badge !== undefined && props.badgeSuffix && <span className="sr-only">{props.badgeSuffix}</span>}
     </button>
   );
 }

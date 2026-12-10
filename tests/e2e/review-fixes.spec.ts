@@ -51,3 +51,65 @@ test('the Review count says what it counts', async ({ page }) => {
   // Marked values are hidden in the list until asked for.
   await expect(page.getByTestId('suggestions-panel')).not.toContainText(FAKE.pan);
 });
+
+/** Makes every pixel read-back faintly noisy, as Safari 26 and Brave do against fingerprinting. */
+const NOISY_READBACK = () => {
+  const real = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof real>) {
+    const img = real.apply(this, args);
+    for (let i = 0; i < img.data.length; i++) if (i % 4 !== 3) img.data[i] = Math.max(0, Math.min(255, img.data[i] + Math.round(Math.random() * 24 - 12)));
+    return img;
+  };
+};
+
+/** Hands back white for every pixel read, as some strict privacy modes do. */
+const BLOCKED_READBACK = () => {
+  const real = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof real>) {
+    const img = real.apply(this, args);
+    img.data.fill(255);
+    return img;
+  };
+};
+
+async function redactAllAndExport(page: import('@playwright/test').Page) {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+}
+
+test('export works in browsers that add noise to canvas read-back (Safari 26, Brave)', async ({ page }) => {
+  await page.addInitScript(NOISY_READBACK);
+  await redactAllAndExport(page);
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 30_000 });
+});
+
+test('a browser that blocks canvas read-back gets a clear reason, and no file', async ({ page }) => {
+  await page.addInitScript(BLOCKED_READBACK);
+  await redactAllAndExport(page);
+  await expect(page.getByRole('dialog', { name: 'Create redacted PDF' })).toContainText("privacy setting hides page images", { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
+});
+
+test('an export too big for the device stops cleanly with advice, and makes no file', async ({ page }) => {
+  // GPT round 3: prove the whole-document budget really stops the export.
+  // The browser reports 1 GB of memory (a 96 MB budget) and every page image
+  // is padded to 60 MB, so the second page passes the budget.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'deviceMemory', { get: () => 1 });
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+      real.call(this, (blob) => cb(blob && type === 'image/jpeg' ? new Blob([blob, new Uint8Array(60 * 1024 * 1024)], { type }) : blob), type, quality);
+    };
+  });
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create redacted PDF' });
+  await expect(dialog).toContainText('too big to export on this device', { timeout: 30_000 });
+  await expect(dialog).toContainText('96 MB by page 2');
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
+});

@@ -318,7 +318,7 @@ const ICONS = {
     const stats = [
       ['0', 'files uploaded, ever'],
       ['6', 'safety checks on every export'],
-      ['306', 'automated tests'],
+      ['320', 'automated tests'],
       ['AA', 'colour contrast (WCAG)'],
     ];
     stats.forEach(([n, l], i) => {
@@ -334,7 +334,7 @@ const ICONS = {
     ];
     s.addText(notes.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < notes.length - 1 } })), { x: 0.6, y: 6.55, w: 6.3, h: 1.55, fontFace: SANS, fontSize: 14, color: K.chalk, paraSpaceAfter: 6, valign: 'top', margin: 0, isTextBox: true });
     s.addText('React · TypeScript · PDF.js · pdf-lib · Tesseract OCR · Playwright', { x: 0.6, y: 8.15, w: 6.3, h: 0.35, fontFace: TYPE, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
-    s.addNotes('Craft: 218 unit tests and 88 browser tests at the time of writing. Contrast checked against WCAG AA.');
+    s.addNotes('Craft: 225 unit tests and 95 browser tests at the time of writing. Contrast checked against WCAG AA.');
   }
 
   // 9. Close ────────────────────────────────────────────────────────────────

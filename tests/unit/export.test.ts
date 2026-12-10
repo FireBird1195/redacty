@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { snapOutward } from '../../src/export/burn';
-import { exportBudgetBytes, exportScale, MAX_EXPORT_PIXELS } from '../../src/export/exportPipeline';
+import { exportBudgetBytes, exportScale, MAX_EXPORT_PIXELS, memoryBudget } from '../../src/export/exportPipeline';
 import { decodeNames, withoutStreams } from '../../src/export/verify';
 
 describe('snapping boxes to whole pixels', () => {
@@ -61,6 +61,21 @@ describe('whole-document memory ceiling', () => {
     expect(exportBudgetBytes({ phone: true })).toBe(150 * MB);
     expect(exportBudgetBytes({ phone: false })).toBe(400 * MB);
   });
+  it('stops the export on the page that passes the budget, with advice', () => {
+    const spend = memoryBudget(100 * MB, 10, 'high');
+    spend(40 * MB, 0);
+    spend(40 * MB, 1);
+    expect(() => spend(40 * MB, 2)).toThrow(/too big to export on this device.*100 MB by page 3 of 10.*Try Balanced quality/);
+    try {
+      memoryBudget(1, 1, 'balanced')(2, 0);
+    } catch (err) {
+      expect((err as { kind: string }).kind).toBe('too-large');
+    }
+  });
+  it('lets an export that fits run to the end', () => {
+    const spend = memoryBudget(100 * MB, 3, 'balanced');
+    expect(() => [0, 1, 2].forEach((i) => spend(33 * MB, i))).not.toThrow();
+  });
 });
 
 describe('structure scan edge cases', () => {
@@ -71,4 +86,28 @@ describe('structure scan edge cases', () => {
   it('decodes escaped names, so /J#53 is seen as /JS', () => {
     expect(decodeNames('<< /J#53 (x) >>')).toContain('/JS');
   });
+});
+
+import { verifyBurned } from '../../src/export/burn';
+
+describe('checking a burned box tolerates anti-fingerprinting noise', () => {
+  // Safari 26, Brave and others add faint random noise to pixels read back by
+  // a page. A box filled with black must still pass; an unfilled one must not.
+  function fakeCtx(fill: (i: number) => [number, number, number, number]) {
+    return {
+      canvas: { width: 40, height: 40 },
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let p = 0; p < w * h; p++) data.set(fill(p), p * 4);
+        return { data };
+      },
+    } as unknown as CanvasRenderingContext2D;
+  }
+  const box = [{ x: 5, y: 5, width: 10, height: 10 }];
+
+  it('passes pure black', () => expect(verifyBurned(fakeCtx(() => [0, 0, 0, 255]), box)).toBe(true));
+  it('passes black with small noise', () => expect(verifyBurned(fakeCtx((p) => [p % 21, (p * 7) % 19, (p * 3) % 17, 255 - (p % 3)]), box)).toBe(true));
+  it('fails if any pixel is paper-white', () => expect(verifyBurned(fakeCtx((p) => (p === 37 ? [250, 250, 250, 255] : [0, 0, 0, 255])), box)).toBe(false));
+  it('fails grey text left visible', () => expect(verifyBurned(fakeCtx(() => [120, 120, 120, 255]), box)).toBe(false));
+  it('fails a see-through fill', () => expect(verifyBurned(fakeCtx(() => [0, 0, 0, 120]), box)).toBe(false));
 });

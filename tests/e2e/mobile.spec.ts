@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { scan } from './a11y-scan.ts';
 import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
 test('on a phone, pages fit the screen width and navigation works', async ({ page }) => {
@@ -64,7 +65,7 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
 
 test('findings open as a bottom sheet on phones', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
-  const toggle = page.getByRole('button', { name: /^Review \(7 left\)/ });
+  const toggle = page.getByRole('button', { name: /^Review 7 left/ });
   await expect(toggle).toBeVisible();
   await toggle.tap();
   const panel = page.getByTestId('suggestions-panel');
@@ -115,4 +116,16 @@ test('on a phone, a first scan opened offline says why it can’t be read, and b
   await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await context.setOffline(false);
+});
+
+test('on a phone, the start screen, editor and review sheet pass the accessibility scan (incl. touch target size)', async ({ page }) => {
+  await page.goto('/');
+  await scan(page, 'The phone start screen');
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await scan(page, 'The phone editor');
+  await page.getByRole('button', { name: /^Review 7 left/ }).tap();
+  await expect(page.getByTestId('suggestions-panel')).toBeVisible();
+  await scan(page, 'The phone review sheet');
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).tap();
 });

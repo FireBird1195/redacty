@@ -31,7 +31,7 @@ It spots what looks private (PAN, Aadhaar, bank details, UPI IDs and more), but 
 No to pretending it's perfect.
 Scanned pages are read by an image reader, and image readers miss things. So the app says exactly that, out loud, and asks you to look it over. Honesty is a feature. It's just not one anybody screenshots.
 
-The bit I'm quietly proud of: every promise on the site has a test behind it. 306 of them. Because "your file stays on your device" should be something you can verify, not a vibe.
+The bit I'm quietly proud of: every promise on the site has a test behind it. 320 of them. Because "your file stays on your device" should be something you can verify, not a vibe.
 
 And since a tool about privacy anxiety shouldn't feel anxious, I designed it like a case file. Folders, stamps, a receipt at the end. Paperwork, but the kind that's on your side.
 
@@ -58,7 +58,7 @@ name and number in the screenshots is made up.
 - **For PMs and recruiters:** the middle section is four product decisions, each with the trade-off named
   (selectable text, blocked downloads, no auto-redaction, admitting OCR limits). That shows judgement, not just
   features.
-- **Numbers that are true and checkable:** 6 checks, 306 tests (218 unit + 88 browser), zero uploads.
+- **Numbers that are true and checkable:** 6 checks, 320 tests (225 unit + 95 browser), zero uploads.
 - **Voice:** blunt openers and short "No to…" lines; warmth and self-deprecation in the asides (the router, "on
   your side"). One joke per idea, no more.
 - **A soft call to action** for people hiring ("compare notes") rather than "I'm open to work", which you can add
