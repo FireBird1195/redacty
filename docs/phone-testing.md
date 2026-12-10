@@ -22,7 +22,7 @@ Everything else, including opening, redacting, reading scans, exporting and down
 
 ## Best: a real https link (15 minutes, free)
 
-Deploy to Cloudflare Pages (steps in `docs/deploy.md`). You get an `https://…pages.dev` link that works on any phone,
+It is live at https://redacty.tejaspande1195.workers.dev/ (Cloudflare Workers; steps in `docs/deploy.md`). It works on any phone,
 on mobile data too, with every feature on. Share it with friends for testing before you announce.
 
 ## Phone checklist (10 minutes)
@@ -33,12 +33,14 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 |---|---------|----------------|
 | 1 | Open the site | "Share what's needed. Nothing more.", one big "Choose a PDF" box, no sideways scrolling |
 | 2 | Tap "sample payslip" | The payslip opens; "Review" at the bottom shows a red 10 |
-| 3 | Tap Review, then "Redact all 10", then Done | 10 black boxes on the page |
-| 4 | Tap Draw, then drag a finger across "Senior Associate" | A new box appears; the count goes to 11 |
-| 5 | Tap Undo | The box you drew disappears |
-| 6 | Swipe the tool strip under the top bar | Turn left/right, Black out, Clear page, Leave out, Add box, Clear all, each with a label |
-| 7 | Tap Export, then "Create redacted PDF" | Three steps tick off, then "Case closed" with 6 of 6 checks passed |
-| 8 | Tap Download | The file lands in your phone's Downloads; open it and try to select text: nothing |
+| 3 | Tap Review, then "Redact all 10", then the tick (top right) | 10 black boxes on the page |
+| 4 | Drag a finger sideways across "Senior Associate" (no mode to switch on) | A new box appears; the count goes to 11 |
+| 4b | Swipe up and down on the page itself | The pages scroll; nothing is drawn. The pill at the top right shows the page you're on; tap it to jump to a page |
+| 4c | Tap the new box, then tap an empty part of the page | The box gets handles and a ×; the tap elsewhere lets it go |
+| 5 | Tap Undo (bottom left) | The box you drew disappears |
+| 6 | Swipe the tool strip above the bottom bar | Add box, Clear all, then Rotate left/right, Black out page, Clear page, Remove page, each with a label |
+| 7 | Tap Export, then "Create redacted PDF" | Three steps tick off, then "Your document is ready to share." with 6 of 6 checks passed |
+| 8 | Nothing to tap: the file saves itself once the checks pass. Swipe the preview sideways | The file lands in your phone's Downloads; the preview pages slide left and right. Open the file and try to select text: nothing |
 | 9 | Open a scan (Adobe Scan or a photo PDF of a fake document) | "Reading text in images" progress, then suggestions marked "read from an image" |
 | 10 | Turn on airplane mode after the page loads, then repeat 2 to 8 | Everything still works |
 | 11 | Rotate the phone | The page re-fits the screen |

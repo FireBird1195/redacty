@@ -145,3 +145,16 @@ One documented exception in the accessibility scan: the highlights drawn over th
 4. A short VoiceOver or NVDA pass through open, review, export, download.
 5. The five usability sessions in `docs/usability-test-plan.md`.
 
+
+## Phone redesign (11 Dec 2026)
+
+Maker's feedback after using the live site on a phone (inspired by how Adobe Scan handles pages, not copied).
+
+- Phones are always ready to draw. No Select / Draw switch, no first-time hint, no long press. One finger: a swipe up or down scrolls the pages, a drag that starts sideways draws a box (CSS `touch-action: pan-y` on the page layer), a tap on a box selects it, a tap on the page lets go.
+- Bottom bar: Undo (first, bottom left), Review, Export. The Pages button and the top prev/next buttons are gone on phones; a page pill at the top right shows "2 / 5" and jumps to a page by number.
+- Tool strip sits just above the bottom bar: Add box and Clear all first, then Rotate left, Rotate right, Black out page, Clear page, Remove page (desktop toolbar has the same order).
+- The finished file saves itself once all 6 checks pass ("Download again" stays). On phones the preview is a sideways swipe row of pages.
+- Review sheet closes with a tick; Contact me is a mail icon in the header; header and footer logos now match.
+- A small cookie note on the home page says there's no cookie banner because there are no cookies. Closing it is remembered in memory only.
+- Fix found on the way: the current-page tracker never started watching pages on first load (it ran before the pages existed), so scrolling didn't update the page number until something else re-rendered. It now starts once the pages are laid out.
+- Tests: new browser tests for the sideways draw, swipe to scroll, tap to select and let go, the page pill (jump and follow scroll), the bottom bar order, the swipeable preview and auto-save, and the cookie note (shows on scroll, sets no cookie, stores nothing).

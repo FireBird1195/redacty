@@ -67,7 +67,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 3.9 | Undo / Redo buttons, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y | Steps back and forward through every add, move, resize, delete, clear, page turn and page removal |
 | 3.10 | More tools > Clear page; More tools > Clear all | Clear page removes this page's boxes. Clear all first asks "Remove all N boxes?" ("Keep working" changes nothing). Both undoable |
 | 3.11 | Desktop: pick "Select" in the Select / Draw boxes switch, drag on the page | Nothing drawn |
-| 3.12 | Phone: by default you're in scroll mode | Finger drag scrolls. Tap "Draw" in the bottom bar (it turns yellow), then drag: draws |
+| 3.12 | Phone: there is no Select / Draw switch | A finger swipe up or down on a page scrolls; a drag that starts sideways draws a box; tapping a box selects it |
 | 3.13 | Phone: tap a box, then drag it / its handles | Moves / resizes without scrolling the page |
 | 3.14 | Keyboard only: Tab to "More tools", Enter, then "Add box" | Box appears mid-page with focus |
 | 3.15 | Arrow keys / Shift+arrows / Alt+arrows on the focused box | Moves a little / moves more / resizes |
@@ -80,7 +80,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 4.2 | "Black out" | One box covering the whole page |
 | 4.3 | `02-multi-page.pdf`: Remove page 2 | Page greys out with "Removed from the export" and "Put page 2 back" |
 | 4.4 | `01-one-page-text.pdf`: try to Remove | Button disabled (an export needs at least one page) |
-| 4.5 | Desktop: thumbnails are open on the left ("Pages" hides/shows them). Phone: "Pages" in the bottom bar opens a sheet | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
+| 4.5 | Desktop: thumbnails are open on the left ("Pages" hides/shows them). Phone: no thumbnails; the page pill (top right) shows "2 / 5" and jumps to a page by number | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
 
 ## 5. Suggestions (automatic detection)
 
@@ -157,7 +157,7 @@ Run sections 1.2, 3.1–3.13, 5.1, 5.13, 6.4–6.6 on each:
 - [ ] Whole flow with keyboard only: open file (Enter on the drop area), Add box, move it, accept a suggestion,
   export, download. Focus is always visible.
 - [ ] Browser zoom 200%: nothing overlaps or gets cut off.
-- [ ] Screen reader (NVDA on Windows, TalkBack on Android): buttons have names ("Turn right, page 1", "Redact
+- [ ] Screen reader (NVDA on Windows, TalkBack on Android): buttons have names ("Rotate right, page 1", "Redact
   ABCPT1234Q"); progress is announced.
 
 ## 10. UI review (your design pass)
@@ -167,7 +167,7 @@ dialog, output preview, privacy page. Questions to ask yourself:
 
 - Is it obvious what to do first? Is the primary action the most visible thing?
 - Do labels use everyday words? ("Black out", "Put back", "format matches", "checksum valid": do they make sense to a non-technical user?)
-- Phone: is the bottom bar (Pages, Draw, Undo, Review, Export) easy to reach? Is the Review sheet easy to open and close (Done, tap outside, Escape)?
+- Phone: is the bottom bar (Undo, Review, Export) easy to reach? Is the Review sheet easy to open and close (Done, tap outside, Escape)?
 - Suggestions list: with 12+ items, is it scannable? Should categories collapse?
 - "Remember my boxes" now sits at the bottom of the Review list. Is it findable there?
 - "More tools" holds Add box, Clear page and Clear all. Is that where you'd look for them?

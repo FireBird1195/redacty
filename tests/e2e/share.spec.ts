@@ -31,17 +31,18 @@ test('WhatsApp and Gmail save the redacted file, open the app and say where to a
     dialogs.push(d.type());
     void d.dismiss();
   });
+  // The finished file saves itself once its checks pass.
+  const saved = page.waitForEvent('download');
   await finish(page);
+  expect((await saved).suggestedFilename()).toBe('redacted-document.pdf');
   const share = page.getByTestId('share');
   await expect(share.getByRole('heading', { name: 'Send it' })).toBeVisible();
 
-  const [dl] = await Promise.all([page.waitForEvent('download'), share.getByRole('button', { name: 'WhatsApp' }).click()]);
-  expect(dl.suggestedFilename()).toBe('redacted-document.pdf');
-  await expect(share.getByRole('status')).toContainText('In WhatsApp, open a chat');
-
-  // Already saved: Gmail opens without saving a second copy.
+  // Already saved: WhatsApp and Gmail open without saving a second copy.
   let second = false;
   page.on('download', () => (second = true));
+  await share.getByRole('button', { name: 'WhatsApp' }).click();
+  await expect(share.getByRole('status')).toContainText('In WhatsApp, open a chat');
   await share.getByRole('button', { name: 'Gmail' }).click();
   await expect(share.getByRole('status')).toContainText('In the Gmail draft');
   const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);

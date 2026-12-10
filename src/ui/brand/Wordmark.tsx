@@ -19,6 +19,15 @@ export function Wordmark({ className = '' }: { className?: string }) {
   );
 }
 
+/** The wordmark on its cream card, the same everywhere it appears (top of the page, footer, editor). */
+export function LogoChip({ className = '' }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center rounded-sm bg-cream px-2 py-1.5 text-case-ink ${className}`}>
+      <Wordmark />
+    </span>
+  );
+}
+
 /** The bar alone, used as an empty-state mark and a progress fill. */
 export function Bar({ className = '' }: { className?: string }) {
   return <span aria-hidden className={`inline-block bg-redact ${className}`} />;

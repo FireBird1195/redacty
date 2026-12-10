@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, contactHref } from '../../brand';
-import { Wordmark } from '../brand/Wordmark';
+import { LogoChip } from '../brand/Wordmark';
+import { CookieNote } from './CookieNote';
 import { PaperClip, Sheet, Stamp, Sticky, Tag } from './caseKit';
 import { useSeen } from './useSeen';
 import {
@@ -214,6 +215,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
       </main>
 
       <Footer onInfo={onInfo} />
+      <CookieNote />
     </div>
   );
 }
@@ -221,9 +223,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
 function TopBar({ onInfo }: { onInfo: (p: InfoPage) => void }) {
   return (
     <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-5 sm:px-8">
-      <span className="rounded-sm bg-cream px-2 py-1.5 text-case-ink">
-        <Wordmark />
-      </span>
+      <LogoChip />
       <nav aria-label="Main" className="flex items-center gap-1 text-[15px] sm:gap-2">
         <a href="#how" className="hidden rounded px-2.5 py-1.5 text-chalk/80 hover:text-chalk md:inline">
           How it works
@@ -235,8 +235,13 @@ function TopBar({ onInfo }: { onInfo: (p: InfoPage) => void }) {
           Privacy
         </button>
         <LinkedInLink className="size-9 text-chalk/80 hover:text-gold" />
-        <a href={contactHref()} className="ml-1 rounded-md border border-chalk/40 px-3.5 py-1.5 font-semibold hover:border-gold hover:text-gold">
-          Contact me
+        <a
+          href={contactHref()}
+          aria-label="Contact me"
+          title="Contact me"
+          className="inline-flex size-9 items-center justify-center rounded-md text-chalk/80 hover:text-gold"
+        >
+          <MailIcon className="size-[22px]" />
         </a>
       </nav>
     </header>
@@ -249,9 +254,7 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
     <footer className="border-t border-chalk/15">
       <div className="mx-auto flex max-w-5xl flex-col items-start gap-8 px-5 py-12 sm:px-8 md:flex-row md:items-end md:justify-between">
         <div>
-          <span className="rounded-sm bg-cream px-2 py-1.5 text-case-ink">
-            <Wordmark />
-          </span>
+          <LogoChip />
           <p className="mt-5 text-[20px] leading-snug font-bold">Cooked up by {BRAND.maker}.</p>
           <p className="mt-1 max-w-[34ch] text-[17px] leading-snug text-chalk/80">No servers were harmed (or used) in the making of this site.</p>
           <div className="mt-5 flex items-center gap-3">
@@ -259,10 +262,7 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
               href={contactHref()}
               className="inline-flex h-12 items-center gap-2 rounded-lg bg-gold px-6 text-[17px] font-bold text-case-ink hover:brightness-105"
             >
-              <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <path d="M3 7l9 6 9-6" />
-              </svg>
+              <MailIcon className="size-5" />
               Contact me
             </a>
             <LinkedInLink className="size-12 rounded-lg border border-chalk/40 text-chalk hover:border-gold hover:text-gold" />
@@ -276,6 +276,15 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
         </nav>
       </div>
     </footer>
+  );
+}
+
+function MailIcon({ className }: { className: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 7l9 6 9-6" />
+    </svg>
   );
 }
 

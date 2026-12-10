@@ -66,6 +66,17 @@ export function OutputPreview({ result, onBack }: Props) {
     setSaved(true);
   }
 
+  // Export means "give me the file": once every check has passed, it goes
+  // straight to the downloads, without a second press. (Once only, even when
+  // React runs effects twice in development.)
+  const autoSaved = useRef(false);
+  useEffect(() => {
+    if (autoSaved.current || !result.verification.passed) return;
+    autoSaved.current = true;
+    download();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
+
   /** The same bytes as a named file, for the device's share menu. */
   const file = useMemo(() => new File([result.bytes as BlobPart], result.fileName, { type: 'application/pdf' }), [result]);
 
@@ -114,7 +125,7 @@ export function OutputPreview({ result, onBack }: Props) {
           {saved && (
             <p role="status" className="fade-in mt-1 text-[14px] text-ink">
               Sent to your browser&apos;s downloads as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
-              browser&apos;s downloads list (Ctrl+J, or ⌘⇧J on a Mac).
+              browser&apos;s downloads list<span className="max-md:hidden"> (Ctrl+J, or ⌘⇧J on a Mac)</span>.
             </p>
           )}
         </div>
@@ -207,7 +218,7 @@ export function OutputPreview({ result, onBack }: Props) {
           )}
           </div>
         </section>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk max-md:snap-x max-md:snap-mandatory" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
           {previewFailed && (
             <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
               The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
@@ -215,13 +226,22 @@ export function OutputPreview({ result, onBack }: Props) {
             </p>
           )}
           {doc && column > 0 && (
-            <div className="flex flex-col items-center gap-6 py-6">
+            // Phones: a carousel, one page at a time, swiped sideways. Larger screens: a column.
+            <div className="flex flex-col items-center gap-6 py-6 max-md:w-max max-md:flex-row max-md:items-start max-md:px-6 max-md:pt-3">
               {doc.info.pages.map((p) => {
                 const scale = fitWidthScale(p, column);
                 const s = displayedSizePt(p);
                 return (
-                  <div key={p.index} data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
-                    <PageView proxy={doc.proxy} page={p} cssWidth={s.width * scale} cssHeight={s.height * scale} scale={scale} scrollRoot={scroller} />
+                  <div key={p.index} className="max-md:shrink-0 max-md:snap-center">
+                    {doc.info.pages.length > 1 && (
+                      <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase md:hidden">
+                        Page {p.index + 1} of {doc.info.pages.length}
+                        {p.index === 0 && <span className="normal-case tracking-normal"> · swipe for more</span>}
+                      </p>
+                    )}
+                    <div data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
+                      <PageView proxy={doc.proxy} page={p} cssWidth={s.width * scale} cssHeight={s.height * scale} scale={scale} scrollRoot={scroller} />
+                    </div>
                   </div>
                 );
               })}

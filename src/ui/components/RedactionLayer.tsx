@@ -39,8 +39,10 @@ const MIN_BOX_CSS_PX = 4;
  * text under it. Pixels are only computed at the moment of a pointer event.
  *
  * Pointer events cover mouse, touch and pen with one code path.
- * In draw mode we set `touch-action: none`, which tells mobile browsers
- * "a finger drag here draws, it does not scroll the page".
+ * In draw mode we set `touch-action: pan-y`. On a touch screen that splits
+ * one finger's gestures by direction: a swipe up or down scrolls the pages as
+ * usual, and a drag that starts sideways (across a line of text) draws a box.
+ * Once a drag has started sideways it can go down too, to cover a block.
  */
 export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId }: Props) {
   const layer = useRef<HTMLDivElement>(null);
@@ -49,7 +51,6 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   // Move/resize in progress: which box, which handle, where it started.
   const drag = useRef<{ id: string; handle: Handle; from: Point; rect: NormalizedRect; pointerId: number } | null>(null);
   const [dragRect, setDragRect] = useState<{ id: string; rect: NormalizedRect } | null>(null);
-
   function beginDrag(e: PointerEvent<HTMLElement>, id: string, handle: Handle, displayed: NormalizedRect) {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -113,7 +114,6 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
     }
     start.current = pointFrom(e);
     setDraft(rectFromPoints(start.current, start.current));
-    onSelect(null);
   }
 
   function handleMove(e: PointerEvent<HTMLDivElement>) {
@@ -127,11 +127,14 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
     start.current = null;
     setDraft(null);
     const box = layer.current!.getBoundingClientRect();
+    // Lets go of any selected box (a tap on the page does only that).
+    onSelect(null);
     if (displayed.width * box.width < MIN_BOX_CSS_PX || displayed.height * box.height < MIN_BOX_CSS_PX) return;
     // Convert what the user saw into the stored, rotation-independent form.
     onAdd(clampRect(toUnrotatedRect(displayed, page.rotation)));
   }
 
+  /** The browser took the gesture (a swipe up or down scrolls): drop the draft. */
   function handleCancel() {
     start.current = null;
     setDraft(null);
@@ -142,7 +145,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
       ref={layer}
       data-testid={`redaction-layer-${page.index + 1}`}
       className={['absolute inset-0 z-10 select-none', drawMode ? 'cursor-crosshair' : ''].join(' ')}
-      style={{ touchAction: drawMode ? 'none' : 'auto' }}
+      style={{ touchAction: drawMode ? 'pan-y' : 'auto' }}
       onPointerDown={handleDown}
       onPointerMove={handleMove}
       onPointerUp={handleUp}
@@ -211,8 +214,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               style={{ touchAction: selected ? 'none' : undefined }}
               onPointerDown={(e) => {
                 e.stopPropagation();
-                // Tap selects; dragging an already-selected box moves it.
+                // A press selects (at once, as some phones drop the click of a quick
+                // second tap); dragging an already-selected box moves it.
                 if (selected) beginDrag(e, b.id, 'move', stored);
+                else if (e.button === 0) onSelect(b.id);
               }}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}

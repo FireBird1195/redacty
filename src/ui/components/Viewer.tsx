@@ -42,7 +42,7 @@ interface Props {
 }
 
 type Confirm = 'clearAll' | 'close' | null;
-type Sheet = 'pages' | 'findings' | null;
+type Sheet = 'findings' | null;
 
 /** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
 const MAX_FIT_WIDTH = 880;
@@ -63,9 +63,10 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const scrollingToPage = useRef(false);
   const [redactions, edit] = useReducer(redactionReducer, initialRedactionState);
-  // Mouse users start in draw mode. Touch users start in scroll mode, because
-  // in draw mode a finger drag draws instead of scrolling.
-  const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
+  // Everyone starts in draw mode. Phones never leave it (there is no Select
+  // switch there): a swipe up or down still scrolls, a sideways drag draws,
+  // and a tap on a box selects it. Larger screens can switch to Select.
+  const [drawMode, setDrawMode] = useState(true);
   // Side panels start open where there's room. On phones they are bottom sheets.
   const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
@@ -356,6 +357,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   }, []);
 
   // Keep "Page X of Y" in sync with whichever page is most visible.
+  // Pages are only in the DOM once the width is known, so watch them from then.
+  const laidOut = availableWidth > 0;
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
@@ -378,7 +381,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     );
     pageRefs.current.forEach((el) => el && io.observe(el));
     return () => io.disconnect();
-  }, [info.pageCount]);
+  }, [info.pageCount, laidOut]);
 
   function goTo(page: number) {
     const target = Math.max(0, Math.min(info.pageCount - 1, page));
@@ -430,7 +433,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
           {info.fileName}
         </p>
-        <nav aria-label="Page navigation" className="flex shrink-0 items-center">
+        <nav aria-label="Page navigation" className="flex shrink-0 items-center max-md:hidden">
           <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
           <span className="min-w-[5.5rem] text-center text-sm tabular-nums" aria-live="polite" data-testid="page-indicator">
             Page {viewer.currentPage + 1} of {info.pageCount}
@@ -459,17 +462,18 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         </button>
       </div>
 
-      {/* Tools. Left to right: how a drag behaves, the things you press often
-          (undo, redo), then one-time actions for the page you're on, then
-          view controls. Icons explain themselves on hover; on phones each has
-          a label underneath. */}
+      {/* Tools. Left to right: how a drag behaves, the box tools people use
+          most (add, clear), undo and redo, then one-time actions for the page
+          you're on, then view controls. Icons explain themselves on hover; on
+          phones each has a label underneath, and the strip sits at the bottom,
+          just above the main actions, where a thumb reaches. */}
       <div
         ref={toolStrip.ref}
         onScroll={toolStrip.update}
         style={toolStrip.style}
         role="toolbar"
         aria-label="Redaction tools"
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-manila-edge bg-manila px-2 py-1 text-sm sm:px-3 md:h-12 md:overflow-visible md:py-0"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 text-sm max-md:order-1 sm:px-3 md:h-12 md:overflow-visible md:border-t-0 md:border-b md:py-0"
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
           <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
@@ -479,6 +483,13 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             Draw boxes
           </SegmentButton>
         </div>
+        {/* Boxes first: what people do most. Page changes come after. */}
+        <div role="group" aria-label="Boxes" className="flex items-center gap-0.5">
+          <ToolDivider className="hidden md:block" />
+          <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
+          <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
+        </div>
+        <ToolDivider className="md:hidden" />
         <div role="group" aria-label="History" className="hidden items-center md:flex">
           <ToolDivider />
           <ToolButton icon="undo" label="Undo" tip="Undo (Ctrl+Z)" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
@@ -489,23 +500,23 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <span className="hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase lg:inline">Page {viewer.currentPage + 1}</span>
           <ToolButton
             icon="rotateLeft"
-            short="Turn left"
-            label={`Turn left, page ${viewer.currentPage + 1}`}
-            tip="Turn this page left"
+            short="Rotate left"
+            label={`Rotate left, page ${viewer.currentPage + 1}`}
+            tip="Rotate this page left"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
           />
           <ToolButton
             icon="rotateRight"
-            short="Turn right"
-            label={`Turn right, page ${viewer.currentPage + 1}`}
-            tip="Turn this page right"
+            short="Rotate right"
+            label={`Rotate right, page ${viewer.currentPage + 1}`}
+            tip="Rotate this page right"
             disabled={currentRemoved}
             onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
           />
           <ToolButton
             icon="blackOutPage"
-            short="Black out"
+            short="Black out page"
             label={`Black out page ${viewer.currentPage + 1}`}
             tip="Black out this whole page"
             disabled={currentRemoved}
@@ -532,17 +543,14 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           ) : (
             <ToolButton
               icon="removePage"
-              short="Leave out"
-              label={`Leave out page ${viewer.currentPage + 1}`}
-              tip={keptPages.length > 1 ? 'Leave this page out of the export' : "Can't leave out the only page"}
+              short="Remove page"
+              label={`Remove page ${viewer.currentPage + 1}`}
+              tip={keptPages.length > 1 ? 'Remove this page from the export (you can put it back)' : "Can't remove the only page"}
               disabled={keptPages.length <= 1}
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
             />
           )}
         </div>
-        <ToolDivider />
-        <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
-        <ToolButton icon="clearAll" short="Clear all" label="Clear all" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
         <span className="md:hidden">
           <ToolButton icon="redo" short="Redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
         </span>
@@ -575,20 +583,27 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       </div>
 
       <div className="relative flex min-h-0 flex-1">
-        {/* Page thumbnails: a side column on larger screens, a full-screen list on phones. */}
+        {info.pageCount > 1 && sheet === null && (
+          <PageJump current={viewer.currentPage} total={info.pageCount} onGo={goTo} />
+        )}
+        {/* Page thumbnails: a side column on larger screens. Phones scroll the
+            pages themselves and use the page number pill to jump. */}
         <aside
           aria-label="Page thumbnails"
-          className={[
-            'border-rule bg-paper',
-            thumbsOpen ? 'md:static md:flex md:w-40 md:shrink-0 md:flex-col md:border-r' : 'md:hidden',
-            sheet === 'pages' ? 'fade-in fixed inset-0 z-30 flex flex-col' : 'hidden',
-          ].join(' ')}
+          className={['hidden border-rule bg-paper', thumbsOpen ? 'md:flex md:w-40 md:shrink-0 md:flex-col md:border-r' : ''].join(' ')}
         >
-          <SheetHeader title="Pages" onClose={() => setSheet(null)} />
           <div className="min-h-0 flex-1">{thumbnails}</div>
         </aside>
 
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="page-scroller">
+        <div
+          ref={scroller}
+          className="relative min-h-0 flex-1 overflow-auto bg-desk"
+          data-testid="page-scroller"
+          onClick={(e) => {
+            // A tap on the desk around the pages lets go of the selected box.
+            if (!(e.target as HTMLElement).closest('[data-page]') && redactions.selectedId) edit({ type: 'select', id: null });
+          }}
+        >
           {columnWidth > 0 && (
             <div className="flex w-max min-w-full flex-col items-center gap-6 py-6" style={{ paddingInline: SIDE_PADDING }}>
               {savedWork && (
@@ -647,9 +662,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
                           suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
                           imageRegions={uncheckedImages(page.index)}
                           highlightId={highlightId}
-                          onAdd={(rect) =>
-                            edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } })
-                          }
+                          onAdd={(rect) => edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } })}
                           onSelect={(id) => edit({ type: 'select', id })}
                           onDelete={(id) => edit({ type: 'delete', id })}
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
@@ -714,13 +727,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       </div>
 
       {/* Phone action bar: the main steps, where a thumb can reach them. */}
-      <nav aria-label="Main actions" className="ed-dark grid grid-cols-5 border-t border-black/40 bg-night pb-[env(safe-area-inset-bottom)] md:hidden">
-        <BottomButton icon="pages" onClick={() => setSheet((s) => (s === 'pages' ? null : 'pages'))} pressed={sheet === 'pages'}>
-          Pages
-        </BottomButton>
-        <BottomButton icon="draw" onClick={() => setDrawMode((d) => !d)} pressed={drawMode} label="Draw boxes">
-          {drawMode ? 'Drawing' : 'Draw'}
-        </BottomButton>
+      <nav aria-label="Main actions" className="ed-dark grid grid-cols-3 border-t border-black/40 bg-night pb-[env(safe-area-inset-bottom)] max-md:order-2 md:hidden">
         <BottomButton icon="undo" onClick={() => edit({ type: 'undo' })} disabled={!canUndo(redactions)}>
           Undo
         </BottomButton>
@@ -865,12 +872,80 @@ function useScrollHint() {
   return { ref, update, style, edges };
 }
 
+/**
+ * Phones: which page you're on, always in view at the side, and a quick way
+ * to jump to any page by number.
+ */
+function PageJump({ current, total, onGo }: { current: number; total: number; onGo: (page: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const n = Number(value);
+  const valid = Number.isInteger(n) && n >= 1 && n <= total;
+
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+
+  function go() {
+    if (!valid) return;
+    onGo(n - 1);
+    setOpen(false);
+    setValue('');
+  }
+
+  return (
+    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2 md:hidden">
+      <button
+        type="button"
+        data-testid="page-jump"
+        aria-expanded={open}
+        aria-label={`Page ${current + 1} of ${total}. Go to a page`}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded-full bg-night/85 px-3 py-1.5 font-mono text-[13px] text-chalk tabular-nums shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-sm"
+      >
+        {current + 1} / {total}
+      </button>
+      {open && (
+        <form
+          className="fade-in flex items-center gap-2 rounded-lg bg-paper p-2 shadow-[0_8px_24px_rgb(0_0_0/0.4)]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go();
+          }}
+        >
+          <label className="text-[14px] font-semibold whitespace-nowrap" htmlFor="page-jump">
+            Go to page
+          </label>
+          <input
+            ref={input}
+            id="page-jump"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={total}
+            placeholder={`1–${total}`}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+            className="h-10 w-20 rounded-[var(--radius-ctl)] border border-rule-strong bg-white px-2 text-[16px] tabular-nums"
+          />
+          <button type="submit" disabled={!valid} className={`${btn.primary} ${btn.small}`}>
+            Go
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-rule bg-paper px-4 md:hidden">
       <h2 className="font-semibold">{title}</h2>
-      <button type="button" onClick={onClose} className={`${btn.secondary} ${btn.small}`}>
-        Done
+      <button type="button" onClick={onClose} aria-label="Done" className={`${btn.secondary} ${btn.small} w-11 justify-center`}>
+        <Icon name="check" className="size-5" />
       </button>
     </div>
   );

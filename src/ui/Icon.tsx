@@ -15,7 +15,7 @@ const PATHS = {
   close: 'M18 6 6 18M6 6l12 12',
   pages: 'M8 3h10a1 1 0 0 1 1 1v13M5 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z',
   review: 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3.5-3.5',
-  draw: 'M4 4h16v16H4zM8 10h8v4H8z',
+  draw: 'M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L15.5 4.5ZM13.5 6.5l3 3',
   pointer: 'm5 3 13 7-6 1.5L9.5 18 5 3Z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',

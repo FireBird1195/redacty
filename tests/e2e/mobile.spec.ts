@@ -8,8 +8,25 @@ test('on a phone, pages fit the screen width and navigation works', async ({ pag
   const viewport = page.viewportSize()!;
   expect(box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.width).toBeGreaterThan(viewport.width * 0.8);
-  await page.getByRole('button', { name: 'Next page' }).tap();
-  await expect(page.getByTestId('page-indicator')).toHaveText('Page 2 of 5');
+  // Phones have no prev/next buttons: the page pill says where you are and jumps.
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeHidden();
+  const pill = page.getByTestId('page-jump');
+  await expect(pill).toHaveText('1 / 5');
+  await pill.tap();
+  await page.getByRole('spinbutton', { name: 'Go to page' }).fill('4');
+  await page.getByRole('button', { name: 'Go', exact: true }).tap();
+  await expect(pill).toHaveText('4 / 5');
+  await expect(page.getByRole('spinbutton', { name: 'Go to page' })).toBeHidden();
+});
+
+test('on a phone, scrolling the pages moves the page pill', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByTestId('page-scroller').evaluate((e) => {
+    const third = e.querySelector('[data-page="2"]') as HTMLElement;
+    e.scrollTop = third.offsetTop;
+  });
+  await expect(page.getByTestId('page-jump')).toHaveText('3 / 5');
 });
 
 test('no horizontal scrolling on the start screen', async ({ page }) => {
@@ -18,14 +35,12 @@ test('no horizontal scrolling on the start screen', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('drawing a box with a finger (real touch events)', async ({ page }) => {
+test('a sideways finger drag draws a box, with no mode to switch on (real touch events)', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
-  // Touch devices start in scroll mode; the user turns drawing on.
-  const toggle = page.getByRole('button', { name: 'Draw boxes' });
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await toggle.tap();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  // Phones are always ready to draw: there is no Select / Draw switch.
+  await expect(page.getByRole('button', { name: 'Draw boxes' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeHidden();
 
   const b = (await page.getByTestId('redaction-layer-1').boundingBox())!;
   const at = (fx: number, fy: number) => ({ x: b.x + fx * b.width, y: b.y + fy * b.height });
@@ -46,7 +61,7 @@ test('drawing a box with a finger (real touch events)', async ({ page }) => {
   expect(h).toBeCloseTo(0.1, 2);
 });
 
-test('in scroll mode a finger drag scrolls instead of drawing', async ({ page }) => {
+test('a finger swipe up the page scrolls instead of drawing', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   const scroller = page.getByTestId('page-scroller');
@@ -61,6 +76,35 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(before);
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
+});
+
+test('tapping a box selects it, and tapping the page lets it go', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  const layer = await expectPageRendered(page, 1);
+  const b = (await page.getByTestId('redaction-layer-1').boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+  await touch('touchStart', b.x + 0.2 * b.width, b.y + 0.3 * b.height);
+  await touch('touchMove', b.x + 0.5 * b.width, b.y + 0.31 * b.height);
+  await touch('touchMove', b.x + 0.7 * b.width, b.y + 0.33 * b.height);
+  await touch('touchEnd');
+  const box = page.getByTestId('redaction-box');
+  await expect(box).toHaveAttribute('aria-pressed', 'false');
+  await box.tap();
+  await expect(box).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('delete-box')).toBeVisible();
+  // A tap elsewhere on the page lets go, and draws nothing.
+  await layer.tap({ position: { x: 20, y: 20 } });
+  await expect(box).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+});
+
+test('the bottom bar is Undo, Review, Export, with Undo first', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  const names = await page.getByRole('navigation', { name: 'Main actions' }).getByRole('button').allInnerTexts();
+  expect(names.map((n) => n.trim())).toEqual(['Undo', 'Review', 'Export']);
 });
 
 test('findings open as a bottom sheet on phones', async ({ page }) => {
@@ -128,4 +172,21 @@ test('on a phone, the start screen, editor and review sheet pass the accessibili
   await expect(page.getByTestId('suggestions-panel')).toBeVisible();
   await scan(page, 'The phone review sheet');
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).tap();
+});
+
+test('on a phone, the finished preview is a swipeable row of pages, and the file saves itself', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Black out page 1' }).tap();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  expect((await saved).suggestedFilename()).toBe('redacted-document.pdf');
+  const one = (await page.getByTestId('preview-page-1').boundingBox())!;
+  const two = (await page.getByTestId('preview-page-2').boundingBox())!;
+  // Side by side, not stacked: page 2 waits off to the right.
+  expect(two.x).toBeGreaterThan(one.x + one.width - 1);
+  expect(Math.abs(two.y - one.y)).toBeLessThan(2);
+  await expect(page.getByText('swipe for more')).toBeVisible();
 });

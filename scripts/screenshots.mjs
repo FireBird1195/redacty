@@ -19,7 +19,7 @@ for (const [w, h] of sizes) {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/${w}-2-workspace.png` });
   if (w < 768) {
-    await page.getByRole('button', { name: /^Review \(/ }).click();
+    await page.getByRole('button', { name: /^Review/ }).click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/${w}-3-review-sheet.png` });
     await page.getByRole('button', { name: /^Redact all \d+/ }).click();
