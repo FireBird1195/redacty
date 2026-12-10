@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { listPages } from '../../detect/scan';
 import type { ScanState } from '../../state/useScan';
 import type { BarcodeScanState } from '../../state/useBarcodeScan';
+import { reason } from './findingReason';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
 import { btn, link, notice } from '../kit';
@@ -504,10 +505,3 @@ function SuggestionRow(props: {
 }
 
 /** Why this was suggested, in plain words. */
-function reason(c: DetectionCandidate): string {
-  if (c.evidence) return c.evidence.charAt(0).toLowerCase() + c.evidence.slice(1);
-  if (c.category === 'barcode') return 'code decoded';
-  if (c.category === 'image') return 'image area';
-  if (c.validation === 'format-and-checksum') return 'checksum valid';
-  return c.category === 'name' || c.category === 'dob' ? 'next to its label' : 'format matches';
-}

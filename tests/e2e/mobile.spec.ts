@@ -8,15 +8,45 @@ test('on a phone, pages fit the screen width and navigation works', async ({ pag
   const viewport = page.viewportSize()!;
   expect(box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.width).toBeGreaterThan(viewport.width * 0.8);
-  // Phones have no prev/next buttons: the page pill says where you are and jumps.
-  await expect(page.getByRole('button', { name: 'Next page' })).toBeHidden();
-  const pill = page.getByTestId('page-jump');
-  await expect(pill).toHaveText('1 / 5');
-  await pill.tap();
-  await page.getByRole('spinbutton', { name: 'Go to page' }).fill('4');
-  await page.getByRole('button', { name: 'Go', exact: true }).tap();
-  await expect(pill).toHaveText('4 / 5');
-  await expect(page.getByRole('spinbutton', { name: 'Go to page' })).toBeHidden();
+  // The page picker sits at the bottom, above the tools: arrows either side.
+  const picker = page.getByTestId('page-picker');
+  await expect(picker).toHaveText('Page 1 of 5');
+  await page.getByRole('button', { name: 'Next page' }).tap();
+  await expect(picker).toHaveText('Page 2 of 5');
+  // Tapping it slides up the pages with a "Go to page" box.
+  await picker.tap();
+  await expect(picker).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.getByTestId('page-panel');
+  await expect(panel.getByTestId('thumbnail-row')).toBeVisible();
+  await scan(page, 'The phone page picker');
+  await panel.getByRole('spinbutton', { name: 'Go to page' }).fill('4');
+  await panel.getByRole('button', { name: 'Go', exact: true }).tap();
+  await expect(picker).toHaveText('Page 4 of 5');
+  // Tapping a page in the row goes there too.
+  await panel.getByRole('button', { name: 'Go to page 2' }).tap();
+  await expect(picker).toHaveText('Page 2 of 5');
+  await panel.getByRole('button', { name: 'Done' }).tap();
+  await expect(panel).toBeHidden();
+  // The tools come back at the bottom.
+  await expect(page.getByRole('button', { name: 'Add box' })).toBeVisible();
+});
+
+test('on a phone, a page is removed (and put back) from the page picker, the one place to do it', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  // The tool strip has one remove choice: Clear all. No Clear page, no Remove page.
+  const tools = page.getByRole('toolbar', { name: 'Redaction tools' });
+  await expect(tools.getByRole('button', { name: 'Clear all boxes' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: /^Clear page/ })).toBeHidden();
+  await expect(tools.getByRole('button', { name: /^Remove page/ })).toBeHidden();
+  await page.getByRole('button', { name: 'Next page' }).tap();
+  await page.getByTestId('page-picker').tap();
+  const panel = page.getByTestId('page-panel');
+  await panel.getByRole('button', { name: 'Remove page 2' }).tap();
+  await expect(page.getByTestId('removed-2')).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Go to page 2 \(removed\)/ })).toBeVisible();
+  await panel.getByRole('button', { name: 'Put back page 2' }).tap();
+  await expect(page.getByTestId('removed-2')).toBeHidden();
 });
 
 test('on a phone, scrolling the pages moves the page pill', async ({ page }) => {
@@ -26,7 +56,7 @@ test('on a phone, scrolling the pages moves the page pill', async ({ page }) => 
     const third = e.querySelector('[data-page="2"]') as HTMLElement;
     e.scrollTop = third.offsetTop;
   });
-  await expect(page.getByTestId('page-jump')).toHaveText('3 / 5');
+  await expect(page.getByTestId('page-picker')).toHaveText('Page 3 of 5');
 });
 
 test('no horizontal scrolling on the start screen', async ({ page }) => {
@@ -100,22 +130,60 @@ test('tapping a box selects it, and tapping the page lets it go', async ({ page 
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
 });
 
-test('the bottom bar is Undo, Review, Export, with Undo first', async ({ page }) => {
+test('on a phone, Undo and Redo are top left; Review and Export top right; tools at the bottom', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
-  const names = await page.getByRole('navigation', { name: 'Main actions' }).getByRole('button').allInnerTexts();
-  expect(names.map((n) => n.trim())).toEqual(['Undo', 'Review', 'Export']);
+  const vp = page.viewportSize()!;
+  const at = async (name: string | RegExp) => (await page.getByRole('button', { name }).boundingBox())!;
+  const undo = await at('Undo');
+  const redo = await at('Redo');
+  const review = await at(/^Review/);
+  const exp = await at('Export redacted PDF');
+  const add = await at('Add box');
+  expect(undo.x).toBeLessThan(redo.x);
+  expect(redo.x).toBeLessThan(vp.width / 2);
+  expect(review.x).toBeGreaterThan(vp.width / 2);
+  expect(exp.x).toBeGreaterThan(review.x);
+  for (const b of [undo, redo, review, exp]) expect(b.y).toBeLessThan(60);
+  expect(add.y).toBeGreaterThan(vp.height - 80);
 });
 
-test('findings open as a bottom sheet on phones', async ({ page }) => {
+test('on a phone, Review goes through suggestions one at a time, showing each on the page', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
-  const toggle = page.getByRole('button', { name: /^Review 7 left/ });
-  await expect(toggle).toBeVisible();
-  await toggle.tap();
-  const panel = page.getByTestId('suggestions-panel');
-  await expect(panel).toBeVisible();
-  await panel.getByRole('button', { name: 'Redact all 7' }).tap();
-  await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: /^Review 7 left/ }).tap();
+  const carousel = page.getByTestId('review-carousel');
+  await expect(carousel).toBeVisible();
+  await expect(carousel.getByTestId('review-count')).toHaveText('1 of 7');
+  // The one being looked at is outlined on the page and scrolled into view.
+  const target = page.locator('[data-testid="suggestion-outline"].is-target').first();
+  await expect(target).toBeInViewport();
+
+  // Deciding moves on by itself.
+  await carousel.getByRole('button', { name: 'Black it out' }).tap();
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+  await expect(carousel.getByTestId('review-count')).toHaveText('1 of 6');
+  await carousel.getByRole('button', { name: 'Keep visible' }).tap();
+  await expect(carousel.getByTestId('review-count')).toHaveText('1 of 5');
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+
+  // Swipe to the next one: the page follows.
+  const before = await page.locator('.is-target').first().getAttribute('data-candidate-id');
+  await carousel.getByTestId('review-card').first().evaluate((el) => {
+    const row = el.parentElement!;
+    row.scrollTo({ left: row.clientWidth });
+  });
+  await expect(carousel.getByTestId('review-count')).toHaveText('2 of 5');
+  await expect.poll(() => page.locator('.is-target').first().getAttribute('data-candidate-id')).not.toBe(before);
+  await carousel.getByRole('button', { name: 'Previous suggestion' }).tap();
+  await expect(carousel.getByTestId('review-count')).toHaveText('1 of 5');
+
+  await carousel.getByRole('button', { name: 'Redact all 5' }).tap();
+  await expect(page.getByTestId('box-count')).toHaveText('6 boxes');
+  await expect(carousel).toContainText('All suggestions checked');
+  // The full list is still there for anyone who wants it.
+  await carousel.getByRole('button', { name: 'See the full list' }).tap();
+  await expect(page.getByTestId('suggestions-panel')).toBeVisible();
 });
 
 test('on a phone, Share hands the redacted PDF to the phone share menu', async ({ page }) => {
@@ -169,6 +237,9 @@ test('on a phone, the start screen, editor and review sheet pass the accessibili
   await expectPageRendered(page, 1);
   await scan(page, 'The phone editor');
   await page.getByRole('button', { name: /^Review 7 left/ }).tap();
+  await expect(page.getByTestId('review-carousel')).toBeVisible();
+  await scan(page, 'The phone review cards');
+  await page.getByTestId('review-carousel').getByRole('button', { name: 'List' }).tap();
   await expect(page.getByTestId('suggestions-panel')).toBeVisible();
   await scan(page, 'The phone review sheet');
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).tap();

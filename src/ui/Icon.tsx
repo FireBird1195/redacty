@@ -12,6 +12,8 @@ const PATHS = {
   zoomOut: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15ZM21 21l-5.2-5.2M7.5 10.5h6',
   chevronLeft: 'm15 18-6-6 6-6',
   chevronRight: 'm9 18 6-6-6-6',
+  chevronUp: 'm6 15 6-6 6 6',
+  chevronDown: 'm6 9 6 6 6-6',
   close: 'M18 6 6 18M6 6l12 12',
   pages: 'M8 3h10a1 1 0 0 1 1 1v13M5 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z',
   review: 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3.5-3.5',

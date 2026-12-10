@@ -30,6 +30,7 @@ import {
 import { RememberSetting } from './RememberSetting';
 import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
+import { ReviewCarousel } from './ReviewCarousel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { btn } from '../kit';
 import { Icon, type IconName } from '../Icon';
@@ -42,7 +43,7 @@ interface Props {
 }
 
 type Confirm = 'clearAll' | 'close' | null;
-type Sheet = 'findings' | null;
+type Sheet = 'findings' | 'review' | 'pages' | null;
 
 /** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
 const MAX_FIT_WIDTH = 880;
@@ -289,13 +290,18 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     });
   }
 
-  /** Scrolls to a finding (its outline, or its box once marked) and makes it pulse. */
+  /** Scrolls to a finding (its outline, or its box once marked) and outlines it for a moment. */
   function showFinding(c: DetectionCandidate) {
     setSheet(null);
+    revealFinding(c);
+    highlightTimer.current = window.setTimeout(() => setHighlightId(null), 2000);
+  }
+
+  /** Scrolls to a finding and outlines it until something else is shown. */
+  function revealFinding(c: DetectionCandidate) {
     goTo(c.page);
     setHighlightId(c.id);
     window.clearTimeout(highlightTimer.current);
-    highlightTimer.current = window.setTimeout(() => setHighlightId(null), 2000);
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-candidate-id="${CSS.escape(c.id)}"], [data-detection-id="${CSS.escape(c.id)}"]`);
       el?.scrollIntoView({ block: 'center', inline: 'center' });
@@ -418,6 +424,11 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           main action, so it sits where the eye ends; Close is a separate X at
           the far edge. */}
       <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
+        {/* Phones: undo and redo top left, the way most phone editors do it. */}
+        <div role="group" aria-label="Undo and redo" className="flex shrink-0 items-center md:hidden">
+          <ToolbarButton icon="undo" label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
+          <ToolbarButton icon="redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
+        </div>
         {/* The logo goes home, like on any site. With unsaved work it asks first
             (the same question as Close), so a stray click can't lose boxes. */}
         <button
@@ -456,6 +467,44 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             Export redacted PDF
           </button>
         </span>
+        {/* Phones: Review and Export (download) top right. */}
+        <span className="flex shrink-0 items-center gap-1 md:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              // Suggestions left: go through them one by one on the page.
+              // Otherwise (still checking, nothing found, all done): the full list.
+              if (sheet === 'findings' || sheet === 'review') {
+                setSheet(null);
+                setHighlightId(null);
+              } else setSheet(scan.status === 'done' && pendingCount > 0 ? 'review' : 'findings');
+            }}
+            aria-pressed={sheet === 'findings' || sheet === 'review'}
+            className={`${btn.icon} relative`}
+          >
+            <Icon name="review" className="size-5" />
+            {/* Spoken as "Review 7 left", so voice control users can say what they see. */}
+            <span className="sr-only">Review</span>
+            {scan.status === 'done' && pendingCount > 0 && (
+              <>
+                {' '}
+                <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-stamp px-1 text-center text-[11px] leading-4 font-semibold text-white tabular-nums">
+                  {pendingCount}
+                </span>
+                <span className="sr-only"> left</span>
+              </>
+            )}
+            {scan.status === 'done' && candidates.length > 0 && pendingCount === 0 && <span className="sr-only"> (all done)</span>}
+          </button>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            aria-label="Export redacted PDF"
+            className="inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
+          >
+            <Icon name="download" className="size-5" />
+          </button>
+        </span>
         <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
         <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this PDF" data-tip-align="end" className={`${btn.icon} shrink-0`}>
           <Icon name="close" className="size-5" />
@@ -473,7 +522,10 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         style={toolStrip.style}
         role="toolbar"
         aria-label="Redaction tools"
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 text-sm max-md:order-1 sm:px-3 md:h-12 md:overflow-visible md:border-t-0 md:border-b md:py-0"
+        className={[
+          'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-sm max-md:order-3 sm:px-3 md:h-12 md:overflow-visible md:border-t-0 md:border-b md:py-0',
+          sheet === 'pages' || sheet === 'review' ? 'max-md:hidden' : '',
+        ].join(' ')}
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
           <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
@@ -524,6 +576,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
               edit({ type: 'add', rect: { id: newId(), page: viewer.currentPage, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } })
             }
           />
+          {/* Phones keep one remove choice here (Clear all). Removing a page is in the page picker. */}
+          <span className="max-md:hidden md:contents">
           <ToolButton
             icon="eraser"
             short="Clear page"
@@ -550,10 +604,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
             />
           )}
+          </span>
         </div>
-        <span className="md:hidden">
-          <ToolButton icon="redo" short="Redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
-        </span>
         <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums" aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
         </span>
@@ -583,11 +635,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       </div>
 
       <div className="relative flex min-h-0 flex-1">
-        {info.pageCount > 1 && sheet === null && (
-          <PageJump current={viewer.currentPage} total={info.pageCount} onGo={goTo} />
-        )}
-        {/* Page thumbnails: a side column on larger screens. Phones scroll the
-            pages themselves and use the page number pill to jump. */}
+        {/* Page thumbnails: a side column on larger screens. Phones open them
+            from the page picker at the bottom. */}
         <aside
           aria-label="Page thumbnails"
           className={['hidden border-rule bg-paper', thumbsOpen ? 'md:flex md:w-40 md:shrink-0 md:flex-col md:border-r' : ''].join(' ')}
@@ -597,8 +646,12 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
 
         <div
           ref={scroller}
-          className="relative min-h-0 flex-1 overflow-auto bg-desk"
+          className="relative min-h-0 flex-1 overflow-auto bg-desk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
           data-testid="page-scroller"
+          // Reachable by keyboard so the arrow keys scroll the pages.
+          tabIndex={0}
+          role="region"
+          aria-label="Document pages"
           onClick={(e) => {
             // A tap on the desk around the pages lets go of the selected box.
             if (!(e.target as HTMLElement).closest('[data-page]') && redactions.selectedId) edit({ type: 'select', id: null });
@@ -726,26 +779,70 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         </aside>
       </div>
 
-      {/* Phone action bar: the main steps, where a thumb can reach them. */}
-      <nav aria-label="Main actions" className="ed-dark grid grid-cols-3 border-t border-black/40 bg-night pb-[env(safe-area-inset-bottom)] max-md:order-2 md:hidden">
-        <BottomButton icon="undo" onClick={() => edit({ type: 'undo' })} disabled={!canUndo(redactions)}>
-          Undo
-        </BottomButton>
-        <BottomButton
-          icon="review"
-          onClick={() => setSheet((s) => (s === 'findings' ? null : 'findings'))}
-          pressed={sheet === 'findings'}
-          badge={scan.status === 'done' && pendingCount > 0 ? pendingCount : undefined}
-          badgeSuffix=" left"
+      {/* Phones: the page picker sits just above the tools, like a scanner app.
+          Tapping it slides up the pages: type a number to jump, tap a page to
+          go there, or remove the page you're on. */}
+      {info.pageCount > 1 && sheet !== 'review' && (
+        <div className="ed-dark flex h-11 shrink-0 items-center justify-between border-t border-black/40 bg-night px-1 max-md:order-2 md:hidden">
+          <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
+          <button
+            type="button"
+            data-testid="page-picker"
+            aria-expanded={sheet === 'pages'}
+            aria-controls="page-panel"
+            onClick={() => setSheet((s) => (s === 'pages' ? null : 'pages'))}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/30 px-3.5 text-[14px] text-chalk tabular-nums"
+          >
+            <Icon name="pages" className="size-4" />
+            Page {viewer.currentPage + 1} of {info.pageCount}
+            <Icon name={sheet === 'pages' ? 'chevronDown' : 'chevronUp'} className="size-4" />
+          </button>
+          <ToolbarButton
+            icon="chevronRight"
+            label="Next page"
+            disabled={viewer.currentPage >= info.pageCount - 1}
+            onClick={() => goTo(viewer.currentPage + 1)}
+          />
+        </div>
+      )}
+      {sheet === 'review' && (
+        <ReviewCarousel
+          items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
+          onFocus={revealFinding}
+          onRedact={(c) => accept([c])}
+          onSkip={(c) => setRejected((prev) => new Set(prev).add(c.id))}
+          onRedactAll={() => accept(candidates.filter((c) => statusOf(c) === 'pending'))}
+          onShowList={() => {
+            setHighlightId(null);
+            setSheet('findings');
+          }}
+          onClose={() => {
+            setHighlightId(null);
+            setSheet(null);
+          }}
+        />
+      )}
+      {sheet === 'pages' && (
+        <PagePanel
+          current={viewer.currentPage}
+          total={info.pageCount}
+          removed={currentRemoved}
+          canRemove={keptPages.length > 1}
+          onGo={goTo}
+          onRemove={(removed) => edit({ type: 'setRemoved', page: viewer.currentPage, removed })}
+          onClose={() => setSheet(null)}
         >
-          {/* Spoken as what's on screen: "Review 7 left", so voice control users can say what they see. */}
-          Review
-          {scan.status === 'done' && candidates.length > 0 && pendingCount === 0 && <span className="sr-only"> (all done)</span>}
-        </BottomButton>
-        <BottomButton icon="download" onClick={() => setExportOpen(true)} primary label="Export redacted PDF">
-          Export
-        </BottomButton>
-      </nav>
+          <Thumbnails
+            proxy={proxy}
+            pages={pages}
+            boxes={redactions.present.boxes}
+            removed={isRemoved}
+            current={viewer.currentPage}
+            onGo={goTo}
+            row
+          />
+        </PagePanel>
+      )}
 
       {exportOpen && (
         <ExportDialog
@@ -761,7 +858,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           onReview={() => {
             closeExport();
             setPanelOpen(true);
-            if (window.innerWidth < 768) setSheet('findings');
+            if (window.innerWidth < 768) setSheet(pendingCount > 0 ? 'review' : 'findings');
           }}
         />
       )}
@@ -872,70 +969,90 @@ function useScrollHint() {
   return { ref, update, style, edges };
 }
 
+/** Page by page, then top to bottom and left to right, the way the page is read. */
+function readingOrder(a: DetectionCandidate, b: DetectionCandidate): number {
+  const ra = a.rects[0];
+  const rb = b.rects[0];
+  if (a.page !== b.page || !ra || !rb) return a.page - b.page;
+  return Math.round(ra.y * 100) - Math.round(rb.y * 100) || ra.x - rb.x;
+}
+
 /**
- * Phones: which page you're on, always in view at the side, and a quick way
- * to jump to any page by number.
+ * Phones: the pages, slid up from the bottom. A "Go to page" box for
+ * jumping by number, the pages in a row to tap, and one button to remove (or
+ * put back) the page you're on.
  */
-function PageJump({ current, total, onGo }: { current: number; total: number; onGo: (page: number) => void }) {
-  const [open, setOpen] = useState(false);
+function PagePanel(props: {
+  current: number;
+  total: number;
+  removed: boolean;
+  canRemove: boolean;
+  onGo: (page: number) => void;
+  onRemove: (removed: boolean) => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const { current, total } = props;
   const [value, setValue] = useState('');
-  const input = useRef<HTMLInputElement>(null);
   const n = Number(value);
-  const valid = Number.isInteger(n) && n >= 1 && n <= total;
-
-  useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
-
-  function go() {
-    if (!valid) return;
-    onGo(n - 1);
-    setOpen(false);
-    setValue('');
-  }
+  const valid = value !== '' && Number.isInteger(n) && n >= 1 && n <= total;
 
   return (
-    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2 md:hidden">
-      <button
-        type="button"
-        data-testid="page-jump"
-        aria-expanded={open}
-        aria-label={`Page ${current + 1} of ${total}. Go to a page`}
-        onClick={() => setOpen((o) => !o)}
-        className="rounded-full bg-night/85 px-3 py-1.5 font-mono text-[13px] text-chalk tabular-nums shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-sm"
+    <section
+      id="page-panel"
+      aria-label="Pages"
+      data-testid="page-panel"
+      onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
+      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-md:order-3 md:hidden"
+    >
+      <form
+        className="flex items-center gap-2 px-3 pt-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          props.onGo(n - 1);
+          setValue('');
+        }}
       >
-        {current + 1} / {total}
-      </button>
-      {open && (
-        <form
-          className="fade-in flex items-center gap-2 rounded-lg bg-paper p-2 shadow-[0_8px_24px_rgb(0_0_0/0.4)]"
-          onSubmit={(e) => {
-            e.preventDefault();
-            go();
-          }}
-        >
-          <label className="text-[14px] font-semibold whitespace-nowrap" htmlFor="page-jump">
-            Go to page
-          </label>
-          <input
-            ref={input}
-            id="page-jump"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={total}
-            placeholder={`1–${total}`}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-            className="h-10 w-20 rounded-[var(--radius-ctl)] border border-rule-strong bg-white px-2 text-[16px] tabular-nums"
-          />
-          <button type="submit" disabled={!valid} className={`${btn.primary} ${btn.small}`}>
-            Go
+        <label className="text-[14px] font-semibold whitespace-nowrap" htmlFor="page-jump">
+          Go to page
+        </label>
+        <input
+          id="page-jump"
+          type="number"
+          inputMode="numeric"
+          enterKeyHint="go"
+          min={1}
+          max={total}
+          placeholder={String(current + 1)}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-10 w-16 rounded-[var(--radius-ctl)] border border-rule-strong bg-white px-2 text-center text-[16px] tabular-nums"
+        />
+        <span className="text-[14px] whitespace-nowrap text-ink-2">of {total}</span>
+        <button type="submit" disabled={!valid} className={`${btn.primary} ${btn.small}`}>
+          Go
+        </button>
+        <button type="button" onClick={props.onClose} aria-label="Done" className={`${btn.secondary} ${btn.small} ml-auto w-11 justify-center`}>
+          <Icon name="check" className="size-5" />
+        </button>
+      </form>
+      <div className="h-[130px]">{props.children}</div>
+      <div className="flex items-center justify-center gap-3 px-3 pb-2">
+        {props.removed ? (
+          <button type="button" onClick={() => props.onRemove(false)} className={`${btn.secondary} ${btn.small}`}>
+            <Icon name="restorePage" className="size-[18px]" />
+            Put back page {current + 1}
           </button>
-        </form>
-      )}
-    </div>
+        ) : (
+          <button type="button" onClick={() => props.onRemove(true)} disabled={!props.canRemove} className={`${btn.secondary} ${btn.small}`}>
+            <Icon name="removePage" className="size-[18px]" />
+            Remove page {current + 1}
+          </button>
+        )}
+        {!props.removed && !props.canRemove && <span className="text-[13px] text-ink-2">It's the only page left.</span>}
+      </div>
+    </section>
   );
 }
 
@@ -948,43 +1065,6 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
         <Icon name="check" className="size-5" />
       </button>
     </div>
-  );
-}
-
-function BottomButton(props: {
-  icon: IconName;
-  onClick: () => void;
-  children: React.ReactNode;
-  label?: string;
-  pressed?: boolean;
-  disabled?: boolean;
-  primary?: boolean;
-  badge?: number;
-  /** Words read after the count by screen readers, e.g. " left". */
-  badgeSuffix?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      disabled={props.disabled}
-      aria-pressed={props.pressed}
-      aria-label={props.label}
-      className={[
-        'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[12px] font-medium disabled:opacity-40',
-        props.primary ? 'bg-gold font-semibold text-case-ink' : props.pressed ? 'bg-shade text-ink' : 'text-ink-2',
-      ].join(' ')}
-    >
-      <Icon name={props.icon} className="size-5" />
-      {props.children}
-      {props.badge !== undefined && ' '}
-      {props.badge !== undefined && (
-        <span className="absolute top-1.5 right-[calc(50%-1.5rem)] min-w-4 rounded-full bg-stamp px-1 text-[11px] font-semibold text-white tabular-nums">
-          {props.badge}
-        </span>
-      )}
-      {props.badge !== undefined && props.badgeSuffix && <span className="sr-only">{props.badgeSuffix}</span>}
-    </button>
   );
 }
 

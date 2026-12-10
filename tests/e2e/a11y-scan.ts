@@ -13,7 +13,7 @@ export async function scan(page: Page, what: string) {
   // that when an equivalent control meets the size: every highlight has the
   // same Redact / Keep buttons, full size, in the review list.
   const violations = all
-    .map((v) => (v.id === 'target-size' ? { ...v, nodes: v.nodes.filter((n) => !n.target.join(' ').includes('data-candidate-id')) } : v))
+    .map((v) => (v.id === 'target-size' ? { ...v, nodes: v.nodes.filter((n) => !(n.target.join(' ') + n.html).includes('data-candidate-id')) } : v))
     .filter((v) => v.nodes.length > 0);
   const summary = violations.map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s): ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${process.env.AXE_DETAIL ? n.failureSummary : ''}`).join(', ')}`);
   expect(summary, `${what} has accessibility problems`).toEqual([]);

@@ -42,7 +42,7 @@ export function CookieNote() {
         <div className="min-w-0">
           <p className="text-[17px] leading-tight font-extrabold">No cookie banner. Seriously.</p>
           <p className="mt-1.5 text-[15px] leading-snug">
-            We don't use cookies, so there's nothing to accept. We like ours dunked in chai, not stuffed in your browser.
+            We don't use cookies, so there's nothing to accept. We like ours dunked in a milkshake, not stuffed in your browser.
           </p>
           <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">We won't even remember you closed this. That would need a cookie.</p>
         </div>
