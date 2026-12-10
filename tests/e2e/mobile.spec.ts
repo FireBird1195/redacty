@@ -207,8 +207,9 @@ test('on a phone, Share hands the redacted PDF to the phone share menu', async (
   await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 
-  await page.getByTestId('share-menu').tap();
-  await expect(page.getByTestId('share').getByRole('status')).toContainText('Only the redacted copy went out');
+  // One share icon at the top opens the phone's own share menu.
+  await page.getByTestId('share-button').tap();
+  await expect(page.getByTestId('share-status')).toContainText('Only the redacted copy went out');
   const shared = await page.evaluate(() => (window as unknown as { shared: unknown[] }).shared);
   expect(shared).toEqual([expect.objectContaining({ name: 'redacted-document.pdf', type: 'application/pdf', head: '%PDF-' })]);
 });
@@ -245,7 +246,7 @@ test('on a phone, the start screen, editor and review sheet pass the accessibili
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).tap();
 });
 
-test('on a phone, the finished preview is a swipeable row of pages, and the file saves itself', async ({ page }) => {
+test('on a phone, the finished screen is one compact bar and the pages scroll down; the report is an icon', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: 'Black out page 1' }).tap();
@@ -253,11 +254,31 @@ test('on a phone, the finished preview is a swipeable row of pages, and the file
   const saved = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  // The file saves itself once its checks pass.
   expect((await saved).suggestedFilename()).toBe('redacted-document.pdf');
+
+  // Back, report, send and download all sit in one row at the top.
+  const tops = await Promise.all(
+    [page.getByRole('button', { name: 'Back to editing' }), page.getByTestId('report-button'), page.getByTestId('share-button'), page.getByTestId('download')].map(
+      async (l) => (await l.boundingBox())!.y,
+    ),
+  );
+  for (const y of tops) expect(y).toBeLessThan(40);
+
+  // Pages one under the other, scrolling down like any document.
   const one = (await page.getByTestId('preview-page-1').boundingBox())!;
   const two = (await page.getByTestId('preview-page-2').boundingBox())!;
-  // Side by side, not stacked: page 2 waits off to the right.
-  expect(two.x).toBeGreaterThan(one.x + one.width - 1);
-  expect(Math.abs(two.y - one.y)).toBeLessThan(2);
-  await expect(page.getByText('swipe for more')).toBeVisible();
+  expect(two.y).toBeGreaterThan(one.y + one.height - 1);
+  expect(Math.abs(two.x - one.x)).toBeLessThan(2);
+
+  // The report waits behind its icon, and opens full screen.
+  const report = page.getByTestId('verification');
+  await expect(report).toBeHidden();
+  await expect(page.getByTestId('report-button')).toHaveText('6/6');
+  await page.getByTestId('report-button').tap();
+  await expect(report).toBeVisible();
+  await expect(report.locator('[data-check]')).toHaveCount(6);
+  await scan(page, 'The phone report');
+  await report.getByRole('button', { name: 'Done' }).tap();
+  await expect(report).toBeHidden();
 });

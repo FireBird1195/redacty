@@ -36,15 +36,20 @@ test('WhatsApp and Gmail save the redacted file, open the app and say where to a
   await finish(page);
   expect((await saved).suggestedFilename()).toBe('redacted-document.pdf');
   const share = page.getByTestId('share');
+  const status = page.getByTestId('share-status');
+  // One icon opens the app choices.
+  const open = () => share.getByRole('button', { name: 'Send it' }).click();
+  await open();
   await expect(share.getByRole('heading', { name: 'Send it' })).toBeVisible();
 
   // Already saved: WhatsApp and Gmail open without saving a second copy.
   let second = false;
   page.on('download', () => (second = true));
   await share.getByRole('button', { name: 'WhatsApp' }).click();
-  await expect(share.getByRole('status')).toContainText('In WhatsApp, open a chat');
+  await expect(status).toContainText('In WhatsApp, open a chat');
+  await open();
   await share.getByRole('button', { name: 'Gmail' }).click();
-  await expect(share.getByRole('status')).toContainText('In the Gmail draft');
+  await expect(status).toContainText('In the Gmail draft');
   const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
   expect(opened[0]).toBe('https://web.whatsapp.com/');
   expect(opened[1]).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm/);
@@ -54,8 +59,9 @@ test('WhatsApp and Gmail save the redacted file, open the app and say where to a
   for (const url of opened) expect(decodeURIComponent(url)).not.toContain('fake-pii');
   // Email saves nothing new (already saved), then opens the mail app without
   // tripping the "leave this page?" warning.
+  await open();
   await share.getByRole('button', { name: 'Email' }).click();
-  await expect(share.getByRole('status')).toContainText('Attach it to the email');
+  await expect(status).toContainText('Attach it to the email');
   await page.waitForTimeout(800);
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible();
   expect(dialogs).toEqual([]);
@@ -67,4 +73,18 @@ test('Send it belongs to the finished screen only', async ({ page }) => {
   await expect(page.getByTestId('share')).toBeVisible();
   await page.getByRole('button', { name: 'Back to editing' }).click();
   await expect(page.getByTestId('share')).toHaveCount(0);
+});
+
+test('Send it is one icon that opens the app choices, and closes again', async ({ page }) => {
+  await recordOpens(page);
+  await finish(page);
+  const button = page.getByRole('button', { name: 'Send it' });
+  await expect(page.getByRole('button', { name: 'WhatsApp' })).toHaveCount(0);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Gmail' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Gmail' })).toHaveCount(0);
+  // Escape closed only the menu, not the finished screen.
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible();
 });

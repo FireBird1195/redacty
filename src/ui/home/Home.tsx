@@ -260,14 +260,14 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
           <div className="mt-5 flex items-center gap-3">
             <a
               href={contactHref()}
-              className="inline-flex h-12 items-center gap-2 rounded-lg bg-gold px-6 text-[17px] font-bold text-case-ink hover:brightness-105"
+              aria-label="Contact me"
+              title={`Contact me: ${BRAND.contactEmail}`}
+              className="inline-flex size-12 items-center justify-center rounded-lg border border-chalk/40 text-chalk hover:border-gold hover:text-gold"
             >
-              <MailIcon className="size-5" />
-              Contact me
+              <MailIcon className="size-[22px]" />
             </a>
             <LinkedInLink className="size-12 rounded-lg border border-chalk/40 text-chalk hover:border-gold hover:text-gold" />
           </div>
-          <p className="mt-2 text-[14px] text-chalk/70">{BRAND.contactEmail}</p>
         </div>
         <nav aria-label="Small print" className="flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
           <button type="button" onClick={() => onInfo('privacy')} className={small}>How privacy works</button>

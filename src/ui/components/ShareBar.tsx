@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import { openingExternalApp } from '../../lib/leaveGuard';
 
@@ -9,6 +9,8 @@ interface Props {
   file: File;
   /** Saves the file to the browser's downloads (the parent's Download button does the same). */
   onSave: () => void;
+  /** What happened and what to do next, shown by the parent under the title. */
+  onHint: (hint: ReactNode) => void;
 }
 
 const SUBJECT = 'Document (private details blacked out)';
@@ -17,21 +19,21 @@ const BODY = "Hi,\n\nI've attached the document. Private details have been black
 const MAILTO = `mailto:?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(BODY)}`;
 
 /**
- * "Send it" row on the finished screen.
+ * "Send it" on the finished screen: one share icon next to Download.
  *
  * A web page can't drop a file straight into WhatsApp or Gmail. The only way
  * that carries the file is the device's own share menu (Web Share), which
  * phones have. So:
- *  - on a phone that can share files, one big Share button opens that menu
- *    with the redacted PDF attached, and WhatsApp, Gmail and the rest are
- *    listed there;
- *  - elsewhere, each app button saves the file and opens the app, then says
- *    where to attach it from. "More" appears whenever the device menu exists.
+ *  - on a phone that can share files, the icon opens that menu with the
+ *    redacted PDF attached, and WhatsApp, Gmail and the rest are listed there;
+ *  - elsewhere, the icon opens a small menu of apps. Each saves the file and
+ *    opens the app, then says where to attach it from. "More" appears
+ *    whenever the device menu exists.
  *
  * Redacty itself sends nothing: opening WhatsApp or Gmail is a normal link,
  * and the address and message carry no file details.
  */
-export function ShareBar({ file, onSave }: Props) {
+export function ShareBar({ file, onSave, onHint: setHint }: Props) {
   const canShareFiles = useMemo(() => {
     try {
       return typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
@@ -40,8 +42,30 @@ export function ShareBar({ file, onSave }: Props) {
     }
   }, [file]);
   const phone = useMemo(() => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches, []);
-  const [hint, setHint] = useState<ReactNode>(null);
   const [menuFailed, setMenuFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  // The app menu closes on a tap outside it, or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', away);
+    // On window, so it runs before the finished screen's own Escape (which closes it).
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
 
   async function openShareMenu() {
     try {
@@ -51,11 +75,13 @@ export function ShareBar({ file, onSave }: Props) {
       // Closing the menu without picking an app is not an error.
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setMenuFailed(true);
-      setHint("Your device's share menu didn't open. Use one of the buttons above instead.");
+      setOpen(true);
+      setHint("Your device's share menu didn't open. Pick an app instead.");
     }
   }
 
   function openApp(app: App) {
+    setOpen(false);
     onSave();
     const where = <span className="font-semibold">{file.name}</span>;
     if (app === 'whatsapp') {
@@ -80,59 +106,58 @@ export function ShareBar({ file, onSave }: Props) {
   const useMenu = phone && canShareFiles && !menuFailed;
 
   return (
-    <section aria-labelledby="share-title" className="w-full border-t border-chalk/15 pt-3" data-testid="share">
-      <h3 id="share-title" className="tw-label text-ink-2">
-        Send it
-      </h3>
-      {useMenu ? (
-        <button
-          type="button"
-          onClick={openShareMenu}
-          className="mt-2 flex w-full items-center gap-3 rounded-xl bg-chalk/10 px-4 py-3 text-left ring-1 ring-chalk/20 ring-inset hover:bg-chalk/15 active:translate-y-px"
-          data-testid="share-menu"
+    <div ref={wrap} className="relative" data-testid="share">
+      <button
+        type="button"
+        aria-label="Send it"
+        data-tip="Send it: WhatsApp, Gmail, email"
+        aria-haspopup={useMenu ? undefined : 'true'}
+        aria-expanded={useMenu ? undefined : open}
+        onClick={() => (useMenu ? void openShareMenu() : setOpen((o) => !o))}
+        data-testid="share-button"
+        className="grid size-10 place-items-center rounded-full bg-chalk/10 text-ink ring-1 ring-chalk/25 ring-inset hover:bg-chalk/20 active:translate-y-px"
+      >
+        <Icon name="share" className="size-5" />
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-labelledby="share-title"
+          className="fade-in absolute top-full left-1/2 z-50 mt-2 w-max -translate-x-1/2 rounded-xl bg-night p-3 shadow-[0_18px_48px_rgb(0_0_0/0.55)] ring-1 ring-chalk/20"
         >
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-gold text-case-ink">
-            <Icon name="share" className="size-[22px]" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">Share the redacted PDF</span>
-            <span className="block text-[13px] text-ink-2">WhatsApp, Gmail, Messages and more, with the file attached</span>
-          </span>
-          <span aria-hidden className="flex -space-x-2">
-            <Mark app="whatsapp" className="size-8 ring-2 ring-night" />
-            <Mark app="gmail" className="size-8 ring-2 ring-night" />
-          </span>
-        </button>
-      ) : (
-        <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-3">
-          <li>
-            <Tile label="WhatsApp" onClick={() => openApp('whatsapp')} mark={<Mark app="whatsapp" className="size-12" />} />
-          </li>
-          <li>
-            <Tile label="Gmail" onClick={() => openApp('gmail')} mark={<Mark app="gmail" className="size-12" />} />
-          </li>
-          <li>
-            <Tile label="Email" onClick={() => openApp('email')} mark={<Mark app="email" className="size-12" />} />
-          </li>
-          {canShareFiles && !menuFailed && (
+          <h3 id="share-title" className="tw-label text-ink-2">
+            Send it
+          </h3>
+          <ul className="mt-2 flex gap-x-4">
             <li>
-              <Tile
-                label="More"
-                onClick={openShareMenu}
-                mark={
-                  <span className="grid size-12 place-items-center rounded-full bg-chalk/15 text-ink">
-                    <Icon name="share" className="size-[22px]" />
-                  </span>
-                }
-              />
+              <Tile label="WhatsApp" onClick={() => openApp('whatsapp')} mark={<Mark app="whatsapp" className="size-12" />} />
             </li>
-          )}
-        </ul>
+            <li>
+              <Tile label="Gmail" onClick={() => openApp('gmail')} mark={<Mark app="gmail" className="size-12" />} />
+            </li>
+            <li>
+              <Tile label="Email" onClick={() => openApp('email')} mark={<Mark app="email" className="size-12" />} />
+            </li>
+            {canShareFiles && !menuFailed && (
+              <li>
+                <Tile
+                  label="More"
+                  onClick={() => {
+                    setOpen(false);
+                    void openShareMenu();
+                  }}
+                  mark={
+                    <span className="grid size-12 place-items-center rounded-full bg-chalk/15 text-ink">
+                      <Icon name="share" className="size-[22px]" />
+                    </span>
+                  }
+                />
+              </li>
+            )}
+          </ul>
+        </div>
       )}
-      <p role="status" className="mt-2 min-h-5 text-[14px] text-ink">
-        {hint && <span className="fade-in inline-block">{hint}</span>}
-      </p>
-    </section>
+    </div>
   );
 }
 

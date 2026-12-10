@@ -69,7 +69,9 @@ function Policy() {
       </Part>
       <Part title="What is stored on your device">
         <p>
-          Nothing, unless you switch on "Remember my boxes". Then your browser keeps the positions of your boxes and a
+          Nothing about your files, unless you switch on "Remember my boxes". (The only other thing kept is a one-word note
+          that you closed the cookie message, so it doesn't show again. It isn't a cookie and is never sent anywhere.) With
+          "Remember my boxes" on, your browser keeps the positions of your boxes and a
           fingerprint of the file (a code that can't be turned back into the file) for 7 days, so you can pick up where you
           left off. Never the PDF, its text or any detected values. You can clear it from the same setting.
         </p>

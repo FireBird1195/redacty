@@ -2,11 +2,24 @@ import { useEffect, useState } from 'react';
 
 /**
  * A cookie banner that isn't one. Redacty sets no cookies, so there is
- * nothing to accept; this just says so, once, with a smile. Closing it is
- * remembered only until the tab closes (in memory), because remembering it
- * any longer would need exactly the kind of storage it's joking about.
+ * nothing to accept; this just says so, once, with a smile.
+ *
+ * Once means once: closing it leaves one small note in this browser's own
+ * storage (not a cookie, never sent anywhere), so it doesn't come back after
+ * a refresh. The privacy page lists it. If storage is blocked (some private
+ * modes), it's remembered until the tab closes instead.
  */
+const KEY = 'redacty.cookie-note';
 let closedThisVisit = false;
+
+function wasClosed(): boolean {
+  if (closedThisVisit) return true;
+  try {
+    return localStorage.getItem(KEY) === 'closed';
+  } catch {
+    return false;
+  }
+}
 
 export function CookieNote() {
   const [open, setOpen] = useState(false);
@@ -14,7 +27,7 @@ export function CookieNote() {
   // It turns up once the visitor starts reading down the page, never over
   // the drop box they came for.
   useEffect(() => {
-    if (closedThisVisit) return;
+    if (wasClosed()) return;
     const onScroll = () => {
       if (window.scrollY > window.innerHeight * 0.6) {
         setOpen(true);
@@ -28,6 +41,11 @@ export function CookieNote() {
   if (!open) return null;
   const close = () => {
     closedThisVisit = true;
+    try {
+      localStorage.setItem(KEY, 'closed');
+    } catch {
+      /* storage blocked: remembered for this visit only */
+    }
     setOpen(false);
   };
 
@@ -35,7 +53,9 @@ export function CookieNote() {
     <aside
       aria-label="About cookies"
       data-testid="cookie-note"
-      className="cookie-in fixed inset-x-3 bottom-3 z-40 rounded-xl bg-cream p-4 text-case-ink shadow-[0_18px_48px_rgb(0_0_0/0.5)] sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[360px]"
+      // A tap anywhere on it closes it; the button is there for keyboards and screen readers.
+      onClick={close}
+      className="cookie-in fixed cursor-pointer inset-x-3 bottom-3 z-40 rounded-xl bg-cream p-4 text-case-ink shadow-[0_18px_48px_rgb(0_0_0/0.5)] sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[360px]"
     >
       <div className="flex gap-3">
         <CookieIcon />
@@ -44,14 +64,19 @@ export function CookieNote() {
           <p className="mt-1.5 text-[15px] leading-snug">
             We don't use cookies, so there's nothing to accept. We like ours dunked in a milkshake, not stuffed in your browser.
           </p>
-          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">We won't even remember you closed this. That would need a cookie.</p>
+          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">Closing it leaves one tiny note in your browser so it won't pop up again. Still not a cookie.</p>
         </div>
       </div>
-      <div className="mt-3 flex justify-end">
-        <button type="button" onClick={close} className="rounded-md bg-case-ink px-4 py-2 text-[15px] font-bold text-cream hover:brightness-125">
-          Fair enough
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          close();
+        }}
+        className="mt-4 block w-full rounded-lg bg-case-ink py-3 text-[16px] font-bold text-cream hover:brightness-125"
+      >
+        Fair enough
+      </button>
     </aside>
   );
 }

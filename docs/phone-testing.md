@@ -32,15 +32,17 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 | # | Do this | You should see |
 |---|---------|----------------|
 | 1 | Open the site | "Share what's needed. Nothing more.", one big "Choose a PDF" box, no sideways scrolling |
-| 2 | Tap "sample payslip" | The payslip opens; "Review" at the bottom shows a red 10 |
-| 3 | Tap Review, then "Redact all 10", then the tick (top right) | 10 black boxes on the page |
-| 4 | Drag a finger sideways across "Senior Associate" (no mode to switch on) | A new box appears; the count goes to 11 |
-| 4b | Swipe up and down on the page itself | The pages scroll; nothing is drawn. The pill at the top right shows the page you're on; tap it to jump to a page |
+| 2 | Tap "sample payslip" | The payslip opens. Top bar: Undo and Redo on the left; Review (red 10) and the gold download icon on the right. Tools at the bottom |
+| 3 | Tap Review | The page scrolls to the first suggestion and outlines it; a card at the bottom says what it is, "1 of 10" |
+| 3b | Tap "Black it out", then "Keep visible", then swipe the card sideways | Each choice moves to the next one; the page follows the card. Then tap "Redact all" and the tick |
+| 4 | Drag a finger sideways across "Senior Associate" (no mode to switch on) | A new box appears |
+| 4b | Swipe up and down on the page itself | The pages scroll; nothing is drawn |
 | 4c | Tap the new box, then tap an empty part of the page | The box gets handles and a ×; the tap elsewhere lets it go |
-| 5 | Tap Undo (bottom left) | The box you drew disappears |
-| 6 | Swipe the tool strip above the bottom bar | Add box, Clear all, then Rotate left/right, Black out page, Clear page, Remove page, each with a label |
-| 7 | Tap Export, then "Create redacted PDF" | Three steps tick off, then "Your document is ready to share." with 6 of 6 checks passed |
-| 8 | Nothing to tap: the file saves itself once the checks pass. Swipe the preview sideways | The file lands in your phone's Downloads; the preview pages slide left and right. Open the file and try to select text: nothing |
+| 5 | Tap Undo (top left), then Redo | The box disappears, then comes back |
+| 6 | Swipe the tool strip at the bottom | Add box and Clear all, then Rotate left/right and Black out page. One remove choice only |
+| 6b | Open a PDF with several pages and tap "Page 1 of N" above the tools | Pages slide up: "Go to page" box, the pages in a row, and "Remove page 1". Type a number and Go |
+| 7 | Tap the gold download icon, then "Create redacted PDF" | Three steps tick off, then "Ready to share" |
+| 8 | Nothing to tap: the file saves itself. Scroll down the pages; tap the 6/6 shield, then the share icon | The file is in Downloads; the pages scroll down; the report opens full screen; share opens the phone's share menu |
 | 9 | Open a scan (Adobe Scan or a photo PDF of a fake document) | "Reading text in images" progress, then suggestions marked "read from an image" |
 | 10 | Turn on airplane mode after the page loads, then repeat 2 to 8 | Everything still works |
 | 11 | Rotate the phone | The page re-fits the screen |

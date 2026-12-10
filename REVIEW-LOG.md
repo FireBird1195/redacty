@@ -158,3 +158,12 @@ Maker's feedback after using the live site on a phone (inspired by how Adobe Sca
 - A small cookie note on the home page says there's no cookie banner because there are no cookies. Closing it is remembered in memory only.
 - Fix found on the way: the current-page tracker never started watching pages on first load (it ran before the pages existed), so scrolling didn't update the page number until something else re-rendered. It now starts once the pages are laid out.
 - Tests: new browser tests for the sideways draw, swipe to scroll, tap to select and let go, the page pill (jump and follow scroll), the bottom bar order, the swipeable preview and auto-save, and the cookie note (shows on scroll, sets no cookie, stores nothing).
+
+### Phone redesign, part 2 (11 Dec 2026)
+
+- Top bar on phones: Undo and Redo top left; Review and Export (download icon) top right. The bottom bar is gone; the tools sit at the bottom, by the thumb.
+- Page picker above the tools ("Page 2 of 5", arrows either side). Tapping it slides up a "Go to page" box, the pages in a row, and the one Remove page / Put back button. Clear page and Remove page left the phone tool strip, so it has one remove choice (Clear all).
+- Review on phones goes one suggestion at a time: the page scrolls to it and outlines it, a card says what it is with "Keep visible" and "Black it out", and the card swipes to the next. "Redact all" and the full list are still one tap away.
+- Finished screen on phones: one compact row (back, "Ready to share", a 6/6 shield that opens the report full screen, a share icon, a download icon); the pages scroll down. Send it is now one share icon everywhere: the phone's own share menu, or on computers a small menu of WhatsApp, Gmail, Email.
+- Cookie note: closes with a tap anywhere and has a full-width button. It now stays closed after a refresh, which needs one key in the browser's own storage (`redacty.cookie-note`, never sent). The privacy page and policy now say so, and the test checks that this is the only thing stored and that there are still no cookies.
+- Footer: mail and LinkedIn icons only. Tab icon now matches the logo (Red + the dashed black bar), with PNG and Apple touch icons.

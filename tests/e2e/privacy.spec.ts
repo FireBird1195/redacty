@@ -125,6 +125,7 @@ test('a whole journey sends nothing anywhere, and breaks no security rule', asyn
   await page.getByRole('button', { name: 'Create redacted PDF' }).click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
+  await page.getByRole('button', { name: 'Send it' }).click();
   await page.getByTestId('share').getByRole('button', { name: 'Gmail' }).click();
 
   const origin = new URL(baseURL!).origin;

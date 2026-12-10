@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { openPdf, type OpenedPdf } from '../../pdf/load';
 import type { ExportResult } from '../../types/export';
@@ -22,13 +22,17 @@ interface Props {
 export function OutputPreview({ result, onBack }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
-  // On phones the report folds away, so the preview of the actual file gets the room.
-  const [reportOpen, setReportOpen] = useState(() => window.matchMedia('(min-width: 768px)').matches);
+  // On phones the report is behind an icon, so the preview of the actual file
+  // gets the screen. It opens by itself only when a check failed.
+  const [reportOpen, setReportOpen] = useState(() => !result.verification.passed);
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
+  // The last thing Send it did, and a counter so the same message shows again freshly.
+  const [shareHint, setShareHint] = useState<ReactNode>(null);
+  const [shareKey, setShareKey] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useFocusTrap(root, { onEscape: onBack });
+  useFocusTrap(root, { onEscape: () => (reportOpen && window.innerWidth < 768 ? setReportOpen(false) : onBack()) });
 
   useEffect(() => {
     let live = true;
@@ -115,51 +119,91 @@ export function OutputPreview({ result, onBack }: Props) {
 
   return (
     <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
-      <div className="ed-dark flex flex-wrap items-center gap-3 border-b border-black/40 bg-night px-4 py-3 sm:px-6">
-        <div className="mr-auto min-w-0">
-          {passed && <p className="tw-label text-gold">{saved ? 'Saved' : 'Case closed'}</p>}
-          <h2 className="text-lg font-bold tracking-[-0.012em]">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
-          <p className="truncate font-mono text-[13px] text-ink-2">
+      {/* Phones: one compact row (back, title, report, send, download), then
+          the pages, scrolling down. Larger screens: the same, with words. */}
+      <div className="ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-md:flex-nowrap max-md:gap-x-1.5 max-md:px-2 max-md:py-2 sm:px-6">
+        <button type="button" onClick={onBack} className={`${btn.quiet} order-first shrink-0 max-md:size-10 max-md:justify-center max-md:px-0 md:order-none`}>
+          <Icon name="chevronLeft" className="size-5 md:hidden" />
+          <span className="max-md:sr-only">Back to editing</span>
+        </button>
+        <div className="mr-auto min-w-0 max-md:flex-1 md:order-first">
+          {passed && <p className="tw-label text-gold max-md:hidden">{saved ? 'Saved' : 'Case closed'}</p>}
+          {passed ? (
+            // Phones show the short version; the heading's name stays the full sentence.
+            <h2 aria-label="Your document is ready to share." className="text-lg font-bold tracking-[-0.012em] max-md:text-[16px]">
+              <span className="max-md:hidden">Your document is ready to share.</span>
+              <span className="md:hidden">Ready to share</span>
+            </h2>
+          ) : (
+            <h2 className="text-lg font-bold tracking-[-0.012em] max-md:text-[16px] max-md:leading-snug">This file failed a safety check</h2>
+          )}
+          <p className="truncate font-mono text-[13px] text-ink-2 max-md:hidden">
             {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
-          {saved && (
-            <p role="status" className="fade-in mt-1 text-[14px] text-ink">
-              Sent to your browser&apos;s downloads as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
-              browser&apos;s downloads list<span className="max-md:hidden"> (Ctrl+J, or ⌘⇧J on a Mac)</span>.
-            </p>
-          )}
+          {/* What just happened: the save, or the last share. */}
+          <p role="status" data-testid="share-status" className="mt-1 text-[14px] text-ink empty:hidden max-md:text-[13px]">
+            {shareHint ? (
+              <span key={shareKey} className="fade-in inline-block">
+                {shareHint}
+              </span>
+            ) : (
+              saved && (
+                <span className="fade-in inline-block">
+                  Saved to your downloads<span className="max-md:hidden"> as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
+                  browser&apos;s downloads list (Ctrl+J, or ⌘⇧J on a Mac)</span>.
+                </span>
+              )
+            )}
+          </p>
         </div>
-        <button type="button" onClick={onBack} className={btn.quiet}>
-          Back to editing
+        {/* Phones: the report is an icon showing the score. */}
+        <button
+          type="button"
+          onClick={() => setReportOpen(true)}
+          aria-label={`${passedCount}/${checks.length} checks passed. Open the report`}
+          data-testid="report-button"
+          className={[
+            'inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] font-semibold tabular-nums ring-1 ring-inset md:hidden',
+            passed ? 'text-gold ring-chalk/25' : 'bg-error text-paper ring-error',
+          ].join(' ')}
+        >
+          <Icon name="shieldCheck" className="size-5" />
+          {passedCount}/{checks.length}
         </button>
         {passed && (
-          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 px-5`}>
-            <Icon name={saved ? 'check' : 'download'} className="size-[18px]" />
-            {saved ? 'Download again' : 'Download'}
+          <ShareBar
+            file={file}
+            onSave={() => !saved && download()}
+            onHint={(h) => {
+              setShareHint(h);
+              setShareKey((k) => k + 1);
+            }}
+          />
+        )}
+        {passed && (
+          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 shrink-0 px-5 max-md:w-10 max-md:px-0`}>
+            <Icon name="download" className="size-[18px]" />
+            <span className="max-md:sr-only">{saved ? 'Download again' : 'Download'}</span>
           </button>
         )}
-        {passed && <ShareBar file={file} onSave={() => !saved && download()} />}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
           aria-labelledby="report-title"
-          className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-manila-edge bg-manila px-4 py-2.5 sm:px-6 md:max-h-none md:w-[400px] md:border-r md:border-b-0 md:py-6"
+          className={[
+            'overflow-y-auto bg-manila md:static md:block md:w-[400px] md:shrink-0 md:border-r md:border-manila-edge md:px-6 md:py-6',
+            reportOpen ? 'fade-in fixed inset-0 z-50 block px-4 pb-6' : 'hidden',
+          ].join(' ')}
           data-testid="verification"
         >
-          <button
-            type="button"
-            onClick={() => setReportOpen((o) => !o)}
-            aria-expanded={reportOpen}
-            aria-controls="report-body"
-            className="flex w-full items-center justify-between gap-3 py-1 text-left font-mono text-[14px] font-bold md:hidden"
-          >
-            <span className={passed ? 'text-pass' : 'text-error'}>
-              {passedCount} of {checks.length} checks passed
-            </span>
-            <span className="font-sans text-[13px] font-medium text-ink underline underline-offset-4">{reportOpen ? 'Hide report' : 'See report'}</span>
-          </button>
-          <div id="report-body" className={reportOpen ? 'mt-2 md:mt-0' : 'hidden md:block'}>
+          <div className="sticky top-0 z-10 -mx-4 mb-3 flex h-12 items-center justify-between border-b border-manila-edge bg-manila px-4 md:hidden">
+            <p className="font-semibold">Report</p>
+            <button type="button" onClick={() => setReportOpen(false)} aria-label="Done" className={`${btn.secondary} ${btn.small} w-11 justify-center bg-cream`}>
+              <Icon name="check" className="size-5" />
+            </button>
+          </div>
+          <div>
           {/* The report is a till receipt: each check prints in turn, then the stamp lands (peak-end). */}
           <div className="receipt relative bg-white px-4 pt-5 pb-7 font-mono text-[14px] shadow-[0_6px_16px_rgb(0_0_0/0.15)]">
             <h3 id="report-title" className="text-[13px] font-bold tracking-[0.16em] uppercase">
@@ -218,7 +262,7 @@ export function OutputPreview({ result, onBack }: Props) {
           )}
           </div>
         </section>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk max-md:snap-x max-md:snap-mandatory" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
           {previewFailed && (
             <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
               The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
@@ -226,17 +270,16 @@ export function OutputPreview({ result, onBack }: Props) {
             </p>
           )}
           {doc && column > 0 && (
-            // Phones: a carousel, one page at a time, swiped sideways. Larger screens: a column.
-            <div className="flex flex-col items-center gap-6 py-6 max-md:w-max max-md:flex-row max-md:items-start max-md:px-6 max-md:pt-3">
+            // Every page, one under the other, exactly as the recipient will see it.
+            <div className="flex flex-col items-center gap-6 py-6 max-md:gap-4 max-md:py-4">
               {doc.info.pages.map((p) => {
                 const scale = fitWidthScale(p, column);
                 const s = displayedSizePt(p);
                 return (
-                  <div key={p.index} className="max-md:shrink-0 max-md:snap-center">
+                  <div key={p.index}>
                     {doc.info.pages.length > 1 && (
                       <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase md:hidden">
                         Page {p.index + 1} of {doc.info.pages.length}
-                        {p.index === 0 && <span className="normal-case tracking-normal"> · swipe for more</span>}
                       </p>
                     )}
                     <div data-testid={`preview-page-${p.index + 1}`} className="shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
