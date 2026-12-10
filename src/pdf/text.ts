@@ -15,6 +15,8 @@ export interface TextRun {
   /** Approximate font size in points. */
   size: number;
   hasEOL: boolean;
+  /** OCR words are always separate words, however close their boxes are. */
+  isWord?: boolean;
 }
 
 /**

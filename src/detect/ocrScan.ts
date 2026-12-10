@@ -7,6 +7,7 @@ import type { DetectionCandidate } from '../types/detection';
 import type { PageInfo } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
 import { detectOnPage } from './match';
+import { prepareForOcr } from '../ocr/prepare';
 
 /** OCR works best around 300 DPI; we cap the image size to protect memory. */
 const OCR_DPI = 300;
@@ -24,6 +25,7 @@ export function wordsToRuns(words: OcrWord[], imageHeight: number, offsetX = 0, 
     box: { left: w.x0 + offsetX, right: w.x1 + offsetX, bottom: imageHeight - (w.y1 + offsetY), top: imageHeight - (w.y0 + offsetY) },
     size: Math.max(1, w.y1 - w.y0),
     hasEOL: w.endOfLine,
+    isWord: true,
   }));
 }
 
@@ -76,13 +78,19 @@ export async function ocrDetect(
         crop.width = sw;
         crop.height = sh;
         crop.getContext('2d')!.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        const prepared = prepareForOcr(crop);
         try {
-          const words = await recognizeWords(crop);
+          const raw = await recognizeWords(prepared.canvas);
+          // Back to the crop's own pixels if it was enlarged.
+          const k = prepared.scale;
+          const words = raw.map((w) => ({ ...w, x0: w.x0 / k, x1: w.x1 / k, y0: w.y0 / k, y1: w.y1 / k }));
           runs.push(...wordsToRuns(words, H, sx, sy));
           if (runs.length) runs[runs.length - 1].hasEOL = true;
         } finally {
           crop.width = 0;
           crop.height = 0;
+          prepared.canvas.width = 0;
+          prepared.canvas.height = 0;
         }
       }
       const view: [number, number, number, number] = [0, 0, W, H];

@@ -43,6 +43,8 @@ export interface DetectionCandidate {
   validation: ValidationLevel;
   /** Found by reading an image with OCR. OCR can misread characters. */
   fromImage?: boolean;
+  /** Evidence label when the category's usual one doesn't apply. */
+  evidence?: string;
 }
 
 export type PageTextStatus = 'has-text' | 'no-text' | 'error';

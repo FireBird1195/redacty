@@ -24,9 +24,10 @@ interface RawMatch {
 }
 
 /** Runs every rule over the page text; resolves overlaps by rule priority. */
-export function findMatches(text: string): RawMatch[] {
+export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatch[] {
   const all: RawMatch[] = [];
   for (const rule of RULES) {
+    if (rule.ocrOnly && !opts.ocr) continue;
     for (const m of text.matchAll(rule.pattern)) {
       // Context rules match "label + value" but only the value is sensitive.
       const [start, rawEnd] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
@@ -108,12 +109,15 @@ export function detectOnPage(
   makeId: () => string = () => crypto.randomUUID(),
 ): DetectionCandidate[] {
   const { text, sources } = buildPageText(runs);
-  return findMatches(text).map((m) => ({
+  // Text read from images gets extra rules that forgive look-alike characters.
+  const ocr = runs.some((r) => r.isWord);
+  return findMatches(text, { ocr }).map((m) => ({
     id: makeId(),
     page,
     category: m.rule.category,
     matchedText: m.text.replace(/\n/g, ''),
     rects: matchToRects(sources, m.start, m.end, runs, view),
     validation: m.validation,
+    ...(m.rule.evidence ? { evidence: m.rule.evidence } : {}),
   }));
 }

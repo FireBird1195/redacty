@@ -57,7 +57,8 @@ export function buildPageText(runs: TextRun[]): PageText {
       } else {
         // On the same line: insert a space only for a visible gap.
         const gap = run.box.left - prev.box.right;
-        if (gap > 0.15 * Math.max(prev.size, run.size) && lastChar !== ' ' && run.str[0] !== ' ') push(' ', null);
+        const separate = run.isWord || gap > 0.15 * Math.max(prev.size, run.size);
+        if (separate && lastChar !== ' ' && run.str[0] !== ' ') push(' ', null);
       }
     }
     for (let i = 0; i < run.str.length; i++) push(normalizeChar(run.str[i]), { run: r, index: i });

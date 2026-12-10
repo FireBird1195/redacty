@@ -276,6 +276,7 @@ function SuggestionRow(props: {
 }
 
 function badgeText(c: DetectionCandidate): string {
+  if (c.evidence) return c.evidence;
   if (c.category === 'barcode') return 'Code decoded';
   if (c.category === 'image') return 'Image area';
   if (c.validation === 'format-and-checksum') return 'Format + checksum';
@@ -283,6 +284,7 @@ function badgeText(c: DetectionCandidate): string {
 }
 
 function badgeTitle(c: DetectionCandidate): string {
+  if (c.evidence) return 'A line of capitalised words read from an image, like a name printed on an ID card. Check it.';
   if (c.category === 'barcode') return 'A code was read here. Codes can hold personal details even when the visible text is hidden.';
   if (c.category === 'image') return 'An image is drawn here. Photos, signatures and stamps often identify a person.';
   if (c.validation === 'format-and-checksum') return 'The format and built-in check digit both match. Still not proof that the number is real.';

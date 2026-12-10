@@ -476,6 +476,17 @@ async function main() {
     await save(doc, '22-hidden-text-tricks.pdf');
   }
 
+  // 23. Photocopied ID card on a scanned page: greyscale, patterned
+  //     background, noise, blur, small on the page, bilingual labels.
+  //     Built by scripts/make-photocopied-card.py. For OCR robustness tests.
+  {
+    const assets = join(dirname(fileURLToPath(import.meta.url)), 'assets');
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    const img = await doc.embedPng(readFileSync(join(assets, 'photocopied-id-card-page.png')));
+    doc.addPage(A4).drawImage(img, { x: 0, y: 0, width: A4[0], height: A4[1] });
+    await save(doc, '23-photocopied-id-card.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

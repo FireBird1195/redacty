@@ -53,3 +53,37 @@ describe('trailing punctuation', () => {
     expect(found('Held in the Single Name of ASHA TESTUSER. Thank you')).toContainEqual(['name', 'ASHA TESTUSER']);
   });
 });
+
+import { ocrAadhaar, ocrPan } from '../../src/detect/rules';
+import { findMatches as fm } from '../../src/detect/match';
+
+describe('OCR look-alike characters', () => {
+  it('fixes letters and digits by their position in a PAN', () => {
+    expect(ocrPan('ABCPTl234Q')).toBe('ABCPT1234Q');
+    expect(ocrPan('A8CPT12S4Q')).toBe('ABCPT1254Q');
+    expect(ocrPan('ABCPT1234')).toBeNull();
+  });
+  it('fixes look-alikes in an Aadhaar number and still checks its checksum', () => {
+    expect(ocrAadhaar('Z345 6789 O124')).toBe('234567890124');
+    expect(ocrAadhaar('Z345 6789 O125')).toBeNull();
+  });
+  it('only applies to text read from images', () => {
+    expect(fm('ID ABCPTl234Q').map((m) => m.rule.category)).toEqual([]);
+    expect(fm('ID ABCPTl234Q', { ocr: true }).map((m) => [m.rule.category, m.text])).toEqual([['pan', 'ABCPTl234Q']]);
+  });
+  it('finds a capitalised name line on a card when the label is unreadable, but not card headings', () => {
+    const text = 'INCOME TAX DEPARTMENT\nGOVT OF INDIA\nABCPT1234Q\nASHA TESTUSER 1\nDate of Birth\n14/08/1995\n';
+    const got = fm(text, { ocr: true }).map((m) => [m.rule.category, m.text]);
+    expect(got).toContainEqual(['name', 'ASHA TESTUSER']);
+    expect(got).not.toContainEqual(['name', 'INCOME TAX DEPARTMENT']);
+    expect(got).not.toContainEqual(['name', 'GOVT OF INDIA']);
+    expect(fm(text).map((m) => m.rule.category)).not.toContain('name');
+  });
+  it('accepts labels with words run together by OCR', () => {
+    expect(fm('Dateof Birth\n14/08/1995', { ocr: true }).map((m) => m.text)).toEqual(['14/08/1995']);
+    expect(fm('Year of Birth 1995-08-14').map((m) => m.rule.category)).toEqual(['dob']);
+  });
+  it('a PAN after "Permanent Account Number" is a PAN, not an account number', () => {
+    expect(fm('Permanent Account Number\nABCPT1234Q').map((m) => m.rule.category)).toEqual(['pan']);
+  });
+});

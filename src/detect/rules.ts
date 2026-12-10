@@ -2,6 +2,35 @@ import type { DetectionCategory, ValidationLevel } from '../types/detection';
 import { aadhaarValid, gstinValid, hasDigits, ibanValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
 
 /**
+ * OCR confuses letters and digits that look alike. Where the format says a
+ * position must be a digit (or a letter), we read the look-alike as such.
+ */
+const AS_DIGIT: Record<string, string> = { O: '0', o: '0', D: '0', Q: '0', I: '1', l: '1', i: '1', '|': '1', L: '1', Z: '2', z: '2', S: '5', s: '5', B: '8', G: '6', b: '6', T: '7', g: '9', q: '9' };
+const AS_LETTER: Record<string, string> = { '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '8': 'B', '6': 'G', '7': 'T', '4': 'A', '|': 'I' };
+const toDigit = (c: string) => AS_DIGIT[c] ?? c;
+const toLetter = (c: string) => (AS_LETTER[c] ?? c).toUpperCase();
+
+/** Reads a 10-character OCR token as a PAN, fixing look-alikes by position. */
+export function ocrPan(token: string): string | null {
+  const t = token.replace(/\s/g, '');
+  if (t.length !== 10) return null;
+  const fixed = [...t].map((c, i) => (i >= 5 && i <= 8 ? toDigit(c) : toLetter(c))).join('');
+  return new RegExp(`^[A-Z]{3}[${PAN_HOLDER_TYPES}][A-Z]\\d{4}[A-Z]$`).test(fixed) ? fixed : null;
+}
+
+/** Reads a 12-digit OCR token as an Aadhaar number, fixing look-alikes. */
+export function ocrAadhaar(token: string): string | null {
+  const fixed = [...token.replace(/[\s-]/g, '')].map(toDigit).join('');
+  return /^\d{12}$/.test(fixed) && aadhaarValid(fixed) ? fixed : null;
+}
+
+/** Values that a more specific rule (PAN, GSTIN, Aadhaar) should claim, even when they follow an "Account" label. */
+function isSpecificId(m: string): boolean {
+  const t = m.replace(/\s/g, '');
+  return new RegExp(`^[A-Z]{3}[${PAN_HOLDER_TYPES}][A-Z]\\d{4}[A-Z]$`).test(t) || gstinValid(t) || (/^\d{12}$/.test(t) && aadhaarValid(t));
+}
+
+/**
  * Detection rules: deterministic patterns plus validation, run locally.
  *
  * Regex in one line: a pattern language for text. \d is a digit, [A-Z] an
@@ -23,11 +52,16 @@ export interface Rule {
    * the match is the label ("Date of Birth:") that must NOT be redacted.
    */
   group?: number;
+  /** Only for text read by OCR, where letters are often misread (O/0, S/5, I/1). */
+  ocrOnly?: boolean;
+  /** Short evidence label shown on the suggestion, when the category's default would be wrong. */
+  evidence?: string;
 }
 
 const MONTHS = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
-const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|[Dd]ate of [Bb]irth|DATE OF BIRTH|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
+// Spaces between the words are optional because OCR often merges them ("Dateof Birth").
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR) ?(?:of|OF) ?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
 
 /** A plausible calendar date: day 1-31, month 1-12, year 1900-2100 (numeric forms). */
 export function plausibleDate(s: string): boolean {
@@ -49,13 +83,18 @@ export function plausibleDate(s: string): boolean {
 const NOT_NAME_WORDS = new Set(
   'name date birth father mother spouse signature permanent account number income tax department government india card address gender male female dob of the and'.split(' '),
 );
-const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME)|पिता का नाम|नाम`;
+const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|पिता का नाम|नाम`;
 // A word, or an initial like "A." — so a full stop ends the name instead of
 // pulling in the next sentence.
 const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
 const NAME_VALUE = `${NAME_WORD}(?: ${NAME_WORD}){1,4}`;
 
 const SEP = '[ -]?';
+
+/** Words printed on ID cards and forms that are not people's names. */
+const CARD_WORDS = new Set(
+  'INCOME TAX DEPARTMENT GOVT GOVERNMENT OF INDIA PERMANENT ACCOUNT NUMBER CARD REPUBLIC ELECTION COMMISSION UNIQUE IDENTIFICATION AUTHORITY MALE FEMALE DRIVING LICENCE LICENSE PASSPORT SIGNATURE DATE BIRTH NAME FATHER FATHERS MOTHER ADDRESS THE AND DOB YEAR VALID TILL ISSUE ISSUED BANK STATEMENT TOTAL BALANCE PAN QR CODE AADHAAR VID ENROLMENT HELP CONTACT SECURITIES LIMITED LTD PVT PRIVATE NSDL CDSL DEMAT ACCOUNTS INSURANCE NONE WITH NATIONAL MUTUAL FUND FOLIOS FOLIO DETAILS TYPE POLICY POLICIES SINGLE'.split(' '),
+);
 
 /** Edges: not glued to other letters or digits. */
 const L = '(?<![A-Za-z0-9])';
@@ -190,7 +229,8 @@ export const RULES: Rule[] = [
     category: 'name',
     // A capitalised name right after a "Name" label, e.g. "Employee name: Asha
     // Testuser" or a bilingual card label "नाम / Name" with the name below it.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*\\n?[ \\t]*(${NAME_VALUE})`, 'gd'),
+    // A short junk line between label and value (OCR reads card borders as "|") is allowed.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*(${NAME_VALUE})`, 'gd'),
     group: 1,
     validate: (m) => {
       const words = m.toLowerCase().split(/\s+/);
@@ -257,7 +297,7 @@ export const RULES: Rule[] = [
     category: 'demat',
     pattern: labelled(CLIENT_LABELS, ID_VALUE),
     group: 1,
-    validate: (m) => (hasDigits(m, 4) ? 'format-only' : null),
+    validate: (m) => (hasDigits(m, 4) && !isSpecificId(m) ? 'format-only' : null),
     // A label is stronger evidence than a shape, so labelled numbers win over
     // shape-only rules like cards (a bank account can pass the card checksum).
     priority: 0.8,
@@ -266,7 +306,7 @@ export const RULES: Rule[] = [
     category: 'account_id',
     pattern: labelled(ACCOUNT_LABELS, ID_VALUE),
     group: 1,
-    validate: (m) => (hasDigits(m, 4) ? 'format-only' : null),
+    validate: (m) => (hasDigits(m, 4) && !isSpecificId(m) ? 'format-only' : null),
     priority: 0.9,
   },
   {
@@ -299,5 +339,37 @@ export const RULES: Rule[] = [
     pattern: /(?<![\d.,/-])\d{9,18}(?![\d.,/-])/g,
     validate: (m) => (/^(\d)\1+$/.test(m) ? null : 'format-only'),
     priority: 20,
+  },
+  {
+    category: 'pan',
+    // OCR only: a 10-character token that is a PAN once look-alikes are fixed.
+    pattern: /(?<![A-Za-z0-9|])[A-Za-z0-9|]{5} ?[A-Za-z0-9|]{4} ?[A-Za-z0-9|](?![A-Za-z0-9|])/g,
+    validate: (m) => (ocrPan(m) && !/^[A-Z]{3}[A-Z]{2}\d{4}[A-Z]$/.test(m.replace(/\s/g, '')) ? 'format-only' : null),
+    priority: 3.1,
+    ocrOnly: true,
+  },
+  {
+    category: 'aadhaar',
+    // OCR only: 12 digits in 4-4-4 groups, with look-alike letters read as digits.
+    pattern: /(?<![A-Za-z0-9|])[0-9OoDQIl|ZSBG]{4}[ -]?[0-9OoDQIl|ZSBG]{4}[ -]?[0-9OoDQIl|ZSBG]{4}(?![A-Za-z0-9|])/g,
+    validate: (m) => (ocrAadhaar(m) ? 'format-and-checksum' : null),
+    priority: 2.1,
+    ocrOnly: true,
+  },
+  {
+    category: 'name',
+    // OCR only: on ID cards the "Name" label is often unreadable (small,
+    // bilingual, patterned background), but the name itself is a line of 2-4
+    // capitalised words. Card headings are excluded.
+    pattern: /(?<=^|\n)[ \t]*([A-Z]{2,}(?: [A-Z]{1,}\.?){1,3})[ \t]*[^A-Za-z\n]{0,3}(?=\n|$)/gd,
+    group: 1,
+    validate: (m) => {
+      const words = m.replace(/\./g, '').split(' ');
+      if (words.some((w) => CARD_WORDS.has(w))) return null;
+      return words.filter((w) => w.length >= 2).length >= 2 ? 'format-only' : null;
+    },
+    priority: 8.5,
+    ocrOnly: true,
+    evidence: 'Capitals on a card',
   },
 ];

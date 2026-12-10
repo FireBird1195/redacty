@@ -46,3 +46,15 @@ test('scanned payslip: OCR finds identifiers on a page with no text layer', asyn
   // Decoys still rejected when read by OCR.
   await expect(panel.locator('[data-testid=suggestion]', { hasText: '1112' })).toHaveCount(0);
 });
+
+test('photocopied ID card with bilingual labels: OCR finds the PAN, name and date of birth', async ({ page }) => {
+  await openFixture(page, '23-photocopied-id-card.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
+  await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
+  const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'Read from image' });
+  await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
+  await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
+  await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
+});
