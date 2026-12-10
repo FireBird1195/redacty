@@ -448,6 +448,34 @@ async function main() {
     await save(doc, '21-investment-statement.pdf');
   }
 
+  // 22. Hidden-text tricks: secrets a viewer doesn't show but a copy/paste or
+  //     a text extractor would find. The export must remove every one, even
+  //     though the user never drew a box over them (they can't see them).
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Hidden text tricks (fake data)', bold);
+    page.drawText('This page looks almost empty. It is not.', { x: 50, y: 720, size: 12, font });
+    // a) White text on a white page.
+    page.drawText(`HIDDEN-WHITE ${FAKE.pan}`, { x: 50, y: 600, size: 12, font, color: rgb(1, 1, 1) });
+    // b) Text covered by a black rectangle (the classic failed redaction).
+    page.drawText(`HIDDEN-UNDER-BOX ${FAKE.aadhaar}`, { x: 50, y: 560, size: 12, font });
+    page.drawRectangle({ x: 45, y: 552, width: 260, height: 22, color: rgb(0, 0, 0) });
+    // c) Text with rendering mode 3 (invisible), as OCR layers use.
+    const fontKey = page.node.newFontDictionary(font.name, font.ref);
+    const raw = doc.context.flateStream(`BT /${fontKey.asString().slice(1)} 12 Tf 3 Tr 50 520 Td (HIDDEN-INVISIBLE ${FAKE.email}) Tj ET`);
+    page.node.addContentStream(doc.context.register(raw));
+    // d) Text placed outside the visible page (CropBox).
+    page.drawText(`HIDDEN-OFFPAGE ${FAKE.phoneIndia}`, { x: 50, y: 900, size: 12, font });
+    // e) Tiny 0.5 pt text.
+    page.drawText(`HIDDEN-TINY ${FAKE.creditCard}`, { x: 50, y: 480, size: 0.5, font });
+    // f) An orphan object nobody points to (like an old revision left by an incremental save).
+    doc.context.register(doc.context.obj({ Leftover: PDFString.of(`HIDDEN-ORPHAN ${FAKE.ssnUs}`) }));
+    // g) Custom document info entry.
+    (doc as unknown as { getInfoDict(): { set(k: PDFName, v: PDFString): void } }).getInfoDict().set(PDFName.of('Secret'), PDFString.of(`HIDDEN-INFO ${FAKE.name}`));
+    await save(doc, '22-hidden-text-tricks.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

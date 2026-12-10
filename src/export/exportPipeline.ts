@@ -1,3 +1,4 @@
+import { findMatches } from '../detect/match';
 import { toCanvasPixels } from '../geometry/coords';
 import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
@@ -132,9 +133,24 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
 
   return {
     bytes,
-    fileName: o.fileName.replace(/\.pdf$/i, '') + '-redacted.pdf',
+    fileName: safeOutputName(o.fileName),
     pageCount: o.pages.length,
     minDpi: Number.isFinite(minDpi) ? minDpi : 0,
     verification,
   };
+}
+
+/**
+ * The output file's name. File names often carry the very details being
+ * redacted ("Asha_PAN_ABCPT1234Q.pdf"), so if the same detection rules find
+ * anything in the name, we use a neutral name instead.
+ */
+export function safeOutputName(original: string): string {
+  const base = original.replace(/\.pdf$/i, '');
+  const spaced = base.replace(/[_]+/g, ' ');
+  if (findMatches(spaced).length > 0 || findMatches(base).length > 0) return 'redacted-document.pdf';
+  // Keep it a plain, portable file name.
+  // oxlint-disable-next-line no-control-regex -- control characters are exactly what we strip
+  const clean = base.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[-\s]+|[-\s]+$/g, '').slice(0, 120) || 'document';
+  return `${clean}-redacted.pdf`;
 }

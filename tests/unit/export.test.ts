@@ -28,3 +28,18 @@ describe('structure scan ignores binary image data', () => {
     expect(withoutStreams('<< /Length 3 >>\nstream\n/JS\nendstream')).toBe('<< /Length 3 >>\nstream endstream');
   });
 });
+
+import { safeOutputName } from '../../src/export/exportPipeline';
+
+describe('safeOutputName', () => {
+  it('keeps ordinary names', () => {
+    expect(safeOutputName('Payslip March.pdf')).toBe('Payslip March-redacted.pdf');
+  });
+  it('drops names that carry an identifier', () => {
+    expect(safeOutputName('Asha_PAN_ABCPT1234Q.pdf')).toBe('redacted-document.pdf');
+    expect(safeOutputName('statement_9876543210.PDF')).toBe('redacted-document.pdf');
+  });
+  it('removes characters that are not allowed in file names', () => {
+    expect(safeOutputName('a/b:c*?.pdf')).toBe('a-b-c-redacted.pdf');
+  });
+});
