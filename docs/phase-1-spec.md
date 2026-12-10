@@ -93,6 +93,7 @@ Empty state for the home page: drop zone, a three-step explanation ("Upload, rev
 
 ### P1 (after P0 passes)
 - Custom keyword redaction across all pages (proposed first P1, as it reuses text extraction)
+- Remember my boxes (opt-in): store box positions plus a file fingerprint (hash) on the device, offer to restore them when the same PDF is reopened, Forget button, 7-day expiry. The document itself is never stored.
 - Offline support via service worker (installable PWA)
 - Verification test mode (load a built-in synthetic PDF and watch it get redacted)
 - More identifiers: GSTIN, IFSC + bank account, passport, voter ID
@@ -379,3 +380,4 @@ The original PDF bytes, extracted text, rendered page images, detected identifie
 - 2026-12-10: No collection of user document data. Learning loop is an optional "What did we miss?" category report with no content.
 - 2026-12-10: Hosting is open. Leaning Cloudflare Pages (supports real security headers); confirm in Phase 6.
 - 2026-12-10: pdf-lib replaced by its maintained fork @cantoo/pdf-lib (upstream's last release was 2022).
+- 2026-12-10: Reopen support = save boxes only (opt-in, P1). Never store the PDF itself.
