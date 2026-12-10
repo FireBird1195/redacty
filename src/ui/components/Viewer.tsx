@@ -378,11 +378,20 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     <div className="flex min-h-0 flex-1 flex-col bg-paper">
       {/* Top bar: which file, which page, and the way out. Export is the
           main action, so it sits where the eye ends; Close is a separate X at
-          the far edge, away from the logo, which is not a button here. */}
+          the far edge. */}
       <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
-        <span className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
+        {/* The logo goes home, like on any site. With unsaved work it asks first
+            (the same question as Close), so a stray click can't lose boxes. */}
+        <button
+          type="button"
+          onClick={requestClose}
+          aria-label="Redacty home page"
+          data-tip="Home"
+          data-tip-align="start"
+          className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block"
+        >
           <Wordmark />
-        </span>
+        </button>
         <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
           {info.fileName}
         </p>

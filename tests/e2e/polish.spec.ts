@@ -67,7 +67,7 @@ test('remember my boxes: off by default; when on, the same file offers to restor
   await expect(page.getByTestId('restore-banner')).toHaveCount(0);
 });
 
-test('closing with unsaved boxes asks first; the logo is not a way out', async ({ page }) => {
+test('closing with unsaved boxes asks first, and the logo does too', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
   await panel.getByRole('button', { name: 'Redact all 7' }).click();
@@ -80,9 +80,8 @@ test('closing with unsaved boxes asks first; the logo is not a way out', async (
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
 
-  // The logo is just a logo in the editor, so a stray click can't throw work away.
-  await expect(page.getByRole('button', { name: /start over/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  // The logo goes home too, but asks first while there is unsaved work.
+  await page.getByRole('button', { name: 'Redacty home page' }).click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('box-count')).toHaveText('7 boxes');
@@ -103,4 +102,11 @@ test('next finding jumps to it and highlights it', async ({ page }) => {
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
   await expect(panel.getByTestId('findings-summary')).toContainText('1 marked');
   await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');
+});
+
+test('with no work yet, the logo goes straight to the home page', async ({ page }) => {
+  await openFixture(page, '01-one-page-text.pdf');
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Redacty home page' }).click();
+  await expect(page.getByRole('heading', { name: 'Black it out. For real.' })).toBeVisible();
 });
