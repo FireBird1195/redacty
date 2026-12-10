@@ -1,0 +1,41 @@
+import type { PageIndex } from './pdf';
+import type { NormalizedRect } from './redaction';
+
+export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us';
+
+/**
+ * How much evidence we have. Never "verified": a matching format or checksum
+ * does not prove an identifier is real or belongs to anyone.
+ */
+export type ValidationLevel = 'format-only' | 'format-and-checksum';
+
+export interface DetectionCandidate {
+  id: string;
+  page: PageIndex;
+  category: DetectionCategory;
+  /** The matched text, kept in memory only so the user can judge it. Never logged or sent. */
+  matchedText: string;
+  /** One identifier can span several text pieces or lines, so several rects. */
+  rects: NormalizedRect[];
+  validation: ValidationLevel;
+}
+
+export type PageTextStatus = 'has-text' | 'no-text' | 'error';
+
+export interface ScanResult {
+  candidates: DetectionCandidate[];
+  /** Per page, whether text could be read. 'no-text' usually means a scan. */
+  pageText: PageTextStatus[];
+}
+
+export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
+  pan: 'PAN',
+  aadhaar: 'Aadhaar number',
+  phone_in: 'Indian phone number',
+  email: 'Email address',
+  credit_card: 'Card number',
+  ssn_us: 'US Social Security number',
+};
+
+/** Display order: Indian identifiers first, as agreed in Phase 1. */
+export const CATEGORY_ORDER: DetectionCategory[] = ['pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us'];

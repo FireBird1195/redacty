@@ -2,12 +2,16 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedRect, type Point } from '../../geometry/coords';
 import type { PageInfo } from '../../types/pdf';
 import type { NormalizedRect, RedactionRect } from '../../types/redaction';
+import type { DetectionCandidate } from '../../types/detection';
+import { CATEGORY_LABELS } from '../../types/detection';
 
 interface Props {
   page: PageInfo;
   boxes: RedactionRect[];
   selectedId: string | null;
   drawMode: boolean;
+  /** Pending suggestions, shown as dashed outlines so the user can see what was found. */
+  suggestions?: DetectionCandidate[];
   onAdd: (rect: NormalizedRect) => void;
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
@@ -28,7 +32,7 @@ const MIN_BOX_CSS_PX = 4;
  * In draw mode we set `touch-action: none`, which tells mobile browsers
  * "a finger drag here draws, it does not scroll the page".
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, onAdd, onSelect, onDelete }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], onAdd, onSelect, onDelete }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
@@ -87,6 +91,20 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, onAdd, onSel
         if (!drawMode && e.target === layer.current) onSelect(null);
       }}
     >
+      {suggestions.flatMap((c) =>
+        c.rects.map((rect, i) => {
+          const d = toDisplayedRect(rect, page.rotation);
+          return (
+            <div
+              key={`${c.id}-${i}`}
+              data-testid="suggestion-outline"
+              title={`Suggested: ${CATEGORY_LABELS[c.category]}`}
+              className="pointer-events-none absolute rounded-sm border-2 border-dashed border-amber-500 bg-amber-300/25"
+              style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
+            />
+          );
+        }),
+      )}
       {boxes.map((b, i) => {
         const d = toDisplayedRect(b.rect, page.rotation);
         const selected = b.id === selectedId;

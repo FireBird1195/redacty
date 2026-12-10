@@ -1,0 +1,67 @@
+/**
+ * Checksum validators. A checksum is a digit calculated from the other digits,
+ * built into some identifiers so typos can be caught. If the maths doesn't
+ * work out, the number is almost certainly not a real identifier of that type.
+ * If it does work out, that's evidence, not proof: random numbers pass by chance
+ * (1 in 10 for both checks here).
+ */
+
+const digitsOnly = (s: string) => s.replace(/\D/g, '');
+
+/** Luhn check, used by payment card numbers. */
+export function luhnValid(input: string): boolean {
+  const digits = digitsOnly(input);
+  if (digits.length < 12) return false;
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = Number(digits[i]);
+    if (double) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+// Verhoeff algorithm tables (dihedral group D5), used by Aadhaar.
+const D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+const P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+/** Verhoeff check over a full number including its check digit. */
+export function verhoeffValid(input: string): boolean {
+  const digits = digitsOnly(input);
+  if (digits.length === 0) return false;
+  let c = 0;
+  const rev = digits.split('').reverse();
+  for (let i = 0; i < rev.length; i++) c = D[c][P[i % 8][Number(rev[i])]];
+  return c === 0;
+}
+
+/**
+ * Aadhaar: 12 digits, first digit 2-9, valid Verhoeff check digit.
+ * Also rejects all-same digits (like 2222 2222 2222), which are placeholders.
+ */
+export function aadhaarValid(input: string): boolean {
+  const d = digitsOnly(input);
+  return d.length === 12 && /^[2-9]/.test(d) && !/^(\d)\1{11}$/.test(d) && verhoeffValid(d);
+}
+
+/**
+ * PAN structure: AAAAA9999A. The 4th letter is the holder type:
+ * P person, C company, H Hindu undivided family, F firm, A association,
+ * T trust, B body of individuals, L local authority, J artificial juridical
+ * person, G government. PAN has no public checksum.
+ */
+export const PAN_HOLDER_TYPES = 'PCHFATBLJG';

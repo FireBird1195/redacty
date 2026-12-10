@@ -5,6 +5,9 @@ import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
+import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
+import { useScan } from '../../state/useScan';
+import type { DetectionCandidate } from '../../types/detection';
 import {
   boxesOnPage,
   canRedo,
@@ -40,6 +43,32 @@ export function Viewer({ doc, onClose }: Props) {
   // Mouse users start in draw mode. Touch users start in scroll mode, because
   // in draw mode a finger drag draws instead of scrolling.
   const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
+
+  // Automatic suggestions. A suggestion counts as accepted while any box made
+  // from it exists, so undo/redo and deleting boxes keep the panel in sync.
+  const scan = useScan(proxy);
+  const [rejected, setRejected] = useState<Set<string>>(() => new Set());
+  const [panelOpen, setPanelOpen] = useState(false);
+  const acceptedIds = new Set(redactions.present.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
+  const statusOf = (c: DetectionCandidate): CandidateStatus =>
+    acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
+  const candidates = scan.status === 'done' ? scan.result.candidates : [];
+  const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
+
+  function accept(list: DetectionCandidate[]) {
+    // One undo step for the whole batch.
+    edit({
+      type: 'addMany',
+      rects: list.flatMap((c) =>
+        c.rects.map((rect) => ({ id: crypto.randomUUID(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })),
+      ),
+    });
+    setRejected((prev) => {
+      const next = new Set(prev);
+      list.forEach((c) => next.delete(c.id));
+      return next;
+    });
+  }
 
   // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
   // Delete/Backspace removes the selected box, Escape deselects.
@@ -192,11 +221,21 @@ export function Viewer({ doc, onClose }: Props) {
         >
           Clear all
         </button>
+        <button
+          type="button"
+          onClick={() => setPanelOpen((o) => !o)}
+          aria-expanded={panelOpen}
+          aria-controls="suggestions"
+          className="rounded-md px-2 py-1.5 font-medium text-stone-800 ring-1 ring-amber-300 hover:bg-amber-50 md:hidden"
+        >
+          Suggestions{scan.status === 'done' ? ` (${pendingCount})` : '…'}
+        </button>
         <span className="ml-auto text-stone-500 tabular-nums" aria-live="polite" data-testid="box-count">
           {redactions.present.length === 1 ? '1 box' : `${redactions.present.length} boxes`}
         </span>
       </div>
 
+      <div className="relative flex min-h-0 flex-1">
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-stone-200/70" data-testid="page-scroller">
         {columnWidth > 0 && (
           <div className="flex w-max min-w-full flex-col items-center gap-4 py-4" style={{ paddingInline: SIDE_PADDING }}>
@@ -225,6 +264,7 @@ export function Viewer({ doc, onClose }: Props) {
                       boxes={boxesOnPage(redactions, page.index)}
                       selectedId={redactions.selectedId}
                       drawMode={drawMode}
+                      suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
                       onAdd={(rect) =>
                         edit({ type: 'add', rect: { id: crypto.randomUUID(), page: page.index, rect, source: 'manual' } })
                       }
@@ -237,6 +277,41 @@ export function Viewer({ doc, onClose }: Props) {
             })}
           </div>
         )}
+      </div>
+      <aside
+        id="suggestions"
+        aria-label="Suggested redactions"
+        className={[
+          'overflow-y-auto border-stone-200 bg-stone-50',
+          'md:static md:block md:w-80 md:shrink-0 md:border-l',
+          panelOpen
+            ? 'fixed inset-x-0 bottom-0 z-30 block max-h-[65vh] rounded-t-2xl border-t shadow-2xl'
+            : 'hidden',
+        ].join(' ')}
+      >
+        <div className="sticky top-0 flex justify-end bg-stone-50 md:hidden">
+          <button type="button" onClick={() => setPanelOpen(false)} className="px-4 py-2 text-sm text-stone-600">
+            Close
+          </button>
+        </div>
+        <SuggestionsPanel
+          scan={scan}
+          statusOf={statusOf}
+          onAccept={accept}
+          onReject={(c) => setRejected((prev) => new Set(prev).add(c.id))}
+          onRestore={(c) =>
+            setRejected((prev) => {
+              const next = new Set(prev);
+              next.delete(c.id);
+              return next;
+            })
+          }
+          onShow={(c) => {
+            goTo(c.page);
+            setPanelOpen(false);
+          }}
+        />
+      </aside>
       </div>
     </div>
   );

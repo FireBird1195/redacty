@@ -61,3 +61,14 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
   await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(before);
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
 });
+
+test('suggestions open as a bottom sheet on phones', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  const toggle = page.getByRole('button', { name: /Suggestions \(6\)/ });
+  await expect(toggle).toBeVisible();
+  await toggle.tap();
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Redact all 6' }).tap();
+  await expect(page.getByTestId('box-count')).toHaveText('6 boxes');
+});

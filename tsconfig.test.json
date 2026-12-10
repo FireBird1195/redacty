@@ -23,5 +23,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "tests/unit", "scripts/fixture-values.ts"]
+  "include": ["src", "tests/unit", "scripts/fixture-values.ts", "scripts/make-fixtures.ts"]
 }

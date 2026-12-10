@@ -1,0 +1,181 @@
+import { listPages } from '../../detect/scan';
+import type { ScanState } from '../../state/useScan';
+import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
+
+export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
+
+interface Props {
+  scan: ScanState;
+  statusOf: (c: DetectionCandidate) => CandidateStatus;
+  onAccept: (candidates: DetectionCandidate[]) => void;
+  onReject: (c: DetectionCandidate) => void;
+  onRestore: (c: DetectionCandidate) => void;
+  onShow: (c: DetectionCandidate) => void;
+}
+
+/**
+ * Review panel for automatic suggestions. Nothing is redacted until the user
+ * accepts it (Principle 5), and the copy never claims the document is clean.
+ */
+export function SuggestionsPanel({ scan, statusOf, onAccept, onReject, onRestore, onShow }: Props) {
+  if (scan.status === 'scanning') {
+    return (
+      <div role="status" aria-live="polite" className="flex items-center gap-3 p-4 text-sm text-stone-600">
+        <span className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900" />
+        Checking page {Math.min(scan.done + 1, scan.total)} of {scan.total} for sensitive details…
+      </div>
+    );
+  }
+  if (scan.status === 'error') {
+    return (
+      <p role="alert" className="m-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+        Automatic checking failed for this file. Please box sensitive areas yourself.
+      </p>
+    );
+  }
+
+  const { candidates, pageText } = scan.result;
+  const scanned = pageText.flatMap((s, i) => (s === 'has-text' ? [] : [i]));
+  const textPages = pageText.length - scanned.length;
+  const pending = candidates.filter((c) => statusOf(c) === 'pending');
+
+  return (
+    <div className="flex flex-col gap-3 p-4 text-sm" data-testid="suggestions-panel">
+      {scanned.length > 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200" data-testid="scan-warning">
+          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'}, so
+          we can't check {scanned.length === 1 ? 'it' : 'them'}. Please box sensitive areas yourself.
+        </p>
+      )}
+      {textPages > 0 && candidates.length === 0 && (
+        <p className="rounded-lg bg-stone-100 p-3 text-stone-800" data-testid="no-detections">
+          No sensitive data detected. Please box anything we missed.
+        </p>
+      )}
+
+      {candidates.length > 0 && (
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">
+            {candidates.length} {candidates.length === 1 ? 'suggestion' : 'suggestions'}
+          </h2>
+          {pending.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onAccept(pending)}
+              className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700"
+            >
+              Redact all {pending.length}
+            </button>
+          )}
+        </div>
+      )}
+
+      {CATEGORY_ORDER.map((category) => {
+        const items = candidates.filter((c) => c.category === category);
+        if (items.length === 0) return null;
+        const pendingHere = items.filter((c) => statusOf(c) === 'pending');
+        return (
+          <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`}>
+            <div className="mb-1 flex items-center justify-between">
+              <h3 className="font-medium text-stone-700">
+                {CATEGORY_LABELS[category]} <span className="text-stone-400">({items.length})</span>
+              </h3>
+              {pendingHere.length > 1 && (
+                <button type="button" onClick={() => onAccept(pendingHere)} className="text-xs font-medium text-stone-700 underline">
+                  Redact these {pendingHere.length}
+                </button>
+              )}
+            </div>
+            <ul className="flex flex-col gap-1.5">
+              {items.map((c) => (
+                <SuggestionRow
+                  key={c.id}
+                  c={c}
+                  status={statusOf(c)}
+                  onAccept={() => onAccept([c])}
+                  onReject={() => onReject(c)}
+                  onRestore={() => onRestore(c)}
+                  onShow={() => onShow(c)}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+
+      <p className="text-xs leading-relaxed text-stone-500">
+        Suggestions come from patterns checked on this device. Matching a format doesn't prove a number is real, and
+        some details can be missed, especially names, addresses and amounts. Review every page before exporting.
+      </p>
+    </div>
+  );
+}
+
+function SuggestionRow(props: {
+  c: DetectionCandidate;
+  status: CandidateStatus;
+  onAccept: () => void;
+  onReject: () => void;
+  onRestore: () => void;
+  onShow: () => void;
+}) {
+  const { c, status } = props;
+  return (
+    <li
+      data-testid="suggestion"
+      data-status={status}
+      data-category={c.category}
+      className={[
+        'rounded-lg p-2.5 ring-1',
+        status === 'accepted' ? 'bg-stone-900/5 ring-stone-300' : status === 'rejected' ? 'bg-white ring-stone-200 opacity-60' : 'bg-white ring-amber-300',
+      ].join(' ')}
+    >
+      <button type="button" onClick={props.onShow} className="block w-full text-left" aria-label={`Show on page ${c.page + 1}`}>
+        <span className={['block truncate font-mono text-[13px]', status === 'rejected' ? 'line-through' : ''].join(' ')}>
+          {c.matchedText}
+        </span>
+        <span className="mt-0.5 flex items-center gap-2 text-xs text-stone-500">
+          Page {c.page + 1}
+          <span
+            className="rounded bg-stone-100 px-1.5 py-0.5"
+            title={
+              c.validation === 'format-and-checksum'
+                ? 'The format and built-in check digit both match. Still not proof that the number is real.'
+                : 'The format matches. There is no check digit to confirm it.'
+            }
+          >
+            {c.validation === 'format-and-checksum' ? 'Format + checksum' : 'Format match'}
+          </span>
+        </span>
+      </button>
+      <div className="mt-2 flex gap-2">
+        {status === 'pending' && (
+          <>
+            <button
+              type="button"
+              onClick={props.onAccept}
+              className="rounded-md bg-stone-900 px-3 py-1 text-xs font-medium text-white hover:bg-stone-700"
+              aria-label={`Redact ${c.matchedText}`}
+            >
+              Redact
+            </button>
+            <button
+              type="button"
+              onClick={props.onReject}
+              className="rounded-md px-3 py-1 text-xs text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100"
+              aria-label={`Ignore ${c.matchedText}`}
+            >
+              Ignore
+            </button>
+          </>
+        )}
+        {status === 'accepted' && <span className="text-xs font-medium text-stone-700">✓ Redaction box added</span>}
+        {status === 'rejected' && (
+          <button type="button" onClick={props.onRestore} className="text-xs text-stone-700 underline">
+            Ignored. Restore
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

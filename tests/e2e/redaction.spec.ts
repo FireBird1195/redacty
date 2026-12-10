@@ -59,7 +59,7 @@ test('undo, redo, clear page and clear all', async ({ page }) => {
   await drawBox(page, 1, { x: 0.1, y: 0.3 }, { x: 0.3, y: 0.35 });
   await expect(page.getByTestId('box-count')).toHaveText('2 boxes');
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('2 boxes');
@@ -81,7 +81,7 @@ test('undo, redo, clear page and clear all', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Clear all' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
 });
 

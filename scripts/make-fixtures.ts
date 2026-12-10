@@ -129,6 +129,13 @@ function piiLines(): string[] {
   ];
 }
 
+/** Lines used by fixture 17 (exported for the tests). Wide letters before the IDs on purpose. */
+export const OTHER_FONT_LINES = [
+  `Mmmm Wwww Permanent Account Number: ${FAKE.pan}`,
+  `iiii llll Aadhaar: AADHAAR_PLACEHOLDER`,
+  `WWWW MMMM mail me at ${FAKE.email} please`,
+];
+
 async function main() {
   console.log(`Writing fixtures to ${OUT}`);
 
@@ -334,6 +341,28 @@ async function main() {
     await save(doc, name);
   }
 
+  // 17. Other fonts and sizes: checks that detection boxes still cover the
+  //     identifier when the font isn't Helvetica (letter widths differ).
+  {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    const page = doc.addPage(A4);
+    const fonts = [
+      [StandardFonts.TimesRoman, 11],
+      [StandardFonts.Courier, 10],
+      [StandardFonts.HelveticaBold, 14],
+      [StandardFonts.TimesRomanBold, 16],
+    ] as const;
+    let y = 760;
+    for (const [name, size] of fonts) {
+      const font = await doc.embedFont(name);
+      for (const line of OTHER_FONT_LINES) {
+        page.drawText(line.replace('AADHAAR_PLACEHOLDER', AADHAAR), { x: 60, y, size, font });
+        y -= size * 1.8;
+      }
+    }
+    await save(doc, '17-other-fonts.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));
@@ -341,4 +370,4 @@ async function main() {
   console.log('  14-not-a-pdf.pdf, 15-corrupt.pdf, 16-empty.pdf');
 }
 
-await main();
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()!)) await main();

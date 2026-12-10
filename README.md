@@ -2,7 +2,7 @@
 
 Privacy-first PDF redaction that runs entirely in your browser. Your file is never uploaded.
 
-> Status: in development (Phase 3 of 7: manual redaction boxes). Export of redacted PDFs is not built yet.
+> Status: in development (Phase 4 of 7: manual boxes and automatic suggestions). Export of redacted PDFs is not built yet.
 
 ## Run it locally (Windows, macOS or Linux)
 
