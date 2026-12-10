@@ -38,7 +38,7 @@ sequenceDiagram
 | Suggestions never auto-applied | A wrong automatic redaction is invisible to the user; review keeps them in control | One more tap |
 | Patterns + checksums, not AI | Runs offline in the browser, explainable, testable, no data leaves | Misses what has no pattern; the UI says so |
 | Label-based rules box the value only | "Date of birth" is not sensitive, the date is | Labels in unusual wording are missed |
-| OCR only on request | 7 MB download and slow on phones | Images aren't read until the user asks |
+| OCR runs automatically, locally | Scans are where people miss things; asking first meant most never ran it | 7 MB engine: preloaded on computers, downloaded on first scan on phones; "Missed something?" runs a slower, deeper pass |
 | Self-host every asset, strict CSP | The browser itself enforces "never sends your file" | We ship 22 MB of static files |
 | Lazy-load editor, engine, writer | Start screen is 75 KB gzipped | They are fetched in the background right after |
 | One undo history for boxes and page edits | Ctrl+Z always undoes the last thing you did | Snapshots, capped at 200 |

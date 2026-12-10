@@ -7,8 +7,9 @@ import type { PageInfo } from '../types/pdf';
 export type BarcodeScanState =
   | { status: 'waiting' }
   | { status: 'scanning'; done: number; total: number; found: DetectionCandidate[] }
-  | { status: 'done'; found: DetectionCandidate[] }
-  | { status: 'error'; found: DetectionCandidate[] };
+  /** failedPages: 0-based indexes of pages that couldn't be checked. Never reported as a clean scan. */
+  | { status: 'done'; found: DetectionCandidate[]; failedPages: number[] }
+  | { status: 'error'; found: DetectionCandidate[]; failedPages: number[] };
 
 /**
  * Looks for QR codes and barcodes after the text check finishes, so text
@@ -21,17 +22,18 @@ export function useBarcodeScan(proxy: PDFDocumentProxy, pages: PageInfo[], start
     let cancelled = false;
     (async () => {
       const found: DetectionCandidate[] = [];
-      let failed = false;
+      const failedPages: number[] = [];
       for (let i = 0; i < pages.length; i++) {
         if (cancelled) return;
         setState({ status: 'scanning', done: i, total: pages.length, found: [...found] });
         try {
           found.push(...(await findBarcodesOnPage(proxy, pages[i])));
         } catch {
-          failed = true;
+          failedPages.push(i);
         }
       }
-      if (!cancelled) setState(failed && found.length === 0 ? { status: 'error', found } : { status: 'done', found });
+      if (cancelled) return;
+      setState({ status: failedPages.length === pages.length ? 'error' : 'done', found, failedPages });
     })();
     return () => {
       cancelled = true;

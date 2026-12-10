@@ -88,3 +88,17 @@ test('works offline even if the connection drops before the first file is opened
   await expect(page.locator('[data-check][data-passed=false]')).toHaveCount(0);
   await context.setOffline(false);
 });
+
+test('on a computer, reading scans works even if the connection drops before the first file', async ({ page, context }) => {
+  const lang = page.waitForResponse(/eng\.traineddata/, { timeout: 30_000 });
+  await page.goto('/');
+  await lang;
+  await page.waitForTimeout(1500); // let the engine finish starting
+  await context.setOffline(true);
+  await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('07-scanned-image-only.pdf'));
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).not.toContainText('0 found', { timeout: 60_000 });
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await context.setOffline(false);
+});

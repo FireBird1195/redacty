@@ -6,6 +6,7 @@ import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../
 import { BRAND, contactHref } from '../../brand';
 import { btn, link, notice } from '../kit';
 import { openingExternalApp } from '../../lib/leaveGuard';
+import { Icon } from '../Icon';
 
 /**
  * "What did we miss?" opens a pre-filled email to the maker. Nothing
@@ -34,7 +35,7 @@ export type OcrState =
   | { status: 'idle' }
   | { status: 'running'; done: number; total: number; loadingEngine: boolean; deep?: boolean }
   | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; deep?: boolean };
+  | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
 
 interface Props {
   scan: ScanState;
@@ -62,6 +63,7 @@ export function SuggestionsPanel(props: Props) {
   const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onReject, onRestore, onShow } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [missedOpen, setMissedOpen] = useState(false);
 
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
@@ -183,6 +185,9 @@ export function SuggestionsPanel(props: Props) {
               <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small}`}>
                 Next finding
               </button>
+              <p className="basis-full text-[13px] text-ink-2" data-testid="keep-needed">
+                These are suggestions, not instructions. Keep anything the person you're sending it to needs to check.
+              </p>
             </div>
           )}
 
@@ -217,6 +222,14 @@ export function SuggestionsPanel(props: Props) {
                         setLastShown(c.id);
                         onShow(c);
                       }}
+                      revealed={revealed.has(c.id)}
+                      onToggleReveal={() =>
+                        setRevealed((r) => {
+                          const next = new Set(r);
+                          if (!next.delete(c.id)) next.add(c.id);
+                          return next;
+                        })
+                      }
                     />
                   ))}
                 </ul>
@@ -277,9 +290,17 @@ function Notices({
           Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
         </p>
       )}
+      {barcodes.status === 'done' && barcodes.failedPages.length > 0 && (
+        <p role="alert" className={notice.error} data-testid="barcode-partial">
+          Couldn't check {barcodes.failedPages.length === 1 ? 'page' : 'pages'} {listPages(barcodes.failedPages)} for QR codes and
+          barcodes. Please look at {barcodes.failedPages.length === 1 ? 'it' : 'them'} and box any you see yourself.
+        </p>
+      )}
       {barcodes.status === 'error' && (
         <p role="alert" className={notice.error}>
-          Checking for QR codes and barcodes failed. Please box any you see yourself.
+          {navigator.onLine
+            ? 'Checking for QR codes and barcodes failed. Please box any you see yourself.'
+            : "The QR code reader couldn't download because you're offline. Box any codes you see yourself, or reconnect and open the file again."}
         </p>
       )}
       {(needsOcr || ocr.status !== 'idle') && <OcrCard ocr={ocr} onRun={onRunOcr} />}
@@ -334,7 +355,11 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
   if (ocr.status === 'error') {
     return (
       <div className={notice.error}>
-        <p role="alert">Reading images failed: {ocr.message}</p>
+        <p role="alert">
+          {ocr.offline
+            ? "The image reader couldn't download. It comes from this site the first time it's needed, and you seem to be offline. Reconnect, then tap Try again."
+            : `Reading images failed: ${ocr.message}`}
+        </p>
         <button type="button" onClick={onRun} className={`${btn.secondary} ${btn.small} mt-2`}>
           Try again
         </button>
@@ -352,7 +377,12 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
 function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDeepScan: () => void; onClose: () => void }) {
   return (
     <div className="fade-in border-b border-rule bg-sticky/70 px-4 py-3" data-testid="missed-card">
-      <p className="font-semibold">Happens to the best of us.</p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-semibold">Happens to the best of us.</p>
+        <button type="button" onClick={onClose} aria-label="Close" className={`${btn.icon} -mt-1.5 -mr-2 size-8`}>
+          <Icon name="close" className="size-4" />
+        </button>
+      </div>
       <ol className="mt-1.5 list-decimal space-y-1.5 pl-5">
         <li>
           {deepDone ? 'Already scanned deeper. Try once more if the page is faint:' : 'Scan deeper. Every page is read again as a picture, which catches text in scans, stamps and odd fonts. Slower, but thorough.'}
@@ -364,14 +394,11 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
         </li>
         <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
       </ol>
-      <div className="mt-2 flex items-center justify-between gap-3">
+      <p className="mt-2">
         <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`}>
           Tell us what kind we missed (never the details)
         </a>
-        <button type="button" onClick={onClose} className={`${btn.quiet} ${btn.small}`}>
-          Close
-        </button>
-      </div>
+      </p>
     </div>
   );
 }
@@ -385,6 +412,8 @@ function SuggestionRow(props: {
   onReject: () => void;
   onRestore: () => void;
   onShow: () => void;
+  revealed: boolean;
+  onToggleReveal: () => void;
 }) {
   const { c, status } = props;
   return (
@@ -409,14 +438,25 @@ function SuggestionRow(props: {
       )}
       <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left" aria-label={`Show on page ${c.page + 1}`}>
         <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
-          <span
-            className={[
-              status === 'pending' ? '-mx-0.5 box-decoration-clone bg-hl/60 px-0.5' : '',
-              status === 'rejected' ? 'text-ink-2 line-through' : '',
-            ].join(' ')}
-          >
-            {c.matchedText}
-          </span>
+          {status === 'accepted' && !props.revealed ? (
+            // Once marked, the value is hidden here too (screen sharing, people
+            // looking over a shoulder). "Show" brings it back.
+            <>
+              <span aria-hidden className="rounded-[1px] bg-redact text-transparent select-none">
+                {c.matchedText.replace(/\S/g, 'x')}
+              </span>
+              <span className="sr-only">Hidden</span>
+            </>
+          ) : (
+            <span
+              className={[
+                status === 'pending' ? '-mx-0.5 box-decoration-clone bg-hl/60 px-0.5' : '',
+                status === 'rejected' ? 'text-ink-2 line-through' : '',
+              ].join(' ')}
+            >
+              {c.matchedText}
+            </span>
+          )}
         </span>
         <span className="mt-0.5 block text-[13px] text-ink-2">
           Page {c.page + 1}, {reason(c)}
@@ -438,7 +478,20 @@ function SuggestionRow(props: {
             </button>
           </>
         )}
-        {status === 'accepted' && <span className="py-1 text-[13px] text-ink-2">Marked</span>}
+        {status === 'accepted' && (
+          <>
+            <span className="py-1 text-[13px] text-ink-2">Marked</span>
+            <button
+              type="button"
+              onClick={props.onToggleReveal}
+              aria-pressed={props.revealed}
+              aria-label={props.revealed ? 'Hide this detail' : 'Show this detail'}
+              className={`${link} py-1 text-[13px]`}
+            >
+              {props.revealed ? 'Hide' : 'Show'}
+            </button>
+          </>
+        )}
         {status === 'rejected' && (
           <button type="button" onClick={props.onRestore} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">
             Restore

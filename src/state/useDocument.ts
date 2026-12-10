@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OpenedPdf } from '../pdf/load';
 import { validateFileSize } from '../pdf/validate';
+import { rememberEnabled } from './rememberBoxes';
 import { LoadError, type LoadErrorKind } from '../types/pdf';
 
 /**
@@ -36,14 +37,20 @@ export function useDocument() {
     if (doc) void doc.close();
   }, []);
 
-  const attempt = useCallback(async (bytes: Uint8Array, fileName: string, password?: string) => {
+  /** Starts a new open operation and cancels any earlier one, so a slow earlier file can never win. */
+  const begin = useCallback((fileName: string) => {
+    release();
     const controller = new AbortController();
     abort.current = controller;
     setState({ status: 'loading', fileName });
+    return controller;
+  }, [release]);
+
+  const attempt = useCallback(async (bytes: Uint8Array, fileName: string, controller: AbortController, password?: string) => {
     try {
       // The PDF engine is downloaded on first use, so the start screen is quick.
       const { openPdf } = await import('../pdf/load');
-      const doc = await openPdf(bytes, { fileName, password, signal: controller.signal });
+      const doc = await openPdf(bytes, { fileName, password, signal: controller.signal, fingerprint: rememberEnabled() });
       if (controller.signal.aborted) {
         void doc.close();
         return;
@@ -66,26 +73,30 @@ export function useDocument() {
 
   const openFile = useCallback(
     async (file: File) => {
-      release();
+      // Loading shows at once, and picking another file or closing while this
+      // one is still being read cancels it.
+      const controller = begin(file.name);
       try {
         // Check the size before reading, so a huge file is never loaded.
         validateFileSize(file.size);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        await attempt(bytes, file.name);
+        if (controller.signal.aborted) return;
+        await attempt(bytes, file.name, controller);
       } catch (err) {
+        if (controller.signal.aborted) return;
         const kind = err instanceof LoadError ? err.kind : 'unknown';
         setState({ status: 'error', fileName: file.name, kind });
       }
     },
-    [attempt, release],
+    [attempt, begin],
   );
 
   const submitPassword = useCallback(
     (password: string) => {
       const p = pending.current;
-      if (p) void attempt(p.bytes, p.fileName, password);
+      if (p) void attempt(p.bytes, p.fileName, begin(p.fileName), password);
     },
-    [attempt],
+    [attempt, begin],
   );
 
   const reset = useCallback(() => {

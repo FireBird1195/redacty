@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFocusTrap } from '../useFocusTrap';
 import type { ExportProgress, ExportQuality } from '../../types/export';
 import { btn, link, notice } from '../kit';
+import { nameLooksPrivate, safeOutputName } from '../../export/outputName';
 
 interface Props {
+  /** The original file's name; the suggested output name is made from it. */
+  fileName: string;
   pageCount: number;
   boxCount: number;
   pendingSuggestions: number;
   progress: ExportProgress | null;
   error: string | null;
-  onStart: (quality: ExportQuality) => void;
+  onStart: (quality: ExportQuality, outputName: string) => void;
   onCancel: () => void;
   onClose: () => void;
   /** Close the dialog and open the review list. */
@@ -19,15 +23,20 @@ interface Props {
  * Says exactly what export will do, then shows real progress (the bar only
  * moves when a page has been redacted), then any error.
  */
-export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
+export function ExportDialog({ fileName, pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
   const [quality, setQuality] = useState<ExportQuality>('balanced');
+  const [name, setName] = useState(() => safeOutputName(fileName));
+  const namePrivate = nameLooksPrivate(name);
+  const box = useRef<HTMLDivElement>(null);
   const running = progress !== null && !error;
   const fraction = progress ? (progress.phase === 'rendering' ? progress.done : progress.total) / Math.max(1, progress.total) : 0;
+  useFocusTrap(box, { onEscape: running ? undefined : onClose });
   const pages = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-night/80 sm:items-center sm:p-4" role="presentation">
       <div
+        ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-title"
@@ -104,6 +113,10 @@ export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress
                 : `${boxCount} ${boxCount === 1 ? 'box' : 'boxes'} will be burned into ${pages(pageCount)}.`}{' '}
               Every page becomes an image, so the new PDF has no text to copy or search.
             </p>
+            <p className="mt-2 text-[14px] text-ink-2" data-testid="export-tradeoffs">
+              It also won't have a password or a digital signature, even if this file does. If someone needs to check a
+              signature, they'll need the original.
+            </p>
             {pendingSuggestions > 0 && (
               <p className={`${notice.warn} mt-4`}>
                 {pendingSuggestions} {pendingSuggestions === 1 ? 'suggestion has' : 'suggestions have'} not been reviewed and
@@ -133,11 +146,28 @@ export function ExportDialog({ pageCount, boxCount, pendingSuggestions, progress
                 </label>
               ))}
             </fieldset>
+            <label className="mt-5 block">
+              <span className="font-semibold">File name</span>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                spellCheck={false}
+                autoComplete="off"
+                aria-describedby="file-name-hint"
+                className="mt-1.5 block h-10 w-full rounded-[var(--radius-ctl)] bg-paper px-3 font-mono text-[14px] ring-1 ring-rule-strong ring-inset focus:ring-2 focus:ring-ink focus:outline-none"
+              />
+              <span id="file-name-hint" className={`mt-1 block text-[13px] ${namePrivate ? 'font-semibold text-error' : 'text-ink-2'}`}>
+                {namePrivate
+                  ? 'This name seems to contain a private detail. Change it before you share.'
+                  : 'The name travels with the file. Take out anything private.'}
+              </span>
+            </label>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={onClose} className={btn.quiet}>
                 Cancel
               </button>
-              <button type="button" onClick={() => onStart(quality)} className={btn.gold}>
+              <button type="button" onClick={() => onStart(quality, name)} className={btn.gold}>
                 Create redacted PDF
               </button>
             </div>

@@ -3,7 +3,8 @@
  *
  * Uses Tesseract, an open-source OCR engine, compiled to WebAssembly so it
  * runs inside the browser. Its files (about 7 MB) are served from Redacty's
- * own site and are only downloaded when the user asks for OCR. Nothing is
+ * own site. On computers they are fetched in the background after the page
+ * loads (see main.tsx); on phones, the first time a scan is opened. Nothing is
  * cached in browser storage (cacheMethod: 'none'), and no image leaves
  * the device.
  */

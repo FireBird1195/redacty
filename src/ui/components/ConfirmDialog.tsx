@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { btn } from '../kit';
+import { useFocusTrap } from '../useFocusTrap';
 
 interface Props {
   title: string;
@@ -15,24 +16,13 @@ interface Props {
  */
 export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }: Props) {
   const keep = useRef<HTMLButtonElement>(null);
-  // The latest onCancel, read through a ref so the key listener is added once.
-  // (Re-adding it on every render could drop an Escape press mid-dispatch.)
-  const cancel = useRef(onCancel);
-  useEffect(() => {
-    cancel.current = onCancel;
-  });
-  useEffect(() => {
-    keep.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancel.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, { onEscape: onCancel, initial: keep });
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/80 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
       <div
+        ref={box}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"

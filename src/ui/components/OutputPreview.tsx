@@ -8,6 +8,7 @@ import { BRAND } from '../../brand';
 import { Icon } from '../Icon';
 import type { VerificationCheck } from '../../types/export';
 import { ShareBar } from './ShareBar';
+import { useFocusTrap } from '../useFocusTrap';
 
 interface Props {
   result: ExportResult;
@@ -23,6 +24,8 @@ export function OutputPreview({ result, onBack }: Props) {
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusTrap(root, { onEscape: onBack });
 
   useEffect(() => {
     let live = true;
@@ -94,7 +97,7 @@ export function OutputPreview({ result, onBack }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
+    <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
       <div className="ed-dark flex flex-wrap items-center gap-3 border-b border-black/40 bg-night px-4 py-3 sm:px-6">
         <div className="mr-auto min-w-0">
           {passed && <p className="tw-label text-gold">{saved ? 'Saved' : 'Case closed'}</p>}

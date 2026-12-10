@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useFocusTrap } from '../useFocusTrap';
 import { Tag } from '../home/caseKit';
 import { BRAND } from '../../brand';
+import { Icon } from '../Icon';
 
 /**
  * The privacy centre: what Redacty does with your file, what it loads, what
@@ -9,15 +11,11 @@ import { BRAND } from '../../brand';
  */
 export function PrivacyPage({ onClose }: { onClose: () => void }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeBtn.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusTrap(root, { onEscape: onClose, initial: closeBtn });
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="privacy-page">
+    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="privacy-page">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
        <div className="bg-cream px-6 py-8 text-[16px] leading-relaxed text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
         <div className="mb-8 flex items-start justify-between gap-4">
@@ -31,9 +29,10 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
             ref={closeBtn}
             type="button"
             onClick={onClose}
-            className="h-10 shrink-0 rounded-md border-2 border-case-ink px-4 font-semibold hover:bg-case-ink hover:text-cream"
+            aria-label="Close"
+            className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-case-ink hover:bg-case-ink hover:text-cream"
           >
-            Close
+            <Icon name="close" className="size-5" />
           </button>
         </div>
 
@@ -49,7 +48,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           </Check>
           <Check>
             Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Everything still works,
-            because nothing needs the internet. (The optional readers for QR codes and for text in images are downloaded from {BRAND.name}'s own site the first time they're used, so they need a connection that first time.)
+            because nothing needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
           </Check>
         </Section>
 
@@ -69,7 +68,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 
         <Section title={`What ${BRAND.name} stores on your device`}>
           <p>
-            By default, nothing. When you close the file it's gone from memory. If you turn on "Remember my boxes", the
+            By default, nothing. When you close the file, the app lets go of it and of everything it worked out from it, and your browser frees that memory. If you turn on "Remember my boxes", the
             browser keeps the positions of your boxes and a fingerprint of the file (a code that can't be turned back into
             the file) for 7 days, so you can pick up where you left off. Never the PDF or its text. "Forget all saved
             boxes" deletes them at once.
@@ -83,7 +82,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           </p>
           <p>
             Patterns can miss things (an unusual name, an address without a label, handwriting) and can flag things that
-            aren't sensitive. Text inside images and scans is read only when you ask, and reading can make mistakes. Always
+            aren't sensitive. Text inside images and scans is read automatically on your device after the file opens, and that reading can make mistakes. Always
             look over every page yourself before exporting.
           </p>
         </Section>

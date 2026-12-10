@@ -78,10 +78,24 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     purgeExpired();
     return rememberEnabled() && info.fingerprint ? loadWork(info.fingerprint, info.pageCount) : null;
   });
+  // The fingerprint is only worked out when Remember is on. If it's switched
+  // on after opening, work it out from the open file now.
+  const [fingerprint, setFingerprint] = useState(info.fingerprint);
   useEffect(() => {
-    if (!remember || !info.fingerprint || savedWork) return;
-    saveWork(info.fingerprint, { pageCount: info.pageCount, boxes: redactions.present.boxes, pages: { ...redactions.present.pages } });
-  }, [remember, info.fingerprint, info.pageCount, redactions.present, savedWork]);
+    if (!remember || fingerprint) return;
+    let live = true;
+    void doc.proxy
+      .getData()
+      .then((bytes) => import('../../pdf/load').then((m) => m.fingerprintOf(bytes)))
+      .then((fp) => live && setFingerprint(fp));
+    return () => {
+      live = false;
+    };
+  }, [remember, fingerprint, doc.proxy]);
+  useEffect(() => {
+    if (!remember || !fingerprint || savedWork) return;
+    saveWork(fingerprint, { pageCount: info.pageCount, boxes: redactions.present.boxes, pages: { ...redactions.present.pages } });
+  }, [remember, fingerprint, info.pageCount, redactions.present, savedWork]);
 
   // Pages as shown and exported: the user's turns are added to each page's
   // own rotation. Boxes are stored unrotated, so turning never moves them
@@ -137,6 +151,10 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
    * something?" pass: every page, read as a picture, in the engine's sparse
    * mode that suits cards and forms. Anything already listed is skipped.
    */
+  // Closing the file stops any reading still in progress (between pages).
+  const ocrAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => ocrAbort.current?.abort(), []);
+
   async function runOcr(deep = false) {
     if (scan.status !== 'done') return;
     const targets: OcrTarget[] = [];
@@ -146,20 +164,29 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     });
     if (targets.length === 0) return;
     const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
+    ocrAbort.current?.abort();
+    const controller = new AbortController();
+    ocrAbort.current = controller;
     try {
       setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true, deep });
       await getOcrWorker();
       const found = await ocrDetect(proxy, targets, {
         deep,
+        signal: controller.signal,
         onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false, deep }),
       });
       // Whole-image suggestions are left out of the comparison: the details
       // found inside an image are what replaces them.
       const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
       setOcrCandidates((prev) => [...prev, ...fresh]);
+      if (controller.signal.aborted) return;
       setOcr({ status: 'done', found: fresh.length, areas, deep });
     } catch (err) {
-      setOcr({ status: 'error', message: err instanceof Error ? err.message : 'unknown error', deep });
+      if (controller.signal.aborted) return;
+      const message = err instanceof Error ? err.message : 'unknown error';
+      // A reader that never downloaded can't load offline; say that plainly.
+      const offline = !navigator.onLine || /fetch|network|import/i.test(message);
+      setOcr({ status: 'error', message, offline, deep });
     }
   }
 
@@ -185,7 +212,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
 
-  async function startExport(quality: ExportQuality) {
+  async function startExport(quality: ExportQuality, outputName?: string) {
     const controller = new AbortController();
     exportAbort.current = controller;
     setExportError(null);
@@ -200,6 +227,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         boxes: redactions.present.boxes,
         quality,
         fileName: info.fileName,
+        outputName,
         signal: controller.signal,
         onProgress: setExportProgress,
       });
@@ -276,6 +304,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   // With "Remember my boxes" on they are already saved, so no need.
   const hasWork =
     redactions.present.boxes.length > 0 || Object.values(redactions.present.pages).some((p) => p.turn !== 0 || p.removed);
+  const toolStrip = useScrollHint();
   const mustConfirmClose = hasWork && !remember;
   function requestClose() {
     if (mustConfirmClose) setConfirm('close');
@@ -360,7 +389,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
 
   const columnWidth = Math.max(0, Math.min(availableWidth - SIDE_PADDING * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
-  const reviewLabel = scan.status === 'done' ? `Review (${pendingCount})` : 'Review';
+  // "Review (0)" read like "nothing found", so say what the number means.
+  const reviewLabel =
+    scan.status !== 'done' || candidates.length === 0 ? 'Review' : pendingCount > 0 ? `Review (${pendingCount} left)` : 'Review (all done)';
   const currentRemoved = isRemoved(viewer.currentPage);
 
   const thumbnails = (
@@ -432,6 +463,9 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           view controls. Icons explain themselves on hover; on phones each has
           a label underneath. */}
       <div
+        ref={toolStrip.ref}
+        onScroll={toolStrip.update}
+        style={toolStrip.style}
         role="toolbar"
         aria-label="Redaction tools"
         className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-manila-edge bg-manila px-2 py-1 text-sm sm:px-3 md:h-12 md:overflow-visible md:py-0"
@@ -705,6 +739,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
 
       {exportOpen && (
         <ExportDialog
+          fileName={info.fileName}
           pageCount={keptPages.length}
           boxCount={boxCount}
           pendingSuggestions={pendingCount}
@@ -797,6 +832,34 @@ function PanelToggle(props: { pressed: boolean; onClick: () => void; children: R
       {props.children}
     </button>
   );
+}
+
+/**
+ * On phones the tool strip scrolls sideways. Fade whichever edge has more
+ * tools behind it, so a cut-off button reads as "swipe for more", not as a
+ * layout bug.
+ */
+function useScrollHint() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.scrollLeft > 4;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fade = `linear-gradient(to right, ${edges.start ? 'transparent, black 40px' : 'black'}, ${edges.end ? 'black calc(100% - 48px), transparent' : 'black'})`;
+  const style = edges.start || edges.end ? { maskImage: fade, WebkitMaskImage: fade } : undefined;
+  return { ref, update, style, edges };
 }
 
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {

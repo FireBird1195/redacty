@@ -75,6 +75,11 @@ describe('payments and contact', () => {
     expect(found('Pay to asha.testuser@okexample')).toEqual([['upi', 'asha.testuser@okexample']]);
     expect(found('asha.testuser@example.com')).toEqual([['email', 'asha.testuser@example.com']]);
   });
+  it('IFSC branch codes', () => {
+    expect(found('IFSC: BHRS0000412')).toEqual([['ifsc', 'BHRS0000412']]);
+    expect(found('Branch code HDFC0CAGSBK')).toEqual([['ifsc', 'HDFC0CAGSBK']]);
+    expect(found('Ref ABCD1234567')).toEqual([]);
+  });
   it('IBAN with checksum', () => {
     expect(found('IBAN GB82 WEST 1234 5698 7654 32')).toEqual([['iban', 'GB82 WEST 1234 5698 7654 32']]);
   });

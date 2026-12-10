@@ -64,7 +64,7 @@ test('in scroll mode a finger drag scrolls instead of drawing', async ({ page })
 
 test('findings open as a bottom sheet on phones', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
-  const toggle = page.getByRole('button', { name: /^Review \(7\)/ });
+  const toggle = page.getByRole('button', { name: /^Review \(7 left\)/ });
   await expect(toggle).toBeVisible();
   await toggle.tap();
   const panel = page.getByTestId('suggestions-panel');
@@ -89,7 +89,7 @@ test('on a phone, Share hands the redacted PDF to the phone share menu', async (
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: /^Review/ }).tap();
   await page.getByRole('button', { name: 'Redact all 7' }).tap();
-  await page.getByRole('button', { name: 'Done' }).tap();
+  await page.getByRole('button', { name: 'Done', exact: true }).tap();
   await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
   await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });

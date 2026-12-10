@@ -69,6 +69,12 @@ function getReader(): Promise<Reader> {
   return readerPromise;
 }
 
+/** Downloads and starts the reader early (small: about 1 MB), so it also works if the connection drops later. */
+export async function warmBarcodeReader(): Promise<void> {
+  const reader = await getReader();
+  await reader.readBarcodes(new ImageData(1, 1), {});
+}
+
 /** Renders one page and looks for any QR code or barcode on it. */
 export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo): Promise<DetectionCandidate[]> {
   const reader = await getReader();

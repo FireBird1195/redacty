@@ -21,6 +21,7 @@ export type DetectionCategory =
   | 'driving_licence'
   | 'vehicle'
   | 'upi'
+  | 'ifsc'
   | 'iban'
   | 'abha'
   | 'address'
@@ -77,6 +78,7 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   driving_licence: 'Driving licence',
   vehicle: 'Vehicle number',
   upi: 'UPI ID',
+  ifsc: 'IFSC (bank branch code)',
   iban: 'IBAN',
   abha: 'ABHA health ID',
   address: 'Address',
@@ -98,6 +100,7 @@ export const CATEGORY_ORDER: DetectionCategory[] = [
   'upi',
   'demat',
   'account_id',
+  'ifsc',
   'credit_card',
   'iban',
   'gstin',

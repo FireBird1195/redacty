@@ -60,6 +60,10 @@ test('"Missed something?" scans deeper without listing anything twice and keeps 
   await panel.getByRole('button', { name: 'Missed something?' }).click();
   await panel.getByRole('button', { name: 'Scan deeper' }).click();
   await expect(page.getByTestId('ocr-done')).toContainText('Deeper scan done', { timeout: 90_000 });
-  await expect(panel.locator('[data-testid=suggestion]', { hasText: FAKE.pan })).toHaveCount(1);
+  // Marked values are hidden in the list, so count by category: still one PAN, still marked.
+  await expect(panel.locator('[data-testid=suggestion][data-category=pan]')).toHaveCount(1);
   await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');
+  // "Show" brings the hidden value back.
+  await panel.locator('[data-category=pan]').getByRole('button', { name: 'Show this detail' }).click();
+  await expect(panel.locator('[data-category=pan]')).toContainText(FAKE.pan);
 });

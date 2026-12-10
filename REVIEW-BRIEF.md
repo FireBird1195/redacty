@@ -58,7 +58,7 @@ model).
 
 ## 4. Run it
 
-Needs Node.js 22.13+.
+Needs Node.js 22.22.2+ (or 24.15+). On older 22.x, `npm ci` fails on jsdom and undici.
 
 ```bash
 npm install

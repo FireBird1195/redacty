@@ -1,6 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useFocusTrap } from '../useFocusTrap';
 import { BRAND, contactHref } from '../../brand';
 import { Tag } from './caseKit';
+import { Icon } from '../Icon';
 
 /**
  * The small print, as cream sheets on the desk: the privacy policy and the
@@ -9,16 +11,12 @@ import { Tag } from './caseKit';
  */
 export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose: () => void }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeBtn.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const root = useRef<HTMLDivElement>(null);
+  useFocusTrap(root, { onEscape: onClose, initial: closeBtn });
 
   const title = doc === 'policy' ? 'Privacy policy' : 'Credits';
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
+    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
           <div className="flex items-start justify-between gap-4">
@@ -32,9 +30,10 @@ export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose:
               ref={closeBtn}
               type="button"
               onClick={onClose}
-              className="h-10 shrink-0 rounded-md border-2 border-case-ink px-4 font-semibold hover:bg-case-ink hover:text-cream"
+              aria-label="Close"
+              className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-case-ink hover:bg-case-ink hover:text-cream"
             >
-              Close
+              <Icon name="close" className="size-5" />
             </button>
           </div>
           <div className="mt-6 space-y-6 text-[16px] leading-relaxed">{doc === 'policy' ? <Policy /> : <Licences />}</div>
@@ -64,7 +63,7 @@ function Policy() {
       <Part title="Your PDF">
         <p>
           Your PDF is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
-          When you close it or leave the page, it's gone from memory. The page's security policy stops it from contacting any
+          When you close it or leave the page, the app lets go of it and your browser frees the memory. The page's security policy stops it from contacting any
           other website.
         </p>
       </Part>

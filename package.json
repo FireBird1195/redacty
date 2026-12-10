@@ -48,6 +48,6 @@
   "description": "Privacy-first PDF redaction that runs entirely in your browser.",
   "license": "MIT",
   "engines": {
-    "node": ">=22.13.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   }
 }

@@ -293,6 +293,14 @@ export const RULES: Rule[] = [
     priority: 4.5,
   },
   {
+    category: 'ifsc',
+    // Bank branch code: 4 letters, a zero, then 6 letters or digits. Not secret
+    // by itself, but next to an account number it names the exact branch.
+    pattern: new RegExp(`${L}[A-Z]{4}0[A-Z0-9]{6}${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 4.6,
+  },
+  {
     category: 'demat',
     pattern: labelled(DP_LABELS, 'IN ?\\d{6}|\\d{8}'),
     group: 1,

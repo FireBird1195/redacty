@@ -73,7 +73,7 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 ## Run it locally (Windows, macOS or Linux)
 
-Requires Node.js 22.13 or newer.
+Requires Node.js 22.22.2 or newer (or 24.15+). Older 22.x releases fail to install some test tools.
 
 ```bash
 npm install          # also copies PDF.js, OCR and barcode assets into public/

@@ -16,6 +16,8 @@ export interface OpenPdfOptions {
   password?: string;
   maxPages?: number;
   signal?: AbortSignal;
+  /** Work out the file's fingerprint now. Only "Remember my boxes" needs it, so it's skipped when that is off. */
+  fingerprint?: boolean;
 }
 
 function normaliseRotation(rotate: number): Rotation {
@@ -91,7 +93,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
     return {
       info: {
         id: newId(),
-        fingerprint: await fingerprintOf(bytes),
+        fingerprint: options.fingerprint === false ? undefined : await fingerprintOf(bytes),
         fileName: options.fileName,
         fileSizeBytes: bytes.length,
         pageCount: proxy.numPages,
@@ -113,7 +115,7 @@ export { describeLoadError } from './loadErrors';
  * device if the user turned on "Remember my boxes". Never sent anywhere.
  * Returns undefined where the browser has no Web Crypto (non-HTTPS pages).
  */
-async function fingerprintOf(bytes: Uint8Array): Promise<string | undefined> {
+export async function fingerprintOf(bytes: Uint8Array): Promise<string | undefined> {
   if (!globalThis.crypto?.subtle) return undefined;
   const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
