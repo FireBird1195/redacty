@@ -31,9 +31,9 @@ export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
 
 export type OcrState =
   | { status: 'idle' }
-  | { status: 'running'; done: number; total: number; loadingEngine: boolean }
-  | { status: 'done'; found: number; areas: number }
-  | { status: 'error'; message: string };
+  | { status: 'running'; done: number; total: number; loadingEngine: boolean; deep?: boolean }
+  | { status: 'done'; found: number; areas: number; deep?: boolean }
+  | { status: 'error'; message: string; deep?: boolean };
 
 interface Props {
   scan: ScanState;
@@ -41,7 +41,8 @@ interface Props {
   candidates: DetectionCandidate[];
   ocr: OcrState;
   onRunOcr: () => void;
-  onRescan: () => void;
+  /** "Missed something?": read every page again as a picture, more thoroughly. */
+  onDeepScan: () => void;
   statusOf: (c: DetectionCandidate) => CandidateStatus;
   onAccept: (candidates: DetectionCandidate[]) => void;
   onReject: (c: DetectionCandidate) => void;
@@ -57,9 +58,10 @@ const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', acc
  * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, onRunOcr, onRescan, statusOf, onAccept, onReject, onRestore, onShow } = props;
+  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onReject, onRestore, onShow } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [missedOpen, setMissedOpen] = useState(false);
 
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
   const pending = candidates.filter((c) => statusOf(c) === 'pending');
@@ -74,7 +76,9 @@ export function SuggestionsPanel(props: Props) {
         : barcodes.status === 'scanning'
           ? `Looking for QR codes, barcodes and photos: page ${barcodes.done + 1} of ${barcodes.total}…`
           : ocr.status === 'running'
-            ? 'Reading text in images…'
+            ? ocr.deep
+              ? 'Scanning deeper…'
+              : 'Reading text in images…'
             : candidates.length === 0
               ? 'Check finished'
               : pending.length === 0
@@ -128,12 +132,28 @@ export function SuggestionsPanel(props: Props) {
             </div>
           )}
         </div>
-        {scan.status !== 'scanning' && (
-          <button type="button" onClick={onRescan} disabled={busy} className={`${btn.quiet} ${btn.small} text-ink-2`}>
-            Scan again
+        {scan.status === 'done' && (
+          <button
+            type="button"
+            onClick={() => setMissedOpen((o) => !o)}
+            aria-expanded={missedOpen}
+            disabled={busy || ocr.status === 'running'}
+            className={`${btn.quiet} ${btn.small} shrink-0 underline decoration-dotted underline-offset-4`}
+          >
+            Missed something?
           </button>
         )}
       </div>
+      {missedOpen && scan.status === 'done' && (
+        <MissedCard
+          deepDone={ocr.status === 'done' && !!ocr.deep}
+          onDeepScan={() => {
+            setMissedOpen(false);
+            onDeepScan();
+          }}
+          onClose={() => setMissedOpen(false)}
+        />
+      )}
 
       {scan.status === 'done' && (
         <>
@@ -240,14 +260,15 @@ function Notices({
     <>
       {scanned.length > 0 && (
         <p className={notice.warn} data-testid="scan-warning">
-          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'}, so
-          we can't check {scanned.length === 1 ? 'it' : 'them'}. Please box sensitive areas yourself.
+          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'} (a
+          picture of a page), so we read {scanned.length === 1 ? 'it' : 'them'} with the image reader. That can miss things.
+          Please look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
         </p>
       )}
       {mixed.length > 0 && ocr.status !== 'done' && (
         <p className={notice.info} data-testid="image-warning">
           {mixed.length === 1 ? 'Page' : 'Pages'} {listPages(mixed)} also {mixed.length === 1 ? 'has' : 'have'} images (photos,
-          scanned cards or QR codes). Text inside images isn't checked automatically.
+          scanned cards or QR codes). Reading the text inside them next.
         </p>
       )}
       {barcodes.status === 'scanning' && (
@@ -260,7 +281,7 @@ function Notices({
           Checking for QR codes and barcodes failed. Please box any you see yourself.
         </p>
       )}
-      {needsOcr && <OcrCard ocr={ocr} onRun={onRunOcr} />}
+      {(needsOcr || ocr.status !== 'idle') && <OcrCard ocr={ocr} onRun={onRunOcr} />}
       {textPages > 0 && candidates.length === 0 && barcodes.status !== 'scanning' && (
         <div className={notice.info} data-testid="no-detections-box">
           <p data-testid="no-detections">No sensitive data detected. Please box anything we missed.</p>
@@ -270,37 +291,86 @@ function Notices({
   );
 }
 
+/**
+ * The image reader's progress. It starts by itself, so this is mostly a
+ * progress report: named stages and a bar that only moves when a page is
+ * done (labour illusion, but honest), and a note that you can keep working.
+ */
 function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
   if (ocr.status === 'running') {
+    const fraction = ocr.loadingEngine ? 0 : ocr.done / Math.max(1, ocr.total);
     return (
-      <p role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
-        {ocr.loadingEngine ? 'Loading the text reader…' : `Reading images: ${ocr.done + 1} of ${ocr.total}…`}
-      </p>
+      <div role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
+        <p className="font-semibold">
+          {ocr.loadingEngine
+            ? 'Getting the image reader ready…'
+            : `${ocr.deep ? 'Scanning deeper' : 'Reading text in images'}: ${ocr.total === 1 ? 'page' : `${Math.min(ocr.done + 1, ocr.total)} of ${ocr.total}`}…`}
+        </p>
+        <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
+          <div
+            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine ? 'scan-sweep w-1/4' : ''}`}
+            style={ocr.loadingEngine ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
+          />
+        </div>
+        <p className="mt-1.5 text-[13px] text-ink-2">
+          {ocr.loadingEngine
+            ? 'First time only: about 7 MB from this site. Nothing is uploaded.'
+            : 'Takes a few seconds a page. You can start boxing meanwhile.'}
+        </p>
+      </div>
     );
   }
   if (ocr.status === 'done') {
     return (
       <p className={notice.info} data-testid="ocr-done">
-        Read text in {ocr.areas} image {ocr.areas === 1 ? 'area' : 'areas'}: {ocr.found}{' '}
-        {ocr.found === 1 ? 'suggestion' : 'suggestions'} added. Reading images is less reliable than reading text, so check
-        those areas yourself too.
+        {ocr.deep
+          ? `Deeper scan done: ${ocr.found === 0 ? 'nothing new found' : `${ocr.found} new ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added`}.`
+          : `Read text in ${ocr.areas} image ${ocr.areas === 1 ? 'area' : 'areas'}: ${ocr.found} ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added.`}{' '}
+        Reading images is less reliable than reading text, so check those areas yourself too.
       </p>
     );
   }
+  if (ocr.status === 'error') {
+    return (
+      <div className={notice.error}>
+        <p role="alert">Reading images failed: {ocr.message}</p>
+        <button type="button" onClick={onRun} className={`${btn.secondary} ${btn.small} mt-2`}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   return (
-    <div>
-      {ocr.status === 'error' && (
-        <p role="alert" className="mb-2 text-error">
-          Reading images failed: {ocr.message}
-        </p>
-      )}
-      <button type="button" onClick={onRun} className={`${btn.secondary} w-full`}>
-        Read text in images (OCR)
-      </button>
-      <p className="mt-1.5 text-[13px] text-ink-2">
-        Runs on this device. The first time, it loads about 7 MB from this site. It can take a minute and may misread
-        blurry text.
-      </p>
+    <p className="text-ink-2" data-testid="ocr-queued">
+      Up next: reading text inside images…
+    </p>
+  );
+}
+
+/** "Missed something?": what to do when a detail wasn't suggested. */
+function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDeepScan: () => void; onClose: () => void }) {
+  return (
+    <div className="fade-in border-b border-rule bg-sticky/70 px-4 py-3" data-testid="missed-card">
+      <p className="font-semibold">Happens to the best of us.</p>
+      <ol className="mt-1.5 list-decimal space-y-1.5 pl-5">
+        <li>
+          {deepDone ? 'Already scanned deeper. Try once more if the page is faint:' : 'Scan deeper. Every page is read again as a picture, which catches text in scans, stamps and odd fonts. Slower, but thorough.'}
+          <div className="mt-1.5">
+            <button type="button" onClick={onDeepScan} className={`${btn.primary} ${btn.small}`}>
+              Scan deeper
+            </button>
+          </div>
+        </li>
+        <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
+      </ol>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <a href={MISSED_URL} className={`${link} text-[13px]`}>
+          Tell us what kind we missed (never the details)
+        </a>
+        <button type="button" onClick={onClose} className={`${btn.quiet} ${btn.small}`}>
+          Close
+        </button>
+      </div>
     </div>
   );
 }

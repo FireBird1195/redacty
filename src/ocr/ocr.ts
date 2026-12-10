@@ -57,8 +57,14 @@ export async function terminateOcr() {
   if (w) await (await w).terminate();
 }
 
-export async function recognizeWords(canvas: HTMLCanvasElement): Promise<OcrWord[]> {
+/**
+ * Reads the words in an image. `sparse` switches the engine to "find as much
+ * text as possible in no particular order" (page segmentation mode 11), which
+ * suits ID cards, forms and stamps better than its default column layout.
+ */
+export async function recognizeWords(canvas: HTMLCanvasElement, opts: { sparse?: boolean } = {}): Promise<OcrWord[]> {
   const worker = await getOcrWorker();
+  await worker.setParameters({ tessedit_pageseg_mode: (opts.sparse ? '11' : '3') as never });
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
   const words: OcrWord[] = [];
   for (const block of data.blocks ?? []) {

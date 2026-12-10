@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { newId } from '../../lib/newId';
 import type { OpenedPdf } from '../../pdf/load';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
@@ -11,6 +12,7 @@ import { getOcrWorker } from '../../ocr/ocr';
 import { useScan } from '../../state/useScan';
 import { useBarcodeScan } from '../../state/useBarcodeScan';
 import { imageCandidates } from '../../detect/imageCandidates';
+import { withoutDuplicates } from '../../detect/dedupe';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
 import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
@@ -24,7 +26,6 @@ import {
   NO_EDIT,
   redactionReducer,
 } from '../../state/redactionReducer';
-import { PageActions } from './PageActions';
 import { RememberSetting } from './RememberSetting';
 import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
@@ -32,7 +33,6 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { btn } from '../kit';
 import { Icon, type IconName } from '../Icon';
 import { Wordmark } from '../brand/Wordmark';
-import { BRAND } from '../../brand';
 
 interface Props {
   doc: OpenedPdf;
@@ -95,8 +95,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
 
   // Automatic suggestions. A suggestion counts as accepted while any box made
   // from it exists, so undo/redo and deleting boxes keep the panel in sync.
-  const [scanRun, setScanRun] = useState(0);
-  const scan = useScan(proxy, scanRun);
+  const scan = useScan(proxy);
   const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   // The finding the user just jumped to pulses so it's easy to spot.
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -125,26 +124,57 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       ? scan.result.imageRegions[pageIndex] ?? []
       : [];
 
-  async function runOcr() {
+  // Latest finds, for de-duplicating results that arrive after an await.
+  const known = useRef<DetectionCandidate[]>([]);
+  useEffect(() => {
+    known.current = candidates;
+  });
+
+  /**
+   * Reads text inside images. Runs by itself once the quick text check is done
+   * (only for pages that are scans or have images). `deep` is the "Missed
+   * something?" pass: every page, read as a picture, in the engine's sparse
+   * mode that suits cards and forms. Anything already listed is skipped.
+   */
+  async function runOcr(deep = false) {
     if (scan.status !== 'done') return;
     const targets: OcrTarget[] = [];
     scan.result.pageText.forEach((status, i) => {
-      if (status !== 'has-text') targets.push({ page: info.pages[i] });
+      if (deep || status !== 'has-text') targets.push({ page: info.pages[i] });
       else if (scan.result.imageRegions[i]?.length) targets.push({ page: info.pages[i], regions: scan.result.imageRegions[i] });
     });
+    if (targets.length === 0) return;
     const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
     try {
-      setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true });
+      setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true, deep });
       await getOcrWorker();
       const found = await ocrDetect(proxy, targets, {
-        onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false }),
+        deep,
+        onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false, deep }),
       });
-      setOcrCandidates(found);
-      setOcr({ status: 'done', found: found.length, areas });
+      // Whole-image suggestions are left out of the comparison: the details
+      // found inside an image are what replaces them.
+      const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
+      setOcrCandidates((prev) => [...prev, ...fresh]);
+      setOcr({ status: 'done', found: fresh.length, areas, deep });
     } catch (err) {
-      setOcr({ status: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+      setOcr({ status: 'error', message: err instanceof Error ? err.message : 'unknown error', deep });
     }
   }
+
+  // The first image pass starts on its own, after the text check and the QR
+  // code check, so the person doesn't have to ask (and doesn't box by hand
+  // what the reader would have found).
+  const autoOcrStarted = useRef(false);
+  const barcodesSettled = barcodes.status === 'done' || barcodes.status === 'error';
+  useEffect(() => {
+    if (autoOcrStarted.current || scan.status !== 'done' || !barcodesSettled) return;
+    autoOcrStarted.current = true;
+    void runOcr();
+    // runOcr reads the latest scan through its closure; it should only fire once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scan.status, barcodesSettled]);
+
   const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
 
   // Export state. The result lives only in memory until the user downloads it.
@@ -198,7 +228,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   // then move with the arrow keys. Focus goes to the new box.
   const focusBox = useRef<string | null>(null);
   function addBoxWithKeyboard() {
-    const id = crypto.randomUUID();
+    const id = newId();
     focusBox.current = id;
     edit({ type: 'add', rect: { id, page: viewer.currentPage, rect: { x: 0.35, y: 0.45, width: 0.3, height: 0.05 }, source: 'manual' } });
     edit({ type: 'select', id });
@@ -218,7 +248,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
     edit({
       type: 'addMany',
       rects: list.flatMap((c) =>
-        c.rects.map((rect) => ({ id: crypto.randomUUID(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })),
+        c.rects.map((rect) => ({ id: newId(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })),
       ),
     });
     setRejected((prev) => {
@@ -328,7 +358,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
   const columnWidth = Math.max(0, Math.min(availableWidth - SIDE_PADDING * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
   const reviewLabel = scan.status === 'done' ? `Review (${pendingCount})` : 'Review';
-  const [moreOpen, setMoreOpen] = useState(false);
+  const currentRemoved = isRemoved(viewer.currentPage);
 
   const thumbnails = (
     <Thumbnails
@@ -346,16 +376,14 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-paper">
-      {/* Top bar: where you are, and the one main action. */}
+      {/* Top bar: which file, which page, and the way out. Export is the
+          main action, so it sits where the eye ends; Close is a separate X at
+          the far edge, away from the logo, which is not a button here. */}
       <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
-        <button type="button" onClick={requestClose} aria-label={`${BRAND.name}, start over`} className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
+        <span className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
           <Wordmark />
-        </button>
-        <span aria-hidden className="mx-1 hidden h-6 w-px bg-rule lg:block" />
-        <button type="button" onClick={requestClose} className={`${btn.quiet} shrink-0`} title="Close this document">
-          Close
-        </button>
-        <p className="min-w-0 flex-1 truncate font-mono text-[14px]" title={info.fileName}>
+        </span>
+        <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
           {info.fileName}
         </p>
         <nav aria-label="Page navigation" className="flex shrink-0 items-center">
@@ -370,12 +398,6 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             onClick={() => goTo(viewer.currentPage + 1)}
           />
         </nav>
-        <div className="hidden items-center md:flex" role="group" aria-label="History">
-          <span aria-hidden className="mx-1 h-6 w-px bg-rule" />
-          <ToolbarButton icon="undo" label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
-          <ToolbarButton icon="redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
-          <span aria-hidden className="mx-1 h-6 w-px bg-rule" />
-        </div>
         <span className="hidden xl:contents">
           <button type="button" onClick={onPrivacy} className={`${btn.quiet} text-ink-2`}>
             How privacy works
@@ -383,13 +405,25 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         </span>
         <span className="hidden shrink-0 md:contents">
           <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
+            <Icon name="download" className="size-[18px]" />
             Export redacted PDF
           </button>
         </span>
+        <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
+        <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this PDF" data-tip-align="end" className={`${btn.icon} shrink-0`}>
+          <Icon name="close" className="size-5" />
+        </button>
       </div>
 
-      {/* Tools: how a drag behaves, the less common edits, zoom and panels. */}
-      <div role="toolbar" aria-label="Redaction tools" className="flex h-11 shrink-0 items-center gap-1 border-b border-manila-edge bg-manila px-2 text-sm sm:px-3">
+      {/* Tools. Left to right: how a drag behaves, the things you press often
+          (undo, redo), then one-time actions for the page you're on, then
+          view controls. Icons explain themselves on hover; on phones each has
+          a label underneath. */}
+      <div
+        role="toolbar"
+        aria-label="Redaction tools"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-manila-edge bg-manila px-2 py-1 text-sm sm:px-3 md:h-12 md:overflow-visible md:py-0"
+      >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
           <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
             Select
@@ -398,79 +432,84 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             Draw boxes
           </SegmentButton>
         </div>
-        <div className="relative">
-          <button
-            type="button"
-            aria-expanded={moreOpen}
-            aria-haspopup="true"
-            onClick={() => setMoreOpen((o) => !o)}
-            className={`${btn.quiet} ${btn.small} h-8`}
-          >
-            More tools
-          </button>
-          {moreOpen && (
-            <>
-              <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setMoreOpen(false)} />
-              <div
-                role="group"
-                aria-label="More tools"
-                className="fade-in absolute top-full left-0 z-40 mt-1 flex w-60 flex-col rounded-[var(--radius-ctl)] bg-paper py-1 shadow-[0_4px_16px_rgb(0_0_0/0.14)] ring-1 ring-rule"
-                onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(false)}
-              >
-                <MenuButton
-                  onClick={() => {
-                    setMoreOpen(false);
-                    addBoxWithKeyboard();
-                  }}
-                  hint="Then move it with the arrow keys"
-                >
-                  Add box
-                </MenuButton>
-                <MenuButton
-                  disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    edit({ type: 'clearPage', page: viewer.currentPage });
-                  }}
-                  hint={`Boxes on page ${viewer.currentPage + 1}`}
-                >
-                  Clear page
-                </MenuButton>
-                <MenuButton
-                  disabled={boxCount === 0}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setConfirm('clearAll');
-                  }}
-                  hint="Asks first"
-                >
-                  Clear all
-                </MenuButton>
-                <span className="md:hidden">
-                  <MenuButton
-                    disabled={!canRedo(redactions)}
-                    onClick={() => {
-                      setMoreOpen(false);
-                      edit({ type: 'redo' });
-                    }}
-                  >
-                    Redo
-                  </MenuButton>
-                </span>
-              </div>
-            </>
+        <div role="group" aria-label="History" className="hidden items-center md:flex">
+          <ToolDivider />
+          <ToolButton icon="undo" label="Undo" tip="Undo (Ctrl+Z)" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
+          <ToolButton icon="redo" label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
+        </div>
+        <ToolDivider className="hidden md:block" />
+        <div role="group" aria-label={`Page ${viewer.currentPage + 1} tools`} className="flex items-center gap-0.5">
+          <span className="hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase lg:inline">Page {viewer.currentPage + 1}</span>
+          <ToolButton
+            icon="rotateLeft"
+            short="Turn left"
+            label={`Turn page ${viewer.currentPage + 1} left`}
+            tip="Turn this page left"
+            disabled={currentRemoved}
+            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
+          />
+          <ToolButton
+            icon="rotateRight"
+            short="Turn right"
+            label={`Turn page ${viewer.currentPage + 1} right`}
+            tip="Turn this page right"
+            disabled={currentRemoved}
+            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
+          />
+          <ToolButton
+            icon="blackOutPage"
+            short="Black out"
+            label={`Black out page ${viewer.currentPage + 1}`}
+            tip="Black out this whole page"
+            disabled={currentRemoved}
+            onClick={() =>
+              edit({ type: 'add', rect: { id: newId(), page: viewer.currentPage, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } })
+            }
+          />
+          <ToolButton
+            icon="eraser"
+            short="Clear page"
+            label={`Clear page ${viewer.currentPage + 1}`}
+            tip="Remove the boxes on this page"
+            disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
+            onClick={() => edit({ type: 'clearPage', page: viewer.currentPage })}
+          />
+          {currentRemoved ? (
+            <ToolButton
+              icon="restorePage"
+              short="Put back"
+              label={`Put page ${viewer.currentPage + 1} back`}
+              tip="Put this page back in the export"
+              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: false })}
+            />
+          ) : (
+            <ToolButton
+              icon="removePage"
+              short="Leave out"
+              label={`Remove page ${viewer.currentPage + 1}`}
+              tip={keptPages.length > 1 ? 'Leave this page out of the export' : "Can't leave out the only page"}
+              disabled={keptPages.length <= 1}
+              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
+            />
           )}
         </div>
-        <span className="ml-auto px-2 text-[13px] text-ink-2 tabular-nums" aria-live="polite" data-testid="box-count">
+        <ToolDivider />
+        <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
+        <ToolButton icon="clearAll" short="Clear all" label="Clear all" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
+        <span className="md:hidden">
+          <ToolButton icon="redo" short="Redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
+        </span>
+        <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums" aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
         </span>
-        <div className="flex items-center" role="group" aria-label="Zoom">
+        <div className="hidden items-center md:flex" role="group" aria-label="Zoom">
           <ToolbarButton icon="zoomOut" label="Zoom out" disabled={viewer.zoom <= MIN_ZOOM} onClick={() => dispatch({ type: 'zoomOut' })} small />
           <button
             type="button"
             onClick={() => dispatch({ type: 'zoomFit' })}
             className="h-8 min-w-12 rounded-[var(--radius-ctl)] px-1.5 text-[13px] tabular-nums hover:bg-shade"
             aria-label="Fit page to width"
+            data-tip="Fit page to width"
             data-testid="zoom-level"
           >
             {Math.round(viewer.zoom * 100)}%
@@ -478,7 +517,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <ToolbarButton icon="zoomIn" label="Zoom in" disabled={viewer.zoom >= MAX_ZOOM} onClick={() => dispatch({ type: 'zoomIn' })} small />
         </div>
         <span className="hidden md:contents">
-          <span aria-hidden className="mx-1 h-6 w-px bg-rule" />
+          <ToolDivider />
           <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
             Pages
           </PanelToggle>
@@ -543,19 +582,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
                     data-page={page.index}
                     className="scroll-mt-4"
                   >
-                    <PageActions
-                      pageNumber={page.index + 1}
-                      removed={isRemoved(page.index)}
-                      canRemove={keptPages.length > 1}
-                      onTurn={(by) => edit({ type: 'turnPage', page: page.index, by })}
-                      onBlackOut={() =>
-                        edit({
-                          type: 'add',
-                          rect: { id: crypto.randomUUID(), page: page.index, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' },
-                        })
-                      }
-                      onSetRemoved={(removed) => edit({ type: 'setRemoved', page: page.index, removed })}
-                    />
+                    <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase">Page {page.index + 1}</p>
                     <div className="relative shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
                       <PageView
                         proxy={proxy}
@@ -574,7 +601,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
                           imageRegions={uncheckedImages(page.index)}
                           highlightId={highlightId}
                           onAdd={(rect) =>
-                            edit({ type: 'add', rect: { id: crypto.randomUUID(), page: page.index, rect, source: 'manual' } })
+                            edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } })
                           }
                           onSelect={(id) => edit({ type: 'select', id })}
                           onDelete={(id) => edit({ type: 'delete', id })}
@@ -621,8 +648,8 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             barcodes={barcodes}
             candidates={candidates}
             ocr={ocr}
-            onRunOcr={runOcr}
-            onRescan={() => setScanRun((n) => n + 1)}
+            onRunOcr={() => void runOcr(ocr.status === 'error' && ocr.deep)}
+            onDeepScan={() => void runOcr(true)}
             statusOf={statusOf}
             onAccept={accept}
             onReject={(c) => setRejected((prev) => new Set(prev).add(c.id))}
@@ -715,7 +742,7 @@ function ToolbarButton(props: { icon: IconName; label: string; disabled?: boolea
     <button
       type="button"
       aria-label={props.label}
-      title={props.label}
+      data-tip={props.label}
       disabled={props.disabled}
       onClick={props.onClick}
       className={props.small ? `${btn.icon} size-8` : btn.icon}
@@ -730,7 +757,8 @@ function SegmentButton(props: { pressed: boolean; onClick: () => void; title: st
     <button
       type="button"
       aria-pressed={props.pressed}
-      title={props.title}
+      data-tip={props.title}
+      data-tip-align="start"
       onClick={props.onClick}
       className={[
         'inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-medium',
@@ -755,20 +783,6 @@ function PanelToggle(props: { pressed: boolean; onClick: () => void; children: R
       ].join(' ')}
     >
       {props.children}
-    </button>
-  );
-}
-
-function MenuButton(props: { onClick: () => void; disabled?: boolean; hint?: string; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      disabled={props.disabled}
-      className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-shade disabled:opacity-40 disabled:hover:bg-transparent"
-    >
-      <span className="font-medium">{props.children}</span>
-      {props.hint && <span className="text-[12px] text-ink-2">{props.hint}</span>}
     </button>
   );
 }
@@ -815,4 +829,25 @@ function BottomButton(props: {
       )}
     </button>
   );
+}
+
+/** An icon tool: hover label on desktop, a short text label under it on phones. */
+function ToolButton(props: { icon: IconName; label: string; tip?: string; short?: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      data-tip={props.tip ?? props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 text-ink hover:bg-shade disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent md:size-9 md:min-w-0 md:px-0"
+    >
+      <Icon name={props.icon} className="size-5" />
+      <span className="text-[10.5px] leading-none whitespace-nowrap md:hidden">{props.short ?? props.label}</span>
+    </button>
+  );
+}
+
+function ToolDivider({ className = '' }: { className?: string }) {
+  return <span aria-hidden className={`mx-1 h-6 w-px shrink-0 bg-manila-edge ${className}`} />;
 }

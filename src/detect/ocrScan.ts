@@ -12,6 +12,18 @@ import { prepareForOcr } from '../ocr/prepare';
 /** OCR works best around 300 DPI; we cap the image size to protect memory. */
 const OCR_DPI = 300;
 const OCR_MAX_SIDE = 4000;
+/**
+ * Phones get a smaller cap. A 4000-pixel page is about 60 MB of pixels, and
+ * with the copies OCR makes, a phone browser can run out of memory and reload
+ * the tab (which looks like being thrown back to the start).
+ */
+const OCR_MAX_SIDE_LOW_MEMORY = 2600;
+
+function maxSide(): number {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return phone || (memory !== undefined && memory <= 4) ? OCR_MAX_SIDE_LOW_MEMORY : OCR_MAX_SIDE;
+}
 
 /**
  * Converts OCR words (pixel boxes in an image of the displayed page) into the
@@ -42,7 +54,7 @@ export interface OcrTarget {
 export async function ocrDetect(
   doc: PDFDocumentProxy,
   targets: OcrTarget[],
-  opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
+  opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; deep?: boolean } = {},
 ): Promise<DetectionCandidate[]> {
   const out: DetectionCandidate[] = [];
   for (let t = 0; t < targets.length; t++) {
@@ -51,7 +63,7 @@ export async function ocrDetect(
     const { page, regions } = targets[t];
     const sideways = page.rotation === 90 || page.rotation === 270;
     const [wPt, hPt] = sideways ? [page.heightPt, page.widthPt] : [page.widthPt, page.heightPt];
-    const scale = Math.min(OCR_DPI / 72, OCR_MAX_SIDE / Math.max(wPt, hPt));
+    const scale = Math.min(OCR_DPI / 72, maxSide() / Math.max(wPt, hPt));
 
     const pdfPage = await doc.getPage(page.index + 1);
     const canvas = document.createElement('canvas');
@@ -74,27 +86,35 @@ export async function ocrDetect(
         const sw = Math.min(W - sx, Math.ceil(a.width * W));
         const sh = Math.min(H - sy, Math.ceil(a.height * H));
         if (sw < 20 || sh < 20) continue;
-        const crop = document.createElement('canvas');
-        crop.width = sw;
-        crop.height = sh;
-        crop.getContext('2d')!.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        // The whole page is read as it is; only smaller areas are copied out.
+        const whole = sx === 0 && sy === 0 && sw === W && sh === H;
+        const crop = whole ? canvas : document.createElement('canvas');
+        if (!whole) {
+          crop.width = sw;
+          crop.height = sh;
+          crop.getContext('2d')!.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        }
         const prepared = prepareForOcr(crop);
         try {
-          const raw = await recognizeWords(prepared.canvas);
+          const raw = await recognizeWords(prepared.canvas, { sparse: opts.deep });
           // Back to the crop's own pixels if it was enlarged.
           const k = prepared.scale;
           const words = raw.map((w) => ({ ...w, x0: w.x0 / k, x1: w.x1 / k, y0: w.y0 / k, y1: w.y1 / k }));
           runs.push(...wordsToRuns(words, H, sx, sy));
           if (runs.length) runs[runs.length - 1].hasEOL = true;
         } finally {
-          crop.width = 0;
-          crop.height = 0;
-          prepared.canvas.width = 0;
-          prepared.canvas.height = 0;
+          if (!whole) {
+            crop.width = 0;
+            crop.height = 0;
+          }
+          if (prepared.canvas !== crop) {
+            prepared.canvas.width = 0;
+            prepared.canvas.height = 0;
+          }
         }
       }
       const view: [number, number, number, number] = [0, 0, W, H];
-      for (const c of detectOnPage(runs, view, page.index, 'ocr')) {
+      for (const c of detectOnPage(runs, view, page.index, opts.deep ? 'deep' : 'ocr')) {
         // detectOnPage returns rects in displayed-image fractions; store them unrotated.
         out.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
       }

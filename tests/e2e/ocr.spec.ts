@@ -4,18 +4,13 @@ import { expectPageRendered, openFixture } from './helpers.ts';
 
 test.setTimeout(120_000);
 
-test('mixed page: warns about the image, then OCR finds the PAN, name and DOB inside it', async ({ page, baseURL }) => {
+test('mixed page: reads the image by itself and finds the PAN, name and DOB inside it', async ({ page, baseURL }) => {
   const requests: Request[] = [];
   page.on('request', (r) => requests.push(r));
   await openFixture(page, '19-mixed-text-and-card-image.pdf');
   await expectPageRendered(page, 1);
   const panel = page.getByTestId('suggestions-panel');
-  await expect(page.getByTestId('image-warning')).toContainText('Page 1 also has images');
-  await expect(page.getByTestId('image-region')).toHaveCount(1);
-  // Before OCR: only the PAN in the real text is found.
-  await expect(panel.locator('[data-category=pan]')).toHaveCount(1);
-
-  await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
+  // No button to press: the image pass starts on its own.
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId('image-region')).toHaveCount(0);
 
@@ -33,12 +28,11 @@ test('mixed page: warns about the image, then OCR finds the PAN, name and DOB in
   }
 });
 
-test('scanned payslip: OCR finds identifiers on a page with no text layer', async ({ page }) => {
+test('scanned payslip: OCR runs by itself and finds identifiers on a page with no text layer', async ({ page }) => {
   await openFixture(page, '18-scanned-payslip.pdf');
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('scan-warning')).toBeVisible();
   const panel = page.getByTestId('suggestions-panel');
-  await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
   for (const value of [FAKE.pan, FAKE.email, FAKE.creditCard]) {
     await expect(panel.locator('[data-testid=suggestion]', { hasText: value })).toHaveCount(1);
@@ -51,10 +45,21 @@ test('photocopied ID card with bilingual labels: OCR finds the PAN, name and dat
   await openFixture(page, '23-photocopied-id-card.pdf');
   await expectPageRendered(page, 1);
   const panel = page.getByTestId('suggestions-panel');
-  await panel.getByRole('button', { name: 'Read text in images (OCR)' }).click();
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
   const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' });
   await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
+});
+
+test('"Missed something?" scans deeper without listing anything twice and keeps decisions', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
+  await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
+  await panel.getByRole('button', { name: 'Missed something?' }).click();
+  await panel.getByRole('button', { name: 'Scan deeper' }).click();
+  await expect(page.getByTestId('ocr-done')).toContainText('Deeper scan done', { timeout: 90_000 });
+  await expect(panel.locator('[data-testid=suggestion]', { hasText: FAKE.pan })).toHaveCount(1);
+  await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');
 });

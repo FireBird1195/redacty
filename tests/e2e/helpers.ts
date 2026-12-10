@@ -64,3 +64,14 @@ export async function boxRelativeToPage(page: Page, pageNumber: number, index = 
   const b = (await page.getByTestId(`redaction-layer-${pageNumber}`).getByTestId('redaction-box').nth(index).boundingBox())!;
   return { x: (b.x - p.x) / p.width, y: (b.y - p.y) / p.height, width: b.width / p.width, height: b.height / p.height };
 }
+
+/** Page tools act on the page you're on, so tests go to a page first. */
+export async function goToPage(page: Page, n: number) {
+  const indicator = page.getByTestId('page-indicator');
+  for (let i = 0; i < 20; i++) {
+    const current = Number((await indicator.textContent())!.match(/Page (\d+)/)![1]);
+    if (current === n) return;
+    await page.getByRole('button', { name: current < n ? 'Next page' : 'Previous page' }).click();
+    await expect(indicator).toContainText(`Page ${current < n ? current + 1 : current - 1} of`);
+  }
+}

@@ -237,3 +237,46 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
   color: var(--color-ink);
 }
 .ed-dark :focus-visible { outline-color: var(--color-gold); }
+
+/* An indeterminate bar while something with no countable steps loads (not a logo strip). avoid-ai-design-ignore: M9 */
+@keyframes scan-sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+.scan-sweep { animation: scan-sweep 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .scan-sweep { animation: none; } }
+
+/*
+ * Hover labels for icon buttons ("what does this do?" without a menu).
+ * Shown on hover and keyboard focus after a short pause; touch screens show
+ * a text label under each icon instead.
+ */
+@media (hover: hover) and (min-width: 768px) {
+  [data-tip] { position: relative; }
+  [data-tip]::after {
+    content: attr(data-tip);
+    /* Empty alt text: the label is for eyes; screen readers already get the button's name. */
+    content: attr(data-tip) / "";
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    z-index: 60;
+    transform: translate(-50%, -2px);
+    padding: 5px 8px;
+    border-radius: 4px;
+    background: var(--color-case-ink);
+    color: #efe7d6;
+    font: 500 12px/1.2 var(--font-sans);
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 120ms ease-out, transform 120ms ease-out;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  }
+  [data-tip][data-tip-align="end"]::after { left: auto; right: 0; transform: translateY(-2px); }
+  [data-tip][data-tip-align="start"]::after { left: 0; transform: translateY(-2px); }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 350ms; }
+  [data-tip][data-tip-align="end"]:hover::after, [data-tip][data-tip-align="end"]:focus-visible::after,
+  [data-tip][data-tip-align="start"]:hover::after, [data-tip][data-tip-align="start"]:focus-visible::after { transform: none; }
+  .ed-dark [data-tip]::after { background: var(--color-cream); color: var(--color-case-ink); }
+}
+@media (prefers-reduced-motion: reduce) { [data-tip]::after { transition: none !important; } }

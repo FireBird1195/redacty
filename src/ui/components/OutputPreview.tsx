@@ -21,7 +21,7 @@ export function OutputPreview({ result, onBack }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
   const [width, setWidth] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
-  const [url] = useState(() => URL.createObjectURL(new Blob([result.bytes as BlobPart], { type: 'application/pdf' })));
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -37,8 +37,24 @@ export function OutputPreview({ result, onBack }: Props) {
     };
   }, [result]);
 
-  // The download link points at an in-memory copy. Release it when leaving.
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  /**
+   * Saves the file. A fresh in-memory link is made for each click and released
+   * a minute later. (A link made once and released when the screen closes
+   * broke in development, where React mounts screens twice: the link was dead
+   * before the click, and the browser saved nothing.)
+   */
+  function download() {
+    const url = URL.createObjectURL(new Blob([result.bytes as BlobPart], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = result.fileName;
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setSaved(true);
+  }
 
   useEffect(() => {
     const el = scroller.current;
@@ -77,20 +93,26 @@ export function OutputPreview({ result, onBack }: Props) {
     <div className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
       <div className="ed-dark flex flex-wrap items-center gap-3 border-b border-black/40 bg-night px-4 py-3 sm:px-6">
         <div className="mr-auto min-w-0">
-          {passed && <p className="tw-label text-gold">Case closed</p>}
+          {passed && <p className="tw-label text-gold">{saved ? 'Saved' : 'Case closed'}</p>}
           <h2 className="text-lg font-bold tracking-[-0.012em]">{passed ? 'Your document is ready to share.' : 'This file failed a safety check'}</h2>
           <p className="truncate font-mono text-[13px] text-ink-2">
             {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
+          {saved && (
+            <p role="status" className="fade-in mt-1 text-[14px] text-ink">
+              Sent to your browser&apos;s downloads as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
+              browser&apos;s downloads list (Ctrl+J, or ⌘⇧J on a Mac).
+            </p>
+          )}
         </div>
         <button type="button" onClick={onBack} className={btn.quiet}>
           Back to editing
         </button>
         {passed && (
-          <a href={url} download={result.fileName} data-testid="download" className={`${btn.gold} h-10 px-5`}>
-            <Icon name="download" className="size-[18px]" />
-            Download
-          </a>
+          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 px-5`}>
+            <Icon name={saved ? 'check' : 'download'} className="size-[18px]" />
+            {saved ? 'Download again' : 'Download'}
+          </button>
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">

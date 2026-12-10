@@ -75,17 +75,14 @@ test('undo, redo, clear page and clear all', async ({ page }) => {
   await drawBox(page, 2, { x: 0.1, y: 0.1 }, { x: 0.3, y: 0.15 });
   await page.getByRole('button', { name: 'Previous page' }).click();
   await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 5');
-  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Clear page' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
   await expect(page.getByTestId('redaction-layer-2').getByTestId('redaction-box')).toHaveCount(1);
 
-  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   // Clearing everything asks first; "Keep working" changes nothing.
   await page.getByRole('button', { name: 'Keep working' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
-  await page.getByRole('button', { name: 'More tools' }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   await page.getByRole('button', { name: 'Remove all boxes' }).click();
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');

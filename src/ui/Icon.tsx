@@ -23,6 +23,18 @@ const PATHS = {
   check: 'm5 12.5 4.5 4.5L19 7.5',
   cross: 'M17 7 7 17M7 7l10 10',
   external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  /** A page with a bar across it, then the whole page filled. */
+  blackOutPage: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 8h8v9H8zM10 8v9M12 8v9M14 8v9',
+  /** Page with a minus: leave this page out of the export. */
+  removePage: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM9 14h6',
+  /** Page with a plus: put a removed page back. */
+  restorePage: 'M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM9 14h6M12 11v6',
+  /** Eraser: clear the boxes on this page. */
+  eraser: 'M7 21h13M5.6 15.6 14.8 6.4a2 2 0 0 1 2.8 0l2.4 2.4a2 2 0 0 1 0 2.8L12 19.6H9.6l-4-4ZM9.5 11.7l4.8 4.8',
+  /** Stacked pages with a cross: clear every box. */
+  clearAll: 'M8 7V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3M4 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM7.5 12.5l4 4M11.5 12.5l-4 4',
+  /** A box with a plus: place a box you can move with the keyboard. */
+  addBox: 'M4 8h16v8H4zM12 10v4M10 12h4',
 } as const;
 
 export type IconName = keyof typeof PATHS;

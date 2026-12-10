@@ -1,4 +1,5 @@
 import { MAX_PAGES } from '../lib/limits';
+import { newId } from '../lib/newId';
 import { LoadError, type LoadedDocument, type PageInfo, type Rotation } from '../types/pdf';
 import { documentOptions, pdfjs, type PDFDocumentProxy } from './pdfjs';
 import { validatePdfBytes } from './validate';
@@ -89,7 +90,7 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promi
 
     return {
       info: {
-        id: crypto.randomUUID(),
+        id: newId(),
         fingerprint: await fingerprintOf(bytes),
         fileName: options.fileName,
         fileSizeBytes: bytes.length,

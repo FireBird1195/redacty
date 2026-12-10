@@ -93,7 +93,7 @@ test('accepted box lands on the identifier as rendered by PDF.js', async ({ page
 test('scanned PDF: clear message and no false comfort', async ({ page }) => {
   await openFixture(page, '07-scanned-image-only.pdf');
   await expect(page.getByTestId('scan-warning')).toHaveText(
-    "Page 1 is a scan, so we can't check it. Please box sensitive areas yourself.",
+    'Page 1 is a scan (a picture of a page), so we read it with the image reader. That can miss things. Please look it over and box anything left.',
   );
   await expect(page.getByTestId('no-detections')).toHaveCount(0);
 });

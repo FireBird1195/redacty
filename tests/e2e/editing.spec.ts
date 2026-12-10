@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { downloadOutput, exportAndPreview, hasTool, run } from './exportHelpers.ts';
-import { drawBox, expectPageRendered, openFixture, pageBox, storedRects } from './helpers.ts';
+import { drawBox, expectPageRendered, goToPage, openFixture, pageBox, storedRects } from './helpers.ts';
 
 test.setTimeout(90_000);
 const poppler = hasTool('pdfinfo');
@@ -64,8 +64,10 @@ test('a turned page exports turned', async ({ page }) => {
 test('removed pages are left out of the export, and the last page cannot be removed', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
+  await goToPage(page, 2);
   await page.getByRole('button', { name: 'Remove page 2' }).click();
   await expect(page.getByTestId('removed-2')).toBeVisible();
+  await goToPage(page, 4);
   await page.getByRole('button', { name: 'Remove page 4' }).click();
   await page.getByRole('button', { name: 'Put page 4 back' }).first().click();
   await expect(page.getByTestId('removed-4')).toHaveCount(0);
@@ -155,6 +157,7 @@ test('thumbnails jump to a page and show removed pages', async ({ page }) => {
   await pagesToggle.click();
   const thumbs = page.getByTestId('thumbnails');
   await expect(thumbs.getByRole('button')).toHaveCount(5);
+  await goToPage(page, 3);
   await page.getByRole('button', { name: 'Remove page 3' }).click();
   await expect(thumbs.getByRole('button', { name: 'Go to page 3 (removed)' })).toBeVisible();
   await thumbs.getByRole('button', { name: /Go to page 4/ }).click();
