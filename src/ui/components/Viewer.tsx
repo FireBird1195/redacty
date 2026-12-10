@@ -4,6 +4,14 @@ import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
+import { RedactionLayer } from './RedactionLayer';
+import {
+  boxesOnPage,
+  canRedo,
+  canUndo,
+  initialRedactionState,
+  redactionReducer,
+} from '../../state/redactionReducer';
 
 interface Props {
   doc: OpenedPdf;
@@ -28,6 +36,35 @@ export function Viewer({ doc, onClose }: Props) {
   const [availableWidth, setAvailableWidth] = useState(0);
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const scrollingToPage = useRef(false);
+  const [redactions, edit] = useReducer(redactionReducer, initialRedactionState);
+  // Mouse users start in draw mode. Touch users start in scroll mode, because
+  // in draw mode a finger drag draws instead of scrolling.
+  const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
+
+  // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
+  // Delete/Backspace removes the selected box, Escape deselects.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === 'z') {
+        e.preventDefault();
+        edit({ type: e.shiftKey ? 'redo' : 'undo' });
+      } else if (mod && key === 'y') {
+        e.preventDefault();
+        edit({ type: 'redo' });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && redactions.selectedId) {
+        e.preventDefault();
+        edit({ type: 'delete', id: redactions.selectedId });
+      } else if (e.key === 'Escape') {
+        edit({ type: 'select', id: null });
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [redactions.selectedId]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -115,6 +152,51 @@ export function Viewer({ doc, onClose }: Props) {
         </button>
       </div>
 
+      <div
+        role="toolbar"
+        aria-label="Redaction tools"
+        className="flex flex-wrap items-center gap-1 border-b border-stone-200 bg-white px-3 py-1.5 text-sm"
+      >
+        <button
+          type="button"
+          aria-pressed={drawMode}
+          onClick={() => setDrawMode((d) => !d)}
+          className={[
+            'flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium',
+            drawMode ? 'bg-stone-900 text-white' : 'text-stone-800 ring-1 ring-stone-300 hover:bg-stone-100',
+          ].join(' ')}
+        >
+          <span aria-hidden className="inline-block h-3 w-4 rounded-sm bg-current" />
+          {drawMode ? 'Drawing boxes' : 'Draw boxes'}
+        </button>
+        <span className="mx-1 h-5 w-px bg-stone-200" aria-hidden />
+        <ToolbarButton label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })}>
+          ↶
+        </ToolbarButton>
+        <ToolbarButton label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })}>
+          ↷
+        </ToolbarButton>
+        <button
+          type="button"
+          disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
+          onClick={() => edit({ type: 'clearPage', page: viewer.currentPage })}
+          className="rounded-md px-2 py-1.5 text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          Clear page
+        </button>
+        <button
+          type="button"
+          disabled={redactions.present.length === 0}
+          onClick={() => edit({ type: 'clearAll' })}
+          className="rounded-md px-2 py-1.5 text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent"
+        >
+          Clear all
+        </button>
+        <span className="ml-auto text-stone-500 tabular-nums" aria-live="polite" data-testid="box-count">
+          {redactions.present.length === 1 ? '1 box' : `${redactions.present.length} boxes`}
+        </span>
+      </div>
+
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-stone-200/70" data-testid="page-scroller">
         {columnWidth > 0 && (
           <div className="flex w-max min-w-full flex-col items-center gap-4 py-4" style={{ paddingInline: SIDE_PADDING }}>
@@ -137,7 +219,19 @@ export function Viewer({ doc, onClose }: Props) {
                     cssHeight={size.height * scale}
                     scale={scale}
                     scrollRoot={scroller}
-                  />
+                  >
+                    <RedactionLayer
+                      page={page}
+                      boxes={boxesOnPage(redactions, page.index)}
+                      selectedId={redactions.selectedId}
+                      drawMode={drawMode}
+                      onAdd={(rect) =>
+                        edit({ type: 'add', rect: { id: crypto.randomUUID(), page: page.index, rect, source: 'manual' } })
+                      }
+                      onSelect={(id) => edit({ type: 'select', id })}
+                      onDelete={(id) => edit({ type: 'delete', id })}
+                    />
+                  </PageView>
                 </div>
               );
             })}

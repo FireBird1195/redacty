@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { canvasPixelRatio } from '../../geometry/viewport';
 import { MAX_CANVAS_PIXELS } from '../../lib/limits';
 import { releaseCanvas, renderPageToCanvas } from '../../pdf/render';
@@ -13,6 +13,8 @@ interface Props {
   /** CSS pixels per PDF point. */
   scale: number;
   scrollRoot: RefObject<HTMLDivElement | null>;
+  /** Overlay drawn on top of the page (the redaction layer). */
+  children?: ReactNode;
 }
 
 /** Re-render this long after the last zoom/resize, so rapid clicks don't queue work. */
@@ -29,7 +31,7 @@ const RERENDER_DELAY_MS = 120;
  *   The old canvas stays visible (stretched by CSS) during zoom, so there is
  *   no flash of blank page.
  */
-export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot }: Props) {
+export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, children }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [nearViewport, setNearViewport] = useState(false);
   const [renderStatus, setStatus] = useState<'idle' | 'rendering' | 'done' | 'error'>('idle');
@@ -92,7 +94,7 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot }
   return (
     <div
       ref={host}
-      role="img"
+      role="group"
       aria-label={`Page ${page.index + 1}`}
       data-testid={`page-${page.index + 1}`}
       data-status={status}
@@ -104,6 +106,7 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot }
           {status === 'error' ? `Page ${page.index + 1} could not be displayed` : `Loading page ${page.index + 1}…`}
         </div>
       )}
+      {children}
     </div>
   );
 }
