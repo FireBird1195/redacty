@@ -38,3 +38,11 @@ for (const f of ['tesseract-core-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.j
 }
 cpSync(join(nm, '@tesseract.js-data', 'eng', '4.0.0_best_int', 'eng.traineddata.gz'), join(ocrDest, 'lang', 'eng.traineddata.gz'));
 console.log('Copied OCR assets to public/ocr/');
+
+// Barcode and QR reader (zxing-wasm). The library would fetch this from a CDN
+// by default; we serve it ourselves and point the library at it.
+const barcodeDest = join(root, 'public', 'barcode');
+rmSync(barcodeDest, { recursive: true, force: true });
+mkdirSync(barcodeDest, { recursive: true });
+cpSync(join(nm, 'zxing-wasm', 'dist', 'reader', 'zxing_reader.wasm'), join(barcodeDest, 'zxing_reader.wasm'));
+console.log('Copied barcode reader to public/barcode/');

@@ -9,6 +9,8 @@ import { SuggestionsPanel, type CandidateStatus, type OcrState } from './Suggest
 import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
 import { getOcrWorker } from '../../ocr/ocr';
 import { useScan } from '../../state/useScan';
+import { useBarcodeScan } from '../../state/useBarcodeScan';
+import { imageCandidates } from '../../detect/imageCandidates';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
 import { ExportError, exportRedactedPdf } from '../../export/exportPipeline';
@@ -60,7 +62,19 @@ export function Viewer({ doc, onClose }: Props) {
     acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
   const [ocr, setOcr] = useState<OcrState>({ status: 'idle' });
   const [ocrCandidates, setOcrCandidates] = useState<DetectionCandidate[]>([]);
-  const candidates = scan.status === 'done' ? [...scan.result.candidates, ...ocrCandidates] : [];
+  const barcodes = useBarcodeScan(proxy, info.pages, scan.status === 'done');
+  const barcodeCandidates = barcodes.status === 'waiting' ? [] : barcodes.found;
+  const candidates =
+    scan.status === 'done'
+      ? [
+          ...scan.result.candidates,
+          ...ocrCandidates,
+          ...barcodeCandidates,
+          ...(barcodes.status === 'done' || barcodes.status === 'error'
+            ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates)
+            : []),
+        ]
+      : [];
   const uncheckedImages = (pageIndex: number) =>
     scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text'
       ? scan.result.imageRegions[pageIndex] ?? []
@@ -382,6 +396,7 @@ export function Viewer({ doc, onClose }: Props) {
         </div>
         <SuggestionsPanel
           scan={scan}
+          barcodes={barcodes}
           candidates={candidates}
           ocr={ocr}
           onRunOcr={runOcr}

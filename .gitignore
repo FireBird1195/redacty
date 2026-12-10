@@ -30,3 +30,4 @@ public/ocr/
 # Test output
 test-results/
 playwright-report/
+public/barcode/

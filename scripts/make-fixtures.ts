@@ -22,6 +22,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { FAKE, FIXTURE_PASSWORD } from './fixture-values.ts';
+import { prepareZXingModule, writeBarcode } from 'zxing-wasm/writer';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures');
 mkdirSync(OUT, { recursive: true });
@@ -382,6 +383,41 @@ async function main() {
     const card = await doc.embedPng(readFileSync(join(assets, 'fake-id-card.png')));
     page.drawImage(card, { x: 50, y: 300, width: 495, height: 307 });
     await save(doc, '19-mixed-text-and-card-image.pdf');
+  }
+
+  // 20. Codes and photos: a QR code holding fake personal details, a Code 128
+  //     barcode, and a small photo, on a normal page; then the same QR code
+  //     on a page stored with /Rotate 90 (tests the rotation maths).
+  {
+    const nm = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules');
+    prepareZXingModule({
+      overrides: { wasmBinary: readFileSync(join(nm, 'zxing-wasm', 'dist', 'writer', 'zxing_writer.wasm')).buffer as ArrayBuffer },
+    });
+    const png = async (text: string, format: 'QRCode' | 'Code128') => {
+      const out = await writeBarcode(text, { format, scale: 4 });
+      if (!out.image) throw new Error(`Could not make ${format}: ${out.error}`);
+      return new Uint8Array(await out.image.arrayBuffer());
+    };
+    const qrBytes = await png(`${FAKE.name}|${FAKE.pan}|14/08/1995`, 'QRCode');
+    const barBytes = await png('INV-2026-000123', 'Code128');
+    const assets = join(dirname(fileURLToPath(import.meta.url)), 'assets');
+
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Codes and photos (fake data)', bold);
+    page.drawText('A QR code, a barcode and a photo are drawn below as images.', { x: 50, y: 720, size: 11, font });
+    const qr = await doc.embedPng(qrBytes);
+    page.drawImage(qr, { x: 60, y: 480, width: 160, height: 160 });
+    const bar = await doc.embedPng(barBytes);
+    page.drawImage(bar, { x: 300, y: 540, width: 240, height: 80 });
+    const photo = await doc.embedPng(readFileSync(join(assets, 'fake-id-card.png')));
+    page.drawImage(photo, { x: 60, y: 150, width: 240, height: 149 });
+
+    const turned = doc.addPage(A4);
+    turned.setRotation(degrees(90));
+    turned.drawText('Rotated page with a QR code (fake data).', { x: 50, y: 790, size: 12, font });
+    turned.drawImage(qr, { x: 100, y: 300, width: 160, height: 160 });
+    await save(doc, '20-codes-and-photos.pdf');
   }
 
   // 14. Invalid inputs

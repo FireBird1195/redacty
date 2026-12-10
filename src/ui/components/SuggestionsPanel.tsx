@@ -1,5 +1,6 @@
 import { listPages } from '../../detect/scan';
 import type { ScanState } from '../../state/useScan';
+import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 
 export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
@@ -12,6 +13,7 @@ export type OcrState =
 
 interface Props {
   scan: ScanState;
+  barcodes: BarcodeScanState;
   candidates: DetectionCandidate[];
   ocr: OcrState;
   onRunOcr: () => void;
@@ -26,7 +28,7 @@ interface Props {
  * Review panel for automatic suggestions. Nothing is redacted until the user
  * accepts it (Principle 5), and the copy never claims the document is clean.
  */
-export function SuggestionsPanel({ scan, candidates, ocr, onRunOcr, statusOf, onAccept, onReject, onRestore, onShow }: Props) {
+export function SuggestionsPanel({ scan, barcodes, candidates, ocr, onRunOcr, statusOf, onAccept, onReject, onRestore, onShow }: Props) {
   if (scan.status === 'scanning') {
     return (
       <div role="status" aria-live="polite" className="flex items-center gap-3 p-4 text-sm text-stone-600">
@@ -62,6 +64,17 @@ export function SuggestionsPanel({ scan, candidates, ocr, onRunOcr, statusOf, on
         <p className="rounded-lg bg-sky-50 p-3 text-sky-900 ring-1 ring-sky-200" data-testid="image-warning">
           {mixed.length === 1 ? 'Page' : 'Pages'} {listPages(mixed)} also {mixed.length === 1 ? 'has' : 'have'} images (photos,
           scanned cards or QR codes). Text inside images isn't checked automatically.
+        </p>
+      )}
+      {barcodes.status === 'scanning' && (
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-stone-600" data-testid="barcode-progress">
+          <span className="size-3.5 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900" />
+          Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
+        </p>
+      )}
+      {barcodes.status === 'error' && (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
+          Checking for QR codes and barcodes failed. Please box any you see yourself.
         </p>
       )}
       {needsOcr && <OcrCard ocr={ocr} onRun={onRunOcr} />}
@@ -194,13 +207,9 @@ function SuggestionRow(props: {
           Page {c.page + 1}
           <span
             className="rounded bg-stone-100 px-1.5 py-0.5"
-            title={
-              c.validation === 'format-and-checksum'
-                ? 'The format and built-in check digit both match. Still not proof that the number is real.'
-                : 'The format matches. There is no check digit to confirm it.'
-            }
+            title={badgeTitle(c)}
           >
-            {c.validation === 'format-and-checksum' ? 'Format + checksum' : c.category === 'name' || c.category === 'dob' ? 'Next to a label' : 'Format match'}
+            {badgeText(c)}
           </span>
           {c.fromImage && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">Read from image</span>}
         </span>
@@ -235,4 +244,20 @@ function SuggestionRow(props: {
       </div>
     </li>
   );
+}
+
+function badgeText(c: DetectionCandidate): string {
+  if (c.category === 'barcode') return 'Code decoded';
+  if (c.category === 'image') return 'Image area';
+  if (c.validation === 'format-and-checksum') return 'Format + checksum';
+  return c.category === 'name' || c.category === 'dob' ? 'Next to a label' : 'Format match';
+}
+
+function badgeTitle(c: DetectionCandidate): string {
+  if (c.category === 'barcode') return 'A code was read here. Codes can hold personal details even when the visible text is hidden.';
+  if (c.category === 'image') return 'An image is drawn here. Photos, signatures and stamps often identify a person.';
+  if (c.validation === 'format-and-checksum') return 'The format and built-in check digit both match. Still not proof that the number is real.';
+  return c.category === 'name' || c.category === 'dob'
+    ? 'Found right after a label such as "Name" or "Date of birth".'
+    : 'The format matches. There is no check digit to confirm it.';
 }

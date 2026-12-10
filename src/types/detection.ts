@@ -1,7 +1,7 @@
 import type { PageIndex } from './pdf';
 import type { NormalizedRect } from './redaction';
 
-export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us' | 'dob' | 'name';
+export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us' | 'dob' | 'name' | 'barcode' | 'image';
 
 /**
  * How much evidence we have. Never "verified": a matching format or checksum
@@ -41,7 +41,9 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   ssn_us: 'US Social Security number',
   dob: 'Date of birth',
   name: 'Name',
+  barcode: 'QR code or barcode',
+  image: 'Photo or image',
 };
 
 /** Display order: Indian identifiers first, as agreed in Phase 1. */
-export const CATEGORY_ORDER: DetectionCategory[] = ['name', 'dob', 'pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us'];
+export const CATEGORY_ORDER: DetectionCategory[] = ['name', 'dob', 'pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us', 'barcode', 'image'];
