@@ -65,3 +65,39 @@ export function aadhaarValid(input: string): boolean {
  * person, G government. PAN has no public checksum.
  */
 export const PAN_HOLDER_TYPES = 'PCHFATBLJG';
+
+const BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/**
+ * GSTIN check character (the 15th). Each of the first 14 characters is
+ * turned into a number 0-35, alternately multiplied by 1 and 2, and the
+ * base-36 digits of each product are added up. Published by GSTN.
+ */
+export function gstinValid(input: string): boolean {
+  const s = input.replace(/\s/g, '').toUpperCase();
+  if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s)) return false;
+  const state = Number(s.slice(0, 2));
+  if (!((state >= 1 && state <= 38) || state === 97 || state === 99)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = BASE36.indexOf(s[i]) * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return BASE36[(36 - (sum % 36)) % 36] === s[14];
+}
+
+/** IBAN check (ISO 13616): move the first four characters to the end, letters become 10-35, mod 97 must be 1. */
+export function ibanValid(input: string): boolean {
+  const s = input.replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  const moved = s.slice(4) + s.slice(0, 4);
+  let rem = 0;
+  for (const ch of moved) {
+    const v = BASE36.indexOf(ch);
+    for (const d of String(v)) rem = (rem * 10 + Number(d)) % 97;
+  }
+  return rem === 1;
+}
+
+/** At least this many digits, so labels followed by words ("Account Type") are skipped. */
+export const hasDigits = (s: string, n: number) => (s.match(/\d/g)?.length ?? 0) >= n;

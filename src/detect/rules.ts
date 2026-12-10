@@ -1,5 +1,5 @@
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
-import { aadhaarValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
+import { aadhaarValid, gstinValid, hasDigits, ibanValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
 
 /**
  * Detection rules: deterministic patterns plus validation, run locally.
@@ -54,7 +54,74 @@ const NAME_VALUE = `[A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){1,4}`;
 
 const SEP = '[ -]?';
 
+/** Edges: not glued to other letters or digits. */
+const L = '(?<![A-Za-z0-9])';
+const R = '(?![A-Za-z0-9])';
+
+/**
+ * Labelled values: "<label> [No./Number] [:] <value>", value on the same
+ * line or the next. Only the value is boxed. Used for numbers that have no
+ * fixed format of their own, like bank account or folio numbers.
+ */
+function labelled(labels: string, value: string): RegExp {
+  return new RegExp(
+    `(?<![A-Za-z])(?:${labels})(?![A-Za-z])\\.?[ \t]*(?:[Nn]o\\.?|NO\\.?|[Nn]umber|NUMBER|#)?[ \t]*[:.#-]?[ \t]*\n?[ \t]*(${value})${R}`,
+    'gd',
+  );
+}
+
+const ACCOUNT_LABELS = [
+  '[Aa](?:ccount|CCOUNT|/[Cc]|cct\\.?)',
+  '[Ff]olio',
+  'FOLIO',
+  '[Pp]olicy',
+  'POLICY',
+  '[Cc]ustomer ?(?:ID|Id|[Nn]o)',
+  'CUSTOMER ?ID',
+  'CIF',
+  'CRN',
+  '[Ll]oan (?:[Aa]ccount|A/[Cc])',
+  'UAN',
+  'PRAN',
+  'CKYC',
+  'KIN',
+  '[Mm]ember ?(?:ID|Id)',
+  '[Ee]mp(?:loyee)?\\.? ?(?:ID|Id|[Cc]ode)',
+  '[Rr]oll',
+  '[Rr]egistration',
+  '[Aa]pplication',
+  '[Cc]onsumer',
+  '[Cc]ertificate',
+  '[Ss]ubscriber ?ID',
+  '[Pp]atient ?ID',
+  'MRN',
+  'UHID',
+].join('|');
+const ID_VALUE = '[A-Za-z0-9][A-Za-z0-9/-]{2,24}[A-Za-z0-9]';
+
+const DP_LABELS = 'DP ?ID|D\\.P\\. ?ID|[Dd]epository [Pp]articipant ?ID';
+const CLIENT_LABELS = '[Cc]lient ?(?:ID|Id|[Cc]ode)|CLIENT ?ID|BO ?ID|[Bb]eneficiary (?:[Oo]wner )?ID|[Dd]emat (?:[Aa]ccount|A/[Cc])';
+
+const VEHICLE_STATES =
+  'AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UP|WB';
+const ADDRESS_LABEL = '(?:(?:[Rr]esidential|[Pp]ermanent|[Cc]orrespondence|[Cc]urrent|[Mm]ailing|[Bb]illing|[Ss]hipping|[Hh]ome) )?(?:[Aa]ddress|ADDRESS)|पता';
+
 export const RULES: Rule[] = [
+  {
+    // CDSL demat account (BO ID): 16 digits, DP part starts 12 or 13. Card
+    // numbers never start with 12/13 at 16 digits, so this goes first.
+    category: 'demat',
+    pattern: new RegExp(`(?<![\\d-])1[23]\\d{6}${SEP}\\d{8}(?![\\d-])`, 'g'),
+    validate: () => 'format-only',
+    priority: 0.5,
+  },
+  {
+    // NSDL demat account: "IN" + 6-digit DP ID + 8-digit client ID.
+    category: 'demat',
+    pattern: new RegExp(`${L}IN ?\\d{6}${SEP}\\d{8}${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 0.5,
+  },
   {
     category: 'credit_card',
     // 13 to 19 digits, optionally grouped with spaces or hyphens.
@@ -67,6 +134,13 @@ export const RULES: Rule[] = [
     pattern: new RegExp(`(?<![\\d-])[2-9]\\d{3}${SEP}\\d{4}${SEP}\\d{4}(?![\\d-])`, 'g'),
     validate: (m) => (aadhaarValid(m) ? 'format-and-checksum' : null),
     priority: 2,
+  },
+  {
+    // Contains a PAN inside it, so it must win over the PAN rule.
+    category: 'gstin',
+    pattern: new RegExp(`${L}\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]${R}`, 'g'),
+    validate: (m) => (gstinValid(m) ? 'format-and-checksum' : null),
+    priority: 2.5,
   },
   {
     category: 'pan',
@@ -121,5 +195,106 @@ export const RULES: Rule[] = [
       return 'format-only';
     },
     priority: 8,
+  },
+  {
+    category: 'passport',
+    // Indian passport: a letter (not Q, X or Z), then 7 digits, first and last not 0.
+    pattern: new RegExp(`${L}[A-PR-WY][1-9]\\d ?\\d{4}[1-9]${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 9,
+  },
+  {
+    category: 'voter_id',
+    // EPIC number: 3 letters + 7 digits.
+    pattern: new RegExp(`${L}[A-Z]{3}\\d{7}${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 9,
+  },
+  {
+    category: 'driving_licence',
+    // State code, RTO code, year of issue (19xx/20xx), 7-digit serial.
+    pattern: new RegExp(`${L}[A-Z]{2}[ -]?\\d{2}[ -]?(?:19|20)\\d{2}[ -]?\\d{7}${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 9,
+  },
+  {
+    category: 'vehicle',
+    pattern: new RegExp(`${L}(?:(?:${VEHICLE_STATES})[ -]?\\d{1,2}[ -]?[A-Z]{1,3}[ -]?\\d{4}|\\d{2} ?BH ?\\d{4} ?[A-Z]{1,2})${R}`, 'g'),
+    validate: () => 'format-only',
+    priority: 10,
+  },
+  {
+    category: 'abha',
+    // Ayushman Bharat Health Account: 14 digits as 2-4-4-4.
+    pattern: /(?<![\d-])\d{2}-\d{4}-\d{4}-\d{4}(?![\d-])/g,
+    validate: () => 'format-only',
+    priority: 10,
+  },
+  {
+    category: 'iban',
+    pattern: new RegExp(`${L}[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?${R}`, 'g'),
+    validate: (m) => (ibanValid(m) ? 'format-and-checksum' : null),
+    priority: 2.6,
+  },
+  {
+    category: 'upi',
+    // handle@bank, with no dot after the @ (that would be an email).
+    pattern: /(?<![\w.@-])[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,32}(?![\w.@-])/g,
+    validate: () => 'format-only',
+    priority: 4.5,
+  },
+  {
+    category: 'demat',
+    pattern: labelled(DP_LABELS, 'IN ?\\d{6}|\\d{8}'),
+    group: 1,
+    validate: () => 'format-only',
+    priority: 0.8,
+  },
+  {
+    category: 'demat',
+    pattern: labelled(CLIENT_LABELS, ID_VALUE),
+    group: 1,
+    validate: (m) => (hasDigits(m, 4) ? 'format-only' : null),
+    // A label is stronger evidence than a shape, so labelled numbers win over
+    // shape-only rules like cards (a bank account can pass the card checksum).
+    priority: 0.8,
+  },
+  {
+    category: 'account_id',
+    pattern: labelled(ACCOUNT_LABELS, ID_VALUE),
+    group: 1,
+    validate: (m) => (hasDigits(m, 4) ? 'format-only' : null),
+    priority: 0.9,
+  },
+  {
+    category: 'address',
+    // Rest of the line after an "Address" label; if the label ends its line, the next line.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${ADDRESS_LABEL})(?![A-Za-z])[ \\t]*[:.-]?[ \\t]*\\n?[ \\t]*([^\\n]{8,160})`, 'gd'),
+    group: 1,
+    validate: (m) => (/[A-Za-z]{3}/.test(m) && /\\d|,/.test(m) ? 'format-only' : null),
+    priority: 13,
+  },
+  {
+    category: 'address',
+    // Indian PIN code next to its label.
+    pattern: labelled('PIN ?[Cc]ode|PIN|Pincode|PINCODE|[Pp]in ?[Cc]ode|[Pp]ostal [Cc]ode', '[1-9]\\d{2} ?\\d{3}'),
+    group: 1,
+    validate: () => 'format-only',
+    priority: 13,
+  },
+  {
+    category: 'masked_id',
+    // Partly hidden IDs like HBXXXXXX6H or ****1234 still identify people when combined.
+    pattern: /(?<![A-Za-z0-9*•])(?=[A-Za-z0-9*•]*[0-9])(?=[A-Za-z0-9*•]*(?:[Xx]{4}|[*•]{4}))[A-Za-z0-9]{0,8}(?:[Xx*•]{4,})[A-Za-z0-9]{0,8}(?![A-Za-z0-9*•])/g,
+    validate: (m) => (m.length >= 6 && m.length <= 24 ? 'format-only' : null),
+    priority: 14,
+  },
+  {
+    category: 'long_number',
+    // Any other run of 9 or more digits: account numbers without a label,
+    // reference numbers. Last priority, so every named rule wins first.
+    pattern: /(?<![\d.,/-])\d{9,18}(?![\d.,/-])/g,
+    validate: (m) => (/^(\d)\1+$/.test(m) ? null : 'format-only'),
+    priority: 20,
   },
 ];

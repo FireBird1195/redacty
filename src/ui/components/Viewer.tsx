@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { OpenedPdf } from '../../pdf/load';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
@@ -20,9 +20,13 @@ import {
   boxesOnPage,
   canRedo,
   canUndo,
+  effectiveRotation,
   initialRedactionState,
+  NO_EDIT,
   redactionReducer,
 } from '../../state/redactionReducer';
+import { PageActions } from './PageActions';
+import { Thumbnails } from './Thumbnails';
 
 interface Props {
   doc: OpenedPdf;
@@ -51,13 +55,25 @@ export function Viewer({ doc, onClose }: Props) {
   // Mouse users start in draw mode. Touch users start in scroll mode, because
   // in draw mode a finger drag draws instead of scrolling.
   const [drawMode, setDrawMode] = useState(() => window.matchMedia?.('(pointer: fine)').matches ?? true);
+  const [thumbsOpen, setThumbsOpen] = useState(false);
+
+  // Pages as shown and exported: the user's turns are added to each page's
+  // own rotation. Boxes are stored unrotated, so turning never moves them
+  // relative to the content underneath.
+  const pageEdits = redactions.present.pages;
+  const pages = useMemo(
+    () => info.pages.map((p) => ({ ...p, rotation: effectiveRotation(p.rotation, pageEdits[p.index] ?? NO_EDIT) })),
+    [info.pages, pageEdits],
+  );
+  const isRemoved = (i: number) => (pageEdits[i] ?? NO_EDIT).removed;
+  const keptPages = pages.filter((p) => !isRemoved(p.index));
 
   // Automatic suggestions. A suggestion counts as accepted while any box made
   // from it exists, so undo/redo and deleting boxes keep the panel in sync.
   const scan = useScan(proxy);
   const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   const [panelOpen, setPanelOpen] = useState(false);
-  const acceptedIds = new Set(redactions.present.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
+  const acceptedIds = new Set(redactions.present.boxes.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
   const statusOf = (c: DetectionCandidate): CandidateStatus =>
     acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
   const [ocr, setOcr] = useState<OcrState>({ status: 'idle' });
@@ -118,8 +134,8 @@ export function Viewer({ doc, onClose }: Props) {
       const result = await exportRedactedPdf({
         proxy,
         sourcePages: info.pages,
-        pages: info.pages.map((p) => ({ index: p.index, rotation: p.rotation })),
-        boxes: redactions.present,
+        pages: keptPages.map((p) => ({ index: p.index, rotation: p.rotation })),
+        boxes: redactions.present.boxes,
         quality,
         fileName: info.fileName,
         signal: controller.signal,
@@ -297,6 +313,14 @@ export function Viewer({ doc, onClose }: Props) {
           <span aria-hidden className="inline-block h-3 w-4 rounded-sm bg-current" />
           {drawMode ? 'Drawing boxes' : 'Draw boxes'}
         </button>
+        <button
+          type="button"
+          aria-pressed={thumbsOpen}
+          onClick={() => setThumbsOpen((o) => !o)}
+          className="hidden rounded-md px-2 py-1.5 text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100 md:block"
+        >
+          Pages
+        </button>
         <span className="mx-1 h-5 w-px bg-stone-200" aria-hidden />
         <ToolbarButton label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })}>
           ↶
@@ -314,7 +338,7 @@ export function Viewer({ doc, onClose }: Props) {
         </button>
         <button
           type="button"
-          disabled={redactions.present.length === 0}
+          disabled={redactions.present.boxes.length === 0}
           onClick={() => edit({ type: 'clearAll' })}
           className="rounded-md px-2 py-1.5 text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent"
         >
@@ -330,15 +354,27 @@ export function Viewer({ doc, onClose }: Props) {
           Suggestions{scan.status === 'done' ? ` (${pendingCount})` : '…'}
         </button>
         <span className="ml-auto text-stone-500 tabular-nums" aria-live="polite" data-testid="box-count">
-          {redactions.present.length === 1 ? '1 box' : `${redactions.present.length} boxes`}
+          {redactions.present.boxes.length === 1 ? '1 box' : `${redactions.present.boxes.length} boxes`}
         </span>
       </div>
 
       <div className="relative flex min-h-0 flex-1">
+      {thumbsOpen && (
+        <aside aria-label="Page thumbnails" className="hidden w-32 shrink-0 border-r border-stone-200 bg-stone-100 md:block">
+          <Thumbnails
+            proxy={proxy}
+            pages={pages}
+            boxes={redactions.present.boxes}
+            removed={isRemoved}
+            current={viewer.currentPage}
+            onGo={goTo}
+          />
+        </aside>
+      )}
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-stone-200/70" data-testid="page-scroller">
         {columnWidth > 0 && (
           <div className="flex w-max min-w-full flex-col items-center gap-4 py-4" style={{ paddingInline: SIDE_PADDING }}>
-            {info.pages.map((page) => {
+            {pages.map((page) => {
               const scale = fitWidthScale(page, columnWidth) * viewer.zoom;
               const size = displayedSizePt(page);
               return (
@@ -350,6 +386,20 @@ export function Viewer({ doc, onClose }: Props) {
                   data-page={page.index}
                   className="scroll-mt-4"
                 >
+                  <PageActions
+                    pageNumber={page.index + 1}
+                    removed={isRemoved(page.index)}
+                    canRemove={keptPages.length > 1}
+                    onTurn={(by) => edit({ type: 'turnPage', page: page.index, by })}
+                    onBlackOut={() =>
+                      edit({
+                        type: 'add',
+                        rect: { id: crypto.randomUUID(), page: page.index, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' },
+                      })
+                    }
+                    onSetRemoved={(removed) => edit({ type: 'setRemoved', page: page.index, removed })}
+                  />
+                  <div className="relative">
                   <PageView
                     proxy={proxy}
                     page={page}
@@ -370,8 +420,25 @@ export function Viewer({ doc, onClose }: Props) {
                       }
                       onSelect={(id) => edit({ type: 'select', id })}
                       onDelete={(id) => edit({ type: 'delete', id })}
+                      onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
                     />
                   </PageView>
+                  {isRemoved(page.index) && (
+                    <div
+                      data-testid={`removed-${page.index + 1}`}
+                      className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-stone-100/90 text-sm text-stone-700"
+                    >
+                      <p className="font-medium">Removed from the export</p>
+                      <button
+                        type="button"
+                        onClick={() => edit({ type: 'setRemoved', page: page.index, removed: false })}
+                        className="rounded-md bg-white px-3 py-1.5 ring-1 ring-stone-300 hover:bg-stone-50"
+                      >
+                        Put page {page.index + 1} back
+                      </button>
+                    </div>
+                  )}
+                  </div>
                 </div>
               );
             })}
@@ -419,8 +486,8 @@ export function Viewer({ doc, onClose }: Props) {
       </div>
       {exportOpen && (
         <ExportDialog
-          pageCount={info.pageCount}
-          boxCount={redactions.present.length}
+          pageCount={keptPages.length}
+          boxCount={redactions.present.boxes.length}
           pendingSuggestions={pendingCount}
           progress={exportProgress}
           error={exportError}

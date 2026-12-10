@@ -101,3 +101,29 @@ describe('stored rect -> export canvas pixels', () => {
     for (const k of ['x', 'y', 'width', 'height'] as const) expect(b[k] / a[k]).toBeCloseTo(4.1667, 6);
   });
 });
+
+import { adjustRect } from '../../src/geometry/adjust';
+
+describe('adjustRect (move and resize)', () => {
+  const r = { x: 0.2, y: 0.2, width: 0.3, height: 0.1 };
+  it('moves without changing size and stays on the page', () => {
+    expect(adjustRect(r, 'move', 0.1, 0.1)).toEqual({ x: 0.30000000000000004, y: 0.30000000000000004, width: 0.3, height: 0.1 });
+    const far = adjustRect(r, 'move', 5, 5);
+    expect(far.x + far.width).toBeCloseTo(1);
+    expect(far.y + far.height).toBeCloseTo(1);
+  });
+  it('resizes from a corner and never turns inside out', () => {
+    const big = adjustRect(r, 'se', 0.1, 0.1);
+    expect(big.width).toBeCloseTo(0.4);
+    expect(big.height).toBeCloseTo(0.2);
+    const flipped = adjustRect(r, 'nw', 1, 1);
+    expect(flipped.width).toBeGreaterThan(0);
+    expect(flipped.height).toBeGreaterThan(0);
+    expect(flipped.x + flipped.width).toBeCloseTo(0.5);
+  });
+  it('clamps resizing to the page edge', () => {
+    const out = adjustRect(r, 'nw', -1, -1);
+    expect(out.x).toBe(0);
+    expect(out.y).toBe(0);
+  });
+});

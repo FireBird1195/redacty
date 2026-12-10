@@ -420,6 +420,34 @@ async function main() {
     await save(doc, '20-codes-and-photos.pdf');
   }
 
+  // 21. Investment statement (like a CAS): demat DP and client IDs, a
+  //     partly hidden PAN, folio, bank account, GSTIN, UPI, address.
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Consolidated Account Statement (fake data)', bold);
+    const lines = [
+      `Your Demat Account and Mutual Fund Folios in the Single Name of ${FAKE.name.toUpperCase()}. [ABXXXXXX4Q]`,
+      'Account Type            Account Details',
+      'NSDL Demat Account      EXAMPLE SECURITIES LIMITED',
+      '                        DP ID:IN300000 Client ID:12345678',
+      'CDSL Demat Account      SAMPLE BROKING LIMITED',
+      '                        DP ID:12000000 Client ID:87654321',
+      'Mutual Fund Folios      Folio No: 1234567/89',
+      'Bank A/c No. 50100123456789   IFSC EXMP0001234',
+      'GSTIN: 27ABCPT1234Q1Z9',
+      'UPI: asha.testuser@okexample',
+      'Address: 12, Example Road, Pune 411001',
+      'Statement period 01-Nov-2026 to 30-Nov-2026. Ref 9876501234567',
+    ];
+    let y = 720;
+    for (const line of lines) {
+      page.drawText(line, { x: 50, y, size: 10, font });
+      y -= 20;
+    }
+    await save(doc, '21-investment-statement.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

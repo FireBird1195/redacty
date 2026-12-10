@@ -15,6 +15,8 @@ interface Props {
   scrollRoot: RefObject<HTMLDivElement | null>;
   /** Overlay drawn on top of the page (the redaction layer). */
   children?: ReactNode;
+  /** Small preview in the thumbnails list: different test id and label, no loading text. */
+  thumbnail?: boolean;
 }
 
 /** Re-render this long after the last zoom/resize, so rapid clicks don't queue work. */
@@ -31,7 +33,7 @@ const RERENDER_DELAY_MS = 120;
  *   The old canvas stays visible (stretched by CSS) during zoom, so there is
  *   no flash of blank page.
  */
-export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, children }: Props) {
+export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, children, thumbnail = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [nearViewport, setNearViewport] = useState(false);
   const [renderStatus, setStatus] = useState<'idle' | 'rendering' | 'done' | 'error'>('idle');
@@ -68,7 +70,7 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       next.setAttribute('aria-hidden', 'true');
       const ratio = canvasPixelRatio(cssWidth, cssHeight, window.devicePixelRatio, MAX_CANVAS_PIXELS);
       setStatus((s) => (s === 'done' && el.querySelector('canvas') ? s : 'rendering'));
-      handle = renderPageToCanvas(proxy, page.index, next, scale, ratio);
+      handle = renderPageToCanvas(proxy, page.index, next, scale, ratio, page.rotation);
       handle.promise.then(
         () => {
           if (!next || !next.width) return;
@@ -89,19 +91,19 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       handle?.cancel();
       releaseCanvas(next);
     };
-  }, [nearViewport, proxy, page.index, scale, cssWidth, cssHeight]);
+  }, [nearViewport, proxy, page.index, page.rotation, scale, cssWidth, cssHeight]);
 
   return (
     <div
       ref={host}
-      role="group"
-      aria-label={`Page ${page.index + 1}`}
-      data-testid={`page-${page.index + 1}`}
+      role={thumbnail ? undefined : 'group'}
+      aria-label={thumbnail ? undefined : `Page ${page.index + 1}`}
+      data-testid={thumbnail ? `thumb-${page.index + 1}` : `page-${page.index + 1}`}
       data-status={status}
       className="relative overflow-hidden bg-white shadow-sm ring-1 ring-stone-300"
       style={{ width: cssWidth, height: cssHeight }}
     >
-      {status !== 'done' && (
+      {status !== 'done' && !thumbnail && (
         <div className="absolute inset-0 flex items-center justify-center text-sm text-stone-400">
           {status === 'error' ? `Page ${page.index + 1} could not be displayed` : `Loading page ${page.index + 1}…`}
         </div>

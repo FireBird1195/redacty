@@ -33,14 +33,22 @@ describe('false positives we deliberately avoid', () => {
     ['PAN-like code with invalid 4th letter', 'Code ABCXT1234Q'],
     ['PAN-like text inside a longer word', 'XABCPT1234QX'],
     ['lowercase PAN-like text', 'abcpt1234q'],
-    ['phone number starting with 5', 'Call 5876543210'],
     ['all-same-digit phone', '9999999999'],
     ['SSN in a never-issued range', '000-12-3456 and 666-12-3456 and 900-12-3456'],
-    ['SSN without hyphens (too ambiguous)', '123456789'],
     ['dates and amounts', 'Paid INR 18,40,000 on 2026-01-01 at 10:30'],
-    ['an email-like word with no domain', 'user@localhost'],
   ])('%s', (_label, text) => {
     expect(found(text)).toEqual([]);
+  });
+
+  // These used to be ignored. Since the "other long number" and UPI rules,
+  // they are still not called phones, SSNs or emails, but they are suggested
+  // under a more honest heading, because hiding too much is the safer mistake.
+  it.each([
+    ['Call 5876543210', 'long_number'],
+    ['123456789', 'long_number'],
+    ['user@localhost', 'upi'],
+  ])('%s is suggested only as %s', (text, category) => {
+    expect(cats(text)).toEqual([category]);
   });
 });
 

@@ -161,3 +161,26 @@ describe('17-other-fonts.pdf: boxes still cover identifiers in Times, Courier an
     expect(checked).toBe(12);
   });
 });
+
+describe('21-investment-statement.pdf: IDs on a statement like a CAS', () => {
+  it('finds every account and ID number, and never a label', async () => {
+    const { candidates } = await scan('21-investment-statement.pdf');
+    const got = candidates.map((c) => [c.category, c.matchedText]);
+    for (const expected of [
+      ['masked_id', 'ABXXXXXX4Q'],
+      ['demat', 'IN300000'],
+      ['demat', '12345678'],
+      ['demat', '12000000'],
+      ['demat', '87654321'],
+      ['account_id', '1234567/89'],
+      ['account_id', '50100123456789'],
+      ['gstin', '27ABCPT1234Q1Z9'],
+      ['upi', 'asha.testuser@okexample'],
+      ['address', '12, Example Road, Pune 411001'],
+      ['long_number', '9876501234567'],
+    ]) {
+      expect(got).toContainEqual(expected);
+    }
+    for (const [, text] of got) expect(text).not.toMatch(/DP ID|Client ID|Folio|A\/c|GSTIN|Address/);
+  });
+});

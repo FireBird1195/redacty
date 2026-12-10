@@ -1,7 +1,30 @@
 import type { PageIndex } from './pdf';
 import type { NormalizedRect } from './redaction';
 
-export type DetectionCategory = 'email' | 'pan' | 'aadhaar' | 'phone_in' | 'credit_card' | 'ssn_us' | 'dob' | 'name' | 'barcode' | 'image';
+export type DetectionCategory =
+  | 'email'
+  | 'pan'
+  | 'aadhaar'
+  | 'phone_in'
+  | 'credit_card'
+  | 'ssn_us'
+  | 'dob'
+  | 'name'
+  | 'barcode'
+  | 'image'
+  | 'demat'
+  | 'account_id'
+  | 'masked_id'
+  | 'gstin'
+  | 'passport'
+  | 'voter_id'
+  | 'driving_licence'
+  | 'vehicle'
+  | 'upi'
+  | 'iban'
+  | 'abha'
+  | 'address'
+  | 'long_number';
 
 /**
  * How much evidence we have. Never "verified": a matching format or checksum
@@ -43,7 +66,44 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   name: 'Name',
   barcode: 'QR code or barcode',
   image: 'Photo or image',
+  demat: 'Demat account, DP or client ID',
+  account_id: 'Account, folio or ID number',
+  masked_id: 'Partly hidden ID',
+  gstin: 'GSTIN',
+  passport: 'Passport number',
+  voter_id: 'Voter ID',
+  driving_licence: 'Driving licence',
+  vehicle: 'Vehicle number',
+  upi: 'UPI ID',
+  iban: 'IBAN',
+  abha: 'ABHA health ID',
+  address: 'Address',
+  long_number: 'Other long number',
 };
 
 /** Display order: Indian identifiers first, as agreed in Phase 1. */
-export const CATEGORY_ORDER: DetectionCategory[] = ['name', 'dob', 'pan', 'aadhaar', 'phone_in', 'email', 'credit_card', 'ssn_us', 'barcode', 'image'];
+export const CATEGORY_ORDER: DetectionCategory[] = [
+  'name',
+  'dob',
+  'address',
+  'pan',
+  'aadhaar',
+  'passport',
+  'voter_id',
+  'driving_licence',
+  'phone_in',
+  'email',
+  'upi',
+  'demat',
+  'account_id',
+  'credit_card',
+  'iban',
+  'gstin',
+  'abha',
+  'vehicle',
+  'ssn_us',
+  'masked_id',
+  'long_number',
+  'barcode',
+  'image',
+];

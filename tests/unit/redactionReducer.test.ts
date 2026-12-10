@@ -15,7 +15,7 @@ const box = (id: string, page = 0): RedactionRect => ({
   rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.05 },
   source: 'manual',
 });
-const ids = (s: RedactionState) => s.present.map((b) => b.id);
+const ids = (s: RedactionState) => s.present.boxes.map((b) => b.id);
 
 describe('redaction history', () => {
   it('adds boxes and undoes them one by one', () => {
@@ -93,5 +93,44 @@ describe('deleting and clearing', () => {
   it('selection is not part of undo history', () => {
     const s = r(three, { type: 'select', id: 'a' });
     expect(s.past.length).toBe(three.past.length);
+  });
+});
+
+describe('page edits and moving boxes', () => {
+  it('turns a page both ways and wraps around', () => {
+    let s = r(initialRedactionState, { type: 'turnPage', page: 2, by: 90 });
+    expect(s.present.pages[2].turn).toBe(90);
+    s = r(s, { type: 'turnPage', page: 2, by: -90 });
+    s = r(s, { type: 'turnPage', page: 2, by: -90 });
+    expect(s.present.pages[2].turn).toBe(270);
+    s = r(s, { type: 'turnPage', page: 2, by: 90 });
+    expect(s.present.pages[2].turn).toBe(0);
+  });
+
+  it('removes and restores a page, with undo in the same history as boxes', () => {
+    let s = r(initialRedactionState, { type: 'add', rect: box('a') });
+    s = r(s, { type: 'setRemoved', page: 0, removed: true });
+    expect(s.present.pages[0].removed).toBe(true);
+    expect(r(s, { type: 'setRemoved', page: 0, removed: true })).toBe(s);
+    s = r(s, { type: 'undo' });
+    expect(s.present.pages[0]).toBeUndefined();
+    expect(ids(s)).toEqual(['a']);
+  });
+
+  it('moves a box as one undo step and keeps it selected', () => {
+    let s = r(initialRedactionState, { type: 'add', rect: box('a') });
+    const moved = { x: 0.5, y: 0.5, width: 0.2, height: 0.05 };
+    s = r(s, { type: 'update', id: 'a', rect: moved });
+    expect(s.present.boxes[0].rect).toEqual(moved);
+    expect(s.selectedId).toBe('a');
+    expect(r(s, { type: 'update', id: 'a', rect: { ...moved } })).toBe(s);
+    s = r(s, { type: 'undo' });
+    expect(s.present.boxes[0].rect).toEqual(box('a').rect);
+  });
+
+  it('effective rotation adds the user turn to the page own rotation', async () => {
+    const { effectiveRotation } = await import('../../src/state/redactionReducer');
+    expect(effectiveRotation(90, { turn: 270, removed: false })).toBe(0);
+    expect(effectiveRotation(180, { turn: 90, removed: false })).toBe(270);
   });
 });
