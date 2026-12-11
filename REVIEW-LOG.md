@@ -186,3 +186,4 @@ Six ideas from the outside review, checked one by one.
 
 - Clicking text or the logo with the browser's caret browsing on (F7) left a blinking cursor in it. The page now hides the cursor everywhere except where you can type (`caret-color`). Caret browsing still moves through the text; the cursor just isn't drawn.
 - Home tagline: "Free · No sign-up · Nothing stored".
+- Cookie note on computers: it now waits until the questions near the end of the page, sits small (270 px) in the empty left margin, and moves up above the footer so the credits stay visible. Phones are unchanged (slides up from the bottom once you start reading).
