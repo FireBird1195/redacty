@@ -11,15 +11,20 @@ test('the cookie note shows up once the visitor reads down, closes with a tap an
   // A tap on its text closes it, not only the button.
   await note.getByText('No cookie banner').click();
   await expect(note).toHaveCount(0);
-  // It said so, and it's true: no cookies. Just one note that it was closed.
-  const stored = await page.evaluate(() => ({ cookies: document.cookie, local: { ...localStorage }, session: sessionStorage.length }));
-  expect(stored).toEqual({ cookies: '', local: { 'redacty.cookie-note': 'closed' }, session: 0 });
+  // No cookies, nothing kept on the device: only a note for this tab, gone when it closes.
+  const stored = await page.evaluate(() => ({ cookies: document.cookie, local: localStorage.length, session: { ...sessionStorage } }));
+  expect(stored).toEqual({ cookies: '', local: 0, session: { 'redacty.cookie-note': 'closed' } });
   expect(await page.context().cookies()).toEqual([]);
-  // Once means once: not again after a refresh.
+  // Not again after a refresh.
   await page.reload();
   await page.mouse.wheel(0, 2000);
   await page.waitForTimeout(500);
   await expect(note).toHaveCount(0);
+  // A new tab is a new visit: it shows again there, because nothing was kept.
+  const fresh = await page.context().newPage();
+  await fresh.goto('/');
+  await fresh.mouse.wheel(0, 2000);
+  await expect(fresh.getByTestId('cookie-note')).toBeVisible();
 });
 
 test('the Fair enough button closes it too, and spans the note', async ({ page }) => {

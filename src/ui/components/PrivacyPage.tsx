@@ -69,7 +69,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
 
         <Section title={`What ${BRAND.name} stores on your device`}>
           <p>
-            Nothing about your files, by default. When you close the file, the app lets go of it and of everything it worked out from it, and your browser frees that memory. The only thing kept is a one-word note that you closed the cookie message, so it doesn't show again. If you turn on "Remember my boxes", the
+            By default, nothing. When you close the file, the app lets go of it and of everything it worked out from it, and your browser frees that memory. (Closing the cookie message is remembered only until you close the tab.) If you turn on "Remember my boxes", the
             browser keeps the positions of your boxes and a fingerprint of the file (a code that can't be turned back into
             the file) for 7 days, so you can pick up where you left off. Never the PDF or its text. "Forget all saved
             boxes" deletes them at once.

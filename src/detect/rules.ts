@@ -1,4 +1,5 @@
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
+import { findIndianNames } from './indianNames';
 import { aadhaarValid, gstinValid, hasDigits, ibanValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
 
 /**
@@ -62,6 +63,8 @@ export interface Rule {
   ocrOnly?: boolean;
   /** Short evidence label shown on the suggestion, when the category's default would be wrong. */
   evidence?: string;
+  /** Finds matches by code instead of `pattern`, for rules a regular expression can't express well. */
+  find?: (text: string) => { start: number; end: number }[];
 }
 
 const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
@@ -269,6 +272,16 @@ export const RULES: Rule[] = [
       return 'format-only';
     },
     priority: 8,
+  },
+  {
+    category: 'name',
+    // A name anywhere, no label needed, if it's made of common Indian first
+    // names and surnames (bundled list; see indianNames.ts).
+    pattern: /(?!)/g,
+    find: findIndianNames,
+    validate: () => 'format-only',
+    priority: 8.2,
+    evidence: 'Common Indian name',
   },
   {
     category: 'passport',

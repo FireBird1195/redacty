@@ -28,9 +28,11 @@ export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatc
   const all: RawMatch[] = [];
   for (const rule of RULES) {
     if (rule.ocrOnly && !opts.ocr) continue;
-    for (const m of text.matchAll(rule.pattern)) {
-      // Context rules match "label + value" but only the value is sensitive.
-      const [start, rawEnd] = rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length];
+    const hits: [number, number][] = rule.find
+      ? rule.find(text).map((h) => [h.start, h.end])
+      : // Context rules match "label + value" but only the value is sensitive.
+        [...text.matchAll(rule.pattern)].map((m) => (rule.group ? m.indices![rule.group]! : [m.index, m.index + m[0].length]));
+    for (const [start, rawEnd] of hits) {
       // Sentence punctuation after a value ("… ASHA TESTUSER.") isn't part of it.
       let end = rawEnd;
       while (end > start + 1 && '.,;:'.includes(text[end - 1])) end--;

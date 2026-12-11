@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
  * A cookie banner that isn't one. Redacty sets no cookies, so there is
  * nothing to accept; this just says so, once, with a smile.
  *
- * Once means once: closing it leaves one small note in this browser's own
- * storage (not a cookie, never sent anywhere), so it doesn't come back after
- * a refresh. The privacy page lists it. If storage is blocked (some private
- * modes), it's remembered until the tab closes instead.
+ * Closing it is remembered for this tab only (sessionStorage), so a refresh
+ * doesn't bring it back, and the browser forgets it the moment the tab
+ * closes. Nothing is kept on the device after that, and nothing is ever sent.
+ * If storage is blocked (some private modes), it's remembered in memory.
  */
 const KEY = 'redacty.cookie-note';
 let closedThisVisit = false;
@@ -15,7 +15,7 @@ let closedThisVisit = false;
 function wasClosed(): boolean {
   if (closedThisVisit) return true;
   try {
-    return localStorage.getItem(KEY) === 'closed';
+    return sessionStorage.getItem(KEY) === 'closed';
   } catch {
     return false;
   }
@@ -42,7 +42,7 @@ export function CookieNote() {
   const close = () => {
     closedThisVisit = true;
     try {
-      localStorage.setItem(KEY, 'closed');
+      sessionStorage.setItem(KEY, 'closed');
     } catch {
       /* storage blocked: remembered for this visit only */
     }
@@ -64,7 +64,7 @@ export function CookieNote() {
           <p className="mt-1.5 text-[15px] leading-snug">
             We don't use cookies, so there's nothing to accept. We like ours dunked in a milkshake, not stuffed in your browser.
           </p>
-          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">Closing it leaves one tiny note in your browser so it won't pop up again. Still not a cookie.</p>
+          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">We won't even remember you closed this once the tab is gone. That would need a cookie.</p>
         </div>
       </div>
       <button

@@ -6,7 +6,7 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 226 unit tests and 104 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 231 unit tests and 104 browser tests pass.
 
 ![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
