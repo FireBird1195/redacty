@@ -35,6 +35,21 @@ describe('Indian names without a label', () => {
     expect(names('Rohan')).toEqual([]);
   });
 
+  it('backs up the list with the name model for words it lacks, and says so', () => {
+    const hits = (t: string) => findIndianNames(t).map((h) => [t.slice(h.start, h.end), h.byModel]);
+    expect(hits('Met Arjun Chellamuthu today')).toEqual([['Arjun Chellamuthu', true]]);
+    expect(hits('Met Bhumika Sharma today')).toEqual([['Bhumika Sharma', true]]);
+    expect(hits('Met Rohan Mehta today')).toEqual([['Rohan Mehta', false]]);
+    const m = findMatches('Signed: Arjun Chellamuthu');
+    expect(m.map((x) => [x.text, x.rule.evidence])).toEqual([['Arjun Chellamuthu', 'Looks like an Indian name']]);
+  });
+
+  it('does not take places, firms or headings for names, even with the model', () => {
+    for (const t of ['Rohan Infotech Pvt', 'Bajaj Finserv branch', 'near Navi Mumbai', 'Annual Maintenance Charges', 'Andheri East station', 'Koramangala Block', 'Pimpri Chinchwad', 'Salt Lake City', 'Jubilee Hills', 'Rahul Sports Club', 'Tata Motors', 'Hinjewadi Phase 2']) {
+      expect(names(t), t).toEqual([]);
+    }
+  });
+
   it('is a suggestion with its own reason, and a labelled name still wins', () => {
     const m = findMatches('Employee name: Rohan Mehta\nReviewed with Priya Nair');
     expect(m.map((x) => [x.text, x.rule.category, x.rule.evidence ?? null])).toEqual([

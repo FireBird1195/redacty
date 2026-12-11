@@ -10,6 +10,7 @@
  * because that's what the detector checks; they are not anyone's.
  */
 import { luhnValid, verhoeffValid } from '../../src/detect/validators';
+import heldout from './heldout-names.json';
 
 export type Kind = 'name' | 'pan' | 'aadhaar' | 'phone_in' | 'email' | 'account_id' | 'ifsc' | 'upi' | 'dob' | 'credit_card' | 'address' | 'passport' | 'voter_id' | 'driving_licence';
 
@@ -39,6 +40,13 @@ function rng(seed: number) {
 const FIRST = ['Rohan', 'Priya', 'Arjun', 'Ananya', 'Vikram', 'Sneha', 'Imran', 'Fatima', 'Gurpreet', 'Harpreet', 'Karthik', 'Lakshmi', 'Joseph', 'Anjali', 'Rahul', 'Kavya', 'Siddharth', 'Meera', 'Arnab', 'Nikhil'];
 const LAST = ['Mehta', 'Nair', 'Reddy', 'Sharma', 'Kulkarni', 'Iyer', 'Shaikh', 'Khan', 'Kaur', 'Singh', 'Menon', 'Banerjee', 'Varghese', 'Deshpande', 'Patel', 'Gupta', 'Rao', 'Joshi', 'Pillai', 'Chatterjee'];
 const CITY = ['Pune', 'Mumbai', 'Bengaluru', 'Chennai', 'Kolkata', 'Hyderabad', 'Jaipur', 'Kochi', 'Lucknow', 'Indore'];
+// Names the name list doesn't have and the name model never saw in training
+// (see scripts/name-model/train.py), capitalised.
+const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+const NEW_FIRST = heldout.given.map(cap);
+const NEW_LAST = heldout.surnames.map(cap);
+// Capitalised words that are not people: places, firms, headings.
+const PLACES = ['Hinjewadi Phase', 'Navi Mumbai', 'Andheri East', 'Pimpri Chinchwad', 'Salt Lake', 'Banjara Hills', 'Koramangala', 'Vile Parle', 'Jubilee Hills', 'Bajaj Finserv', 'Tata Motors', 'Godrej Properties', 'Bandra Kurla', 'Malviya Nagar', 'Ghatkopar West', 'Thane West', 'Whitefield', 'Powai Lake', 'Sadashiv Peth', 'Rajajinagar'];
 const SHOPS = ['Kiran Kumar Motors', 'Sharma Tea Stall', 'Lakshmi Textiles', 'Gandhi Nagar', 'Patel Road', 'Asha Kiran Hospital', 'Nehru Place'];
 
 class Builder {
@@ -184,10 +192,36 @@ function kyc(g: ReturnType<typeof makeGen>, i: number): Doc {
   return { id: `kyc-${i}`, text: b.text, planted: b.planted };
 }
 
-/** 60 documents: 12 of each kind. */
+/**
+ * Minutes of a housing society meeting: names with no label next to them,
+ * none of them fully on the name list, among place and company names.
+ */
+function minutes(g: ReturnType<typeof makeGen>, i: number): Doc {
+  const known = () => g.pick(FIRST);
+  const people = [
+    `${known()} ${g.pick(NEW_LAST)}`,
+    `${g.pick(NEW_FIRST)} ${g.pick(LAST)}`,
+    `${g.pick(NEW_FIRST)} ${g.pick(NEW_LAST)}`,
+    `${known()} ${g.pick(NEW_LAST)}`,
+  ];
+  const b = new Builder()
+    .add(`MINUTES OF THE SOCIETY MEETING\nVenue: Clubhouse, ${g.pick(PLACES)}, ${g.pick(CITY)}\nPresent: `)
+    .plant('name', people[0])
+    .add(', ')
+    .plant('name', people[1])
+    .add(' and ')
+    .plant('name', people[2])
+    .add(`.\nThe meeting was chaired by `)
+    .plant('name', people[3])
+    .add(`. The Annual Maintenance Charges were approved. Parking near ${g.pick(PLACES)} and ${g.pick(PLACES)} was discussed.\n`)
+    .add(`The next meeting is at ${g.pick(PLACES)} Sports Club on Monday. Quotes from ${g.pick(PLACES)} Interiors and ${g.pick(SHOPS)} were noted.\n`);
+  return { id: `minutes-${i}`, text: b.text, planted: b.planted };
+}
+
+/** 72 documents: 12 of each kind. */
 export function corpus(): Doc[] {
   const docs: Doc[] = [];
-  const makers = [payslip, statement, agreement, offer, kyc];
+  const makers = [payslip, statement, agreement, offer, kyc, minutes];
   for (let i = 0; i < 12; i++) makers.forEach((make, k) => docs.push(make(makeGen(1000 + i * 10 + k), i)));
   return docs;
 }

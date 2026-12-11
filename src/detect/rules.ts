@@ -296,10 +296,20 @@ export const RULES: Rule[] = [
     // A name anywhere, no label needed, if it's made of common Indian first
     // names and surnames (bundled list; see indianNames.ts).
     pattern: /(?!)/g,
-    find: findIndianNames,
+    find: (text) => findIndianNames(text).filter((h) => !h.byModel),
     validate: () => 'format-only',
     priority: 8.2,
     evidence: 'Common Indian name',
+  },
+  {
+    category: 'name',
+    // The same, where a word isn't on the list but the tiny on-device name
+    // model says it looks like an Indian name (see nameModel.ts).
+    pattern: /(?!)/g,
+    find: (text) => findIndianNames(text).filter((h) => h.byModel),
+    validate: () => 'format-only',
+    priority: 8.3,
+    evidence: 'Looks like an Indian name',
   },
   {
     category: 'passport',

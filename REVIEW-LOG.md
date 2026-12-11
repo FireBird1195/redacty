@@ -227,3 +227,23 @@ Six ideas from the outside review, checked one by one.
 
 - The box now says "Drop a file" ("Pick a file" on phones), the button says "Choose file", and the accepted formats are listed under it. "Stays on your device" moved onto a folder tab at the top of the manila case file.
 - A Buy Me a Coffee cup icon is ready for the top bar, matching the LinkedIn and mail icons. It's hidden until `BRAND.coffee` has a link.
+
+## Tiny name model (11 Dec 2026)
+
+Approved: a small character-level name model on the device, beside the name list, trained only on public lists.
+
+- Model: logistic regression over the 2 to 5 letter pieces of one word, hashed into 32,768 buckets and stored as signed bytes. That's 32 KB of weights (about 46 KB as text in the bundle). It runs in the browser, needs no download, and learns nothing from your files. The parity test checks the browser code gives the same scores as Python.
+- Training data (`scripts/name-model/train.py`, which downloads them from npm and PyPI):
+  - Names: npm `indian-names` (ISC), single words only; the Census 2011 surnames in PyPI `outkast` (MIT), only published where 100+ people share them; the site's own list.
+  - Not names: npm `popular-english-words` (top 50,000, ISC); city, town, district and post-office names from `india-cities-towns`, `indian-cities-database` and `india-pincode` (MIT/ISC).
+  - 15% of every list was held out from training.
+- On held-out words, at the 0.9 cut-off: 43% of unseen names pass, 4.6% of non-names do (7.7% of place words, about 5% of English words). A single word is hard: Indian names and Indian place names sound alike, and the public name list is noisy. Training with 8 times the buckets, with shorter pieces, or with fewer place words didn't help (tried; numbers within a few points).
+- So it's never used alone:
+  - Next to a name on the list, a word scoring 0.9 or more counts ("Arjun Chellamuthu", "Bhumika Sharma").
+  - A name with no listed word needs every word at 0.98 or more.
+  - These suggestions say "Looks like an Indian name" (listed ones say "Common Indian name").
+- Measured:
+  - Scorecard: new "minutes" documents plant 4 names each (48 in all) with no label, none fully on the list, among place and company names. Found: 0% before, 40% after. Precision stays 100%, and every other document type stays at 100%.
+  - By shape, using held-out words: known first name + new surname 43% found; new first name + known surname 48%; both new 10%.
+  - False alarms: pairs of held-out place words, 3 in 3,000 flagged; pairs of English words, 3 in 3,000; no new hits on any test fixture or sample.
+- Not done (as agreed): the distilled context tagger. If this model earns its keep, that's next.

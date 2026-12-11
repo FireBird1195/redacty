@@ -125,6 +125,7 @@ const LIBS: { name: string; use: string; licence: string }[] = [
   { name: 'zxing-wasm', use: 'Reads QR codes and barcodes', licence: 'MIT' },
   { name: 'docx-preview', use: 'Lays out Word files so they can become a PDF', licence: 'Apache-2.0' },
   { name: 'JSZip', use: 'Opens Word files (they are zip files inside)', licence: 'MIT' },
+  { name: 'Name model training lists', use: 'Public lists the tiny name model learned from: indian-names, outkast (Census 2011 surnames), popular-english-words, india-cities-towns, indian-cities-database, india-pincode. Only the learned numbers ship', licence: 'ISC / MIT' },
   { name: 'libheif (libheif-js)', use: 'Opens iPhone HEIC photos, loaded only when you open one', licence: 'LGPL-3.0' },
   { name: 'React', use: 'The interface', licence: 'MIT' },
   { name: 'Inter Tight', use: 'Main typeface', licence: 'OFL-1.1' },

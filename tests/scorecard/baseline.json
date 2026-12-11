@@ -1,5 +1,5 @@
 {
-  "recall": 1,
+  "recall": 0.9364,
   "precision": 1,
   "recallByKind": {
     "aadhaar": 1,
@@ -10,11 +10,19 @@
     "driving_licence": 1,
     "email": 1,
     "ifsc": 1,
-    "name": 1,
+    "name": 0.8141,
     "pan": 1,
     "passport": 1,
     "phone_in": 1,
     "upi": 1,
     "voter_id": 1
+  },
+  "recallByDoc": {
+    "agreement": 1,
+    "kyc": 1,
+    "minutes": 0.3958,
+    "offer": 1,
+    "payslip": 1,
+    "statement": 1
   }
 }
