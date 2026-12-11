@@ -54,12 +54,12 @@ export function DropZone({ onFile, compact = false }: Props) {
         </div>
       )}
       <div className={compact ? '' : 'flex flex-col items-start gap-3'}>
-        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF, photo or Word file'}</p>}
+        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a file'}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => input.current?.click()} className={btn.primary}>
             {compact ? 'Open another PDF' : 'Open PDF'}
           </button>
-          <span className="text-sm text-ink-2">PDF, Word or photos, up to 50 MB and 100 pages</span>
+          <span className="text-sm text-ink-2">PDF, Word (.docx), JPG, PNG or HEIC. Up to 50 MB and 100 pages</span>
         </div>
       </div>
       <input

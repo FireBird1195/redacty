@@ -222,3 +222,8 @@ Six ideas from the outside review, checked one by one.
   - the export works and every request stays on this site;
   - no stylesheet is left on the app and there are no CSP errors;
   - a broken .docx gets a clear message.
+
+### Upload box (11 Dec 2026)
+
+- The box now says "Drop a file" ("Pick a file" on phones), the button says "Choose file", and the accepted formats are listed under it. "Stays on your device" moved onto a folder tab at the top of the manila case file.
+- A Buy Me a Coffee cup icon is ready for the top bar, matching the LinkedIn and mail icons. It's hidden until `BRAND.coffee` has a link.

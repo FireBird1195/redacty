@@ -124,3 +124,10 @@ test('clicking text or the logo leaves no blinking cursor; boxes you can type in
   });
   expect(typed).not.toBe('rgba(0, 0, 0, 0)');
 });
+
+test('the upload box says Drop a file, lists the formats under the button, and the device note sits on the folder tab', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Drop a file', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('accepted-formats')).toHaveText('PDF, Word (.docx), JPG, PNG or HEIC');
+  await expect(page.getByText('Stays on your device')).toBeVisible();
+});

@@ -59,6 +59,11 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
 
           <div className="relative mx-auto mt-9 max-w-xl text-left sm:mt-11">
             <PaperClip className="absolute -top-5 right-8 z-10 h-14 w-5" />
+            {/* A folder tab on the case file, saying where the file stays. */}
+            <p className="absolute -top-7 left-5 z-10 inline-flex items-center gap-2 rounded-t-lg bg-manila px-3.5 pt-1.5 pb-2 text-[14px] font-semibold text-case-ink sm:left-6">
+              <span aria-hidden className="size-2 rounded-full bg-teal" />
+              Stays on your device
+            </p>
             <div className="rounded-xl bg-manila p-3 shadow-[0_24px_60px_rgb(0_0_0/0.45)] transition-transform duration-200 ease-out has-[button:hover]:-translate-y-1 sm:p-4">
               <button
                 type="button"
@@ -67,15 +72,14 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               >
                 <DocIcon />
                 <span className="text-[22px] leading-tight font-extrabold tracking-[-0.012em] sm:text-[24px]">
-                  <span className="hidden sm:inline">Drop a PDF, photo or Word file</span>
-                  <span className="sm:hidden">Pick a PDF, photo or Word file</span>
+                  <span className="hidden sm:inline">Drop a file</span>
+                  <span className="sm:hidden">Pick a file</span>
                 </span>
                 <span className="inline-flex h-14 items-center gap-3 rounded-lg bg-case-ink px-8 text-[19px] font-bold text-cream shadow-[0_4px_0_#000] group-hover:-translate-y-0.5 group-active:translate-y-0.5 group-active:shadow-[0_1px_0_#000]">
-                  Choose a file
+                  Choose file
                 </span>
-                <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-teal">
-                  <span aria-hidden className="size-2 rounded-full bg-teal" />
-                  Stays on your device
+                <span data-testid="accepted-formats" className="text-[14px] leading-snug text-case-ink/70">
+                  PDF, Word (.docx), JPG, PNG or HEIC
                 </span>
               </button>
             </div>
@@ -202,7 +206,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               No. Each page is turned into a picture with the black painted in, so there's nothing underneath to recover.
             </Faq>
             <Faq q="Do I need to sign up or pay?">No. It's free, with no account and no watermark.</Faq>
-            <Faq q="Does it work on my phone?">Yes. Tap "Choose a file", pick a PDF or a photo, tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
+            <Faq q="Does it work on my phone?">Yes. Tap "Choose file", pick a PDF, Word file or photo, tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
             <Faq q="Can I use a photo instead of a PDF?">
               Yes: JPG, PNG, WebP or HEIC (iPhone). Pick several at once, like the front and back of a card, and they become one PDF with a page each. The photo's location and camera details are left out. You get back a redacted PDF.
             </Faq>
@@ -241,6 +245,19 @@ function TopBar({ onInfo }: { onInfo: (p: InfoPage) => void }) {
         <button type="button" onClick={() => onInfo('privacy')} className="hidden rounded px-2.5 py-1.5 text-chalk/80 hover:text-chalk sm:inline">
           Privacy
         </button>
+        {BRAND.coffee && (
+          <a
+            href={BRAND.coffee}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Buy me a coffee (opens in a new tab)"
+            title="Buy me a coffee"
+            data-testid="coffee-link"
+            className="inline-flex size-9 items-center justify-center rounded-md text-chalk/80 hover:text-gold"
+          >
+            <CoffeeIcon className="size-[22px]" />
+          </a>
+        )}
         <LinkedInLink className="size-9 text-chalk/80 hover:text-gold" />
         <a
           href={contactHref()}
@@ -283,6 +300,17 @@ function Footer({ onInfo }: { onInfo: (p: InfoPage) => void }) {
         </nav>
       </div>
     </footer>
+  );
+}
+
+/** A cup with a wisp of steam, drawn like the mail icon. */
+function CoffeeIcon({ className }: { className: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 10h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-5z" />
+      <path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17" />
+      <path d="M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" />
+    </svg>
   );
 }
 

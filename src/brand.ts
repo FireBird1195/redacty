@@ -8,6 +8,8 @@ export const BRAND = {
   maker: 'Tejas Pande',
   contactEmail: 'tejaspande1195@gmail.com',
   linkedin: 'https://in.linkedin.com/in/tejaspande24',
+  /** Buy Me a Coffee page. Empty hides the cup icon in the top bar. */
+  coffee: '',
   /** The home page heading. */
   headline: "Share what's needed. Nothing more.",
 } as const;
