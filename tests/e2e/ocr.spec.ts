@@ -41,6 +41,16 @@ test('scanned payslip: OCR runs by itself and finds identifiers on a page with n
   await expect(panel.locator('[data-testid=suggestion]', { hasText: '1112' })).toHaveCount(0);
 });
 
+test('tilted scan: the page is straightened before OCR and the identifiers are still found', async ({ page }) => {
+  await openFixture(page, '24-tilted-scan.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
+  for (const value of [FAKE.pan, FAKE.email, FAKE.creditCard]) {
+    await expect(panel.locator('[data-testid=suggestion]', { hasText: value })).toHaveCount(1);
+  }
+});
+
 test('photocopied ID card with bilingual labels: OCR finds the PAN, name and date of birth', async ({ page }) => {
   await openFixture(page, '23-photocopied-id-card.pdf');
   await expectPageRendered(page, 1);

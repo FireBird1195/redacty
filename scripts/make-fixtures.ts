@@ -487,6 +487,19 @@ async function main() {
     await save(doc, '23-photocopied-id-card.pdf');
   }
 
+  // 24. Tilted scan: the scanned payslip from 18, placed on the page turned
+  //     4 degrees, like a sheet that went into the scanner crooked. For the
+  //     straightening step before OCR.
+  {
+    const assets = join(dirname(fileURLToPath(import.meta.url)), 'assets');
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    const img = await doc.embedPng(readFileSync(join(assets, 'scanned-payslip.png')));
+    const w = A4[0] * 0.85;
+    const h = A4[1] * 0.85;
+    doc.addPage(A4).drawImage(img, { x: 15, y: 50, width: w, height: h, rotate: degrees(-4) });
+    await save(doc, '24-tilted-scan.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

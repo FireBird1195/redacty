@@ -98,9 +98,8 @@ export async function ocrDetect(
         const prepared = prepareForOcr(crop);
         try {
           const raw = await recognizeWords(prepared.canvas, { sparse: opts.deep });
-          // Back to the crop's own pixels if it was enlarged.
-          const k = prepared.scale;
-          const words = raw.map((w) => ({ ...w, x0: w.x0 / k, x1: w.x1 / k, y0: w.y0 / k, y1: w.y1 / k }));
+          // Back to the crop's own pixels if it was enlarged or straightened.
+          const words = raw.map((w) => ({ ...w, ...prepared.toSource(w) }));
           runs.push(...wordsToRuns(words, H, sx, sy));
           if (runs.length) runs[runs.length - 1].hasEOL = true;
         } finally {

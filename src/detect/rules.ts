@@ -108,7 +108,7 @@ export function plausibleDate(s: string): boolean {
 const NOT_NAME_WORDS = new Set(
   'name date birth father mother spouse signature permanent account number income tax department government india card address gender male female dob of the and'.split(' '),
 );
-const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|पिता का नाम|नाम`;
+const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|पिता का नाम|नाम|[SDWC]/[Oo]|[Nn]ominee|NOMINEE|[Hh]usband'?s [Nn]ame`;
 // A word, or an initial like "A." — so a full stop ends the name instead of
 // pulling in the next sentence.
 const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
@@ -172,6 +172,14 @@ const ACCOUNT_LABELS = [
   '[Pp]atient ?ID',
   'MRN',
   'UHID',
+  // Payslip and pension numbers. These need "No"/"A/c" after them, because a
+  // bare "PF" on a payslip is followed by an amount, not a number.
+  'E?PF (?:[Nn]o|NO|A/[Cc]|[Aa]ccount|[Nn]umber)',
+  'ESIC? (?:[Nn]o|NO|[Nn]umber|IP ?[Nn]o)',
+  'PPO',
+  '[Rr]ation ?[Cc]ard',
+  '[Ss]tudent ?(?:ID|Id)',
+  '[Ee]nrol(?:l)?ment',
 ].join('|');
 const ID_VALUE = '[A-Za-z0-9][A-Za-z0-9/-]{2,24}[A-Za-z0-9]';
 
@@ -274,6 +282,16 @@ export const RULES: Rule[] = [
     priority: 8,
   },
   {
+    category: 'aadhaar',
+    // Aadhaar Virtual ID: 16 digits, often in groups of four, next to its label.
+    // Above the card rule: a VID can pass the card checksum by chance.
+    pattern: labelled('VID|Virtual ID|VIRTUAL ID', '\\d{4} ?\\d{4} ?\\d{4} ?\\d{4}'),
+    group: 1,
+    validate: () => 'format-only',
+    priority: 0.85,
+    evidence: 'Aadhaar Virtual ID',
+  },
+  {
     category: 'name',
     // A name anywhere, no label needed, if it's made of common Indian first
     // names and surnames (bundled list; see indianNames.ts).
@@ -302,7 +320,9 @@ export const RULES: Rule[] = [
     // State code, RTO code, year of issue (19xx/20xx), 7-digit serial.
     pattern: new RegExp(`${L}[A-Z]{2}[ -]?\\d{2}[ -]?(?:19|20)\\d{2}[ -]?\\d{7}${R}`, 'g'),
     validate: () => 'format-only',
-    priority: 9,
+    // Above cards: its 13 digits can pass the card checksum by chance, and a
+    // card match would leave the state letters ("MH") showing.
+    priority: 0.95,
   },
   {
     category: 'vehicle',
@@ -370,6 +390,15 @@ export const RULES: Rule[] = [
     group: 1,
     // A real address has letters and a number or a comma.
     validate: (m) => (/[A-Za-z]{3}/.test(m) && /\d|,/.test(m) ? 'format-only' : null),
+    priority: 13,
+  },
+  {
+    category: 'address',
+    // In running text: "residing at 12, Lake View, Pune 411045". Ends at the PIN code,
+    // so the rest of the sentence stays readable.
+    pattern: /(?<![A-Za-z])(?:[Rr]esiding at|[Rr]esident of|[Ll]iving at|R\/[Oo]:?)[ \t]+([^\n\t]{4,120}?(?<!\d)[1-9]\d{2} ?\d{3}(?!\d))/dg,
+    group: 1,
+    validate: (m) => (/[A-Za-z]{3}/.test(m) ? 'format-only' : null),
     priority: 13,
   },
   {

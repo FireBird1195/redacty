@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "fixtures": "node scripts/make-fixtures.ts",
-    "sample": "node scripts/make-sample.ts"
+    "sample": "node scripts/make-sample.ts",
+    "score": "vitest run tests/unit/scorecard.test.ts --silent=false"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",

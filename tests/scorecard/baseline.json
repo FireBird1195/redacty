@@ -1,0 +1,20 @@
+{
+  "recall": 1,
+  "precision": 1,
+  "recallByKind": {
+    "aadhaar": 1,
+    "account_id": 1,
+    "address": 1,
+    "credit_card": 1,
+    "dob": 1,
+    "driving_licence": 1,
+    "email": 1,
+    "ifsc": 1,
+    "name": 1,
+    "pan": 1,
+    "passport": 1,
+    "phone_in": 1,
+    "upi": 1,
+    "voter_id": 1
+  }
+}
