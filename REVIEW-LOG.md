@@ -181,3 +181,8 @@ Six ideas from the outside review, checked one by one.
 4. Big name-spotting model (NER): skipped. Small ones are 60 MB or more, slow on phones, and are trained mostly on Western text, so they miss Indian names. A tiny character-level name model is being built instead (see below).
 5. Scans: tilted pages are straightened before OCR (`src/ocr/deskew.ts`: tries -10° to 10°, keeps the angle where the dark pixels line up into the sharpest rows; under 0.5° is left alone). Word boxes are mapped back onto the tilted page. New fixture `24-tilted-scan.pdf` (the scanned payslip turned 4°): without straightening the PAN, email and card are not found; with it, all three are, and the boxes land on them. Hindi OCR skipped for now: every rule matches Latin letters and digits, so Hindi text would add about 10 MB to the download without adding finds.
 6. Scorecard: `npm run score` builds 60 fake Indian documents (payslips, bank statements, rent agreements, offer letters, KYC forms) from a fixed seed, with 408 planted details and look-alike decoys, and reports recall and precision per document type. The numbers are saved in `tests/scorecard/baseline.json`; the unit tests fail if either drops. Today: 100% recall and 100% precision. This measures known patterns on generated text, not accuracy on real documents.
+
+### Small fixes (11 Dec 2026)
+
+- Clicking text or the logo with the browser's caret browsing on (F7) left a blinking cursor in it. The page now hides the cursor everywhere except where you can type (`caret-color`). Caret browsing still moves through the text; the cursor just isn't drawn.
+- Home tagline: "Free · No sign-up · Nothing stored".

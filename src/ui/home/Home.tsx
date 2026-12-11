@@ -48,7 +48,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
       <main>
         {/* ── The one action ─────────────────────────────────────────── */}
         <section aria-labelledby="hero-title" className="mx-auto max-w-3xl px-5 pt-6 pb-16 text-center sm:px-8 sm:pt-12 sm:pb-24">
-          <p className="tw-label text-gold">Free · No sign-up · Nothing uploaded</p>
+          <p className="tw-label text-gold">Free · No sign-up · Nothing stored</p>
           <h1 id="hero-title" className="mt-4 text-[44px] leading-[0.98] font-extrabold tracking-[-0.025em] sm:text-[72px]">
             Share what's needed. <br className="sm:hidden" />
             Nothing more.

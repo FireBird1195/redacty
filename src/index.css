@@ -66,6 +66,15 @@ body,
 body {
   @apply bg-paper font-sans text-[15px] leading-normal text-ink antialiased;
   font-feature-settings: "tnum" 1;
+  /* With the browser's caret browsing on (F7), clicking any text left a
+     blinking cursor in it. Only places you can type show one. */
+  caret-color: transparent;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  caret-color: auto;
 }
 
 :focus-visible {

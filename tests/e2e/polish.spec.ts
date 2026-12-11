@@ -110,3 +110,17 @@ test('with no work yet, the logo goes straight to the home page', async ({ page 
   await page.getByRole('button', { name: 'Redacty home page' }).click();
   await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
 });
+
+test('clicking text or the logo leaves no blinking cursor; boxes you can type in still show one', async ({ page }) => {
+  await page.goto('/');
+  const caret = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).caretColor);
+  expect(await caret('h1')).toBe('rgba(0, 0, 0, 0)');
+  expect(await caret('header a, header button')).toBe('rgba(0, 0, 0, 0)');
+  const typed = await page.evaluate(() => {
+    const el = document.body.appendChild(document.createElement('input'));
+    const c = getComputedStyle(el).caretColor;
+    el.remove();
+    return c;
+  });
+  expect(typed).not.toBe('rgba(0, 0, 0, 0)');
+});
