@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
  * by the browser like any other; nothing is sent anywhere.
  * Returns whether a file is being dragged over the window, for the overlay.
  */
-export function useWindowFileDrop(onFile: (file: File) => void, enabled: boolean) {
+export function useWindowFileDrop(onFile: (files: File[]) => void, enabled: boolean) {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
   const handler = useRef(onFile);
@@ -36,16 +36,16 @@ export function useWindowFileDrop(onFile: (file: File) => void, enabled: boolean
       e.preventDefault();
       depth.current = 0;
       setDragging(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) handler.current(file);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length) handler.current(files);
     }
     function paste(e: ClipboardEvent) {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-      const file = e.clipboardData?.files[0];
-      if (file) {
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length) {
         e.preventDefault();
-        handler.current(file);
+        handler.current(files);
       }
     }
 

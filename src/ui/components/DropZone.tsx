@@ -2,7 +2,7 @@ import { useRef, useState, type DragEvent } from 'react';
 import { btn } from '../kit';
 
 interface Props {
-  onFile: (file: File) => void;
+  onFile: (files: File[]) => void;
   /** A short version, for under an error message. */
   compact?: boolean;
 }
@@ -21,8 +21,8 @@ export function DropZone({ onFile, compact = false }: Props) {
   function handleDrop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) onFile(file);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length) onFile(files);
   }
 
   return (
@@ -54,24 +54,25 @@ export function DropZone({ onFile, compact = false }: Props) {
         </div>
       )}
       <div className={compact ? '' : 'flex flex-col items-start gap-3'}>
-        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF here'}</p>}
+        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF or photos here'}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => input.current?.click()} className={btn.primary}>
             {compact ? 'Open another PDF' : 'Open PDF'}
           </button>
-          <span className="text-sm text-ink-2">Up to 50 MB and 100 pages</span>
+          <span className="text-sm text-ink-2">PDF or photos, up to 50 MB and 100 pages</span>
         </div>
       </div>
       <input
         ref={input}
         type="file"
-        accept="application/pdf,.pdf"
+        accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        multiple
         className="sr-only"
-        aria-label="Choose a PDF file"
+        aria-label="Choose a PDF or photos"
         data-testid="file-input"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) onFile(files);
           e.target.value = ''; // allow choosing the same file again
         }}
       />

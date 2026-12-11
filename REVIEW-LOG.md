@@ -186,3 +186,20 @@ Six ideas from the outside review, checked one by one.
 
 - Clicking text or the logo with the browser's caret browsing on (F7) left a blinking cursor in it. The page now hides the cursor everywhere except where you can type (`caret-color`). Caret browsing still moves through the text; the cursor just isn't drawn.
 - Home tagline: "Free · No sign-up · Nothing stored".
+
+## Photos (11 Dec 2026)
+
+- JPG, PNG, WebP and HEIC photos open like PDFs. They're checked by their first bytes, not the file name. Each one is decoded by the browser, turned upright from its EXIF orientation, redrawn on a canvas (capped at 3508 px, A4 at 300 dpi) and saved as JPEG into a new PDF, one page each. Redrawing drops the EXIF block: GPS, camera, date.
+- HEIC: Safari decodes it natively. Other browsers lazy-load libheif (LGPL-3.0, about 2 MB, about 730 KB gzipped) from this site, only when a HEIC file is opened. It's listed in Credits.
+- Several photos at once become one PDF in the order picked. A PDF mixed with photos gets a clear message. Paste and drag-and-drop work the same way.
+- The scan pass then runs as on any scanned page.
+- New fixtures (made by `scripts/make-photo-fixtures.py`, fake data):
+  - a sideways JPG with EXIF orientation 6, a fake GPS position and a fake camera name;
+  - a HEIC;
+  - a PNG.
+- New browser tests check that:
+  - the page comes out upright and the PAN, name and DOB are found;
+  - the exported file has no "FAKECAM" and no "Exif";
+  - HEIC works in Chrome, and every request stays on this site;
+  - two photos give two pages;
+  - a PDF plus a photo is refused.

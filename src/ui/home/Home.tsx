@@ -19,7 +19,7 @@ export type InfoPage = 'privacy' | 'policy' | 'licences';
 export type SampleKind = 'payslip' | 'statement';
 
 interface Props {
-  onFile: (file: File) => void;
+  onFile: (files: File[]) => void;
   onSample: (kind: SampleKind) => void;
   sampleError: boolean;
   onInfo: (page: InfoPage) => void;
@@ -67,11 +67,11 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               >
                 <DocIcon />
                 <span className="text-[22px] leading-tight font-extrabold tracking-[-0.012em] sm:text-[24px]">
-                  <span className="hidden sm:inline">Drop your PDF here</span>
-                  <span className="sm:hidden">Pick a PDF from your phone</span>
+                  <span className="hidden sm:inline">Drop a PDF or photo here</span>
+                  <span className="sm:hidden">Pick a PDF or photo</span>
                 </span>
                 <span className="inline-flex h-14 items-center gap-3 rounded-lg bg-case-ink px-8 text-[19px] font-bold text-cream shadow-[0_4px_0_#000] group-hover:-translate-y-0.5 group-active:translate-y-0.5 group-active:shadow-[0_1px_0_#000]">
-                  Choose a PDF
+                  Choose a file
                 </span>
                 <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-teal">
                   <span aria-hidden className="size-2 rounded-full bg-teal" />
@@ -82,13 +82,14 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             <input
               ref={input}
               type="file"
-              accept="application/pdf,.pdf"
+              accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+              multiple
               className="sr-only"
-              aria-label="Choose a PDF file"
+              aria-label="Choose a PDF or photos"
               data-testid="file-input"
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onFile(file);
+                const files = Array.from(e.target.files ?? []);
+                if (files.length) onFile(files);
                 e.target.value = '';
               }}
             />
@@ -201,7 +202,10 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               No. Each page is turned into a picture with the black painted in, so there's nothing underneath to recover.
             </Faq>
             <Faq q="Do I need to sign up or pay?">No. It's free, with no account and no watermark.</Faq>
-            <Faq q="Does it work on my phone?">Yes. Tap "Choose a PDF", tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
+            <Faq q="Does it work on my phone?">Yes. Tap "Choose a file", pick a PDF or a photo, tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
+            <Faq q="Can I use a photo instead of a PDF?">
+              Yes: JPG, PNG, WebP or HEIC (iPhone). Pick several at once, like the front and back of a card, and they become one PDF with a page each. The photo's location and camera details are left out. You get back a redacted PDF.
+            </Faq>
             <Faq q="Will it find everything by itself?">
               Not always. It spots the usual details and asks you first. Signatures, handwriting and odd layouts may need you to
               draw a box yourself.

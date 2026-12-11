@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OpenedPdf } from '../pdf/load';
 import { validateFileSize } from '../pdf/validate';
+import { isImageKind, sniffKind } from '../pdf/sniff';
+import { MAX_PAGES } from '../lib/limits';
 import { rememberEnabled } from './rememberBoxes';
 import { LoadError, type LoadErrorKind } from '../types/pdf';
 
@@ -72,22 +74,49 @@ export function useDocument() {
   }, []);
 
   const openFile = useCallback(
-    async (file: File) => {
+    async (input: File | File[]) => {
+      const files = Array.isArray(input) ? input : [input];
+      if (files.length === 0) return;
+      const first = files[0];
       // Loading shows at once, and picking another file or closing while this
       // one is still being read cancels it.
       // A new file replaces any password-protected one still waiting for its password.
       pending.current = null;
-      const controller = begin(file.name);
+      const controller = begin(first.name);
       try {
         // Check the size before reading, so a huge file is never loaded.
-        validateFileSize(file.size);
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        for (const f of files) validateFileSize(f.size);
+        if (files.length > MAX_PAGES) throw new LoadError('too-many-pages');
+        const read = [];
+        for (const f of files) {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          if (controller.signal.aborted) return;
+          read.push({ bytes, kind: sniffKind(bytes, f.name) });
+        }
+        if (read.length === 1 && read[0].kind !== 'unknown' && !isImageKind(read[0].kind)) {
+          // A PDF (or a file that isn't a picture): the PDF reader decides.
+          await attempt(read[0].bytes, first.name, controller);
+          return;
+        }
+        if (!read.every((r) => isImageKind(r.kind))) {
+          throw new LoadError(read.length > 1 ? 'mixed-files' : 'not-pdf');
+        }
+        // Photos: made into a PDF here on the device, a page each.
+        const { imagesToPdf, pdfNameFor } = await import('../pdf/fromImages');
+        let pdf: Uint8Array;
+        try {
+          pdf = await imagesToPdf(read, controller.signal);
+        } catch (err) {
+          if (err instanceof LoadError && err.kind === 'cancelled') throw err;
+          throw new LoadError('image-unreadable', err instanceof Error ? err.message : String(err));
+        }
+        read.length = 0;
         if (controller.signal.aborted) return;
-        await attempt(bytes, file.name, controller);
+        await attempt(pdf, pdfNameFor(first.name), controller);
       } catch (err) {
         if (controller.signal.aborted) return;
         const kind = err instanceof LoadError ? err.kind : 'unknown';
-        setState({ status: 'error', fileName: file.name, kind });
+        setState({ status: 'error', fileName: first.name, kind });
       }
     },
     [attempt, begin],

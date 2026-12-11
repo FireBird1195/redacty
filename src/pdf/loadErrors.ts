@@ -15,10 +15,20 @@ export function describeLoadError(kind: LoadError['kind']): { title: string; det
     case 'not-pdf':
       return {
         title: "This doesn't look like a PDF",
-        detail: 'The file does not start like a PDF. If it is a Word file or an image, save it as PDF first.',
+        detail: 'Redacty opens PDFs and photos (JPG, PNG, WebP, HEIC). For other files, save them as PDF first.',
+      };
+    case 'mixed-files':
+      return {
+        title: 'Open one PDF, or photos only',
+        detail: 'You can open one PDF at a time, or several photos at once (they become one PDF, a page each).',
+      };
+    case 'image-unreadable':
+      return {
+        title: "This photo can't be read",
+        detail: 'The browser could not open the picture. It may be damaged. Try saving it again as JPG or PNG.',
       };
     case 'too-many-pages':
-      return { title: 'Too many pages', detail: 'Redacty supports up to 100 pages. Split the PDF and try again.' };
+      return { title: 'Too many pages', detail: 'Redacty supports up to 100 pages (or 100 photos). Split the file and try again.' };
     case 'password-required':
       return { title: 'This PDF is password-protected', detail: 'Enter its password to open it. The password stays on your device.' };
     case 'password-incorrect':

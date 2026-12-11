@@ -60,9 +60,11 @@ function Policy() {
         Short version: {BRAND.name} doesn't collect your files or anything about you. It has no accounts, no analytics and no
         advertising.
       </p>
-      <Part title="Your PDF">
+      <Part title="Your PDF or photos">
         <p>
           Your PDF is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
+          Photos are turned into a PDF the same way, on your device. Only the picture itself goes into that PDF: the
+          photo's location, camera and date details are left out.
           When you close it or leave the page, the app lets go of it and your browser frees the memory. The page's security policy stops it from contacting any
           other website.
         </p>
@@ -121,6 +123,7 @@ const LIBS: { name: string; use: string; licence: string }[] = [
   { name: 'Tesseract.js', use: 'Reads text inside images (OCR)', licence: 'Apache-2.0' },
   { name: 'Tesseract English data', use: 'Language data for OCR', licence: 'Apache-2.0' },
   { name: 'zxing-wasm', use: 'Reads QR codes and barcodes', licence: 'MIT' },
+  { name: 'libheif (libheif-js)', use: 'Opens iPhone HEIC photos, loaded only when you open one', licence: 'LGPL-3.0' },
   { name: 'React', use: 'The interface', licence: 'MIT' },
   { name: 'Inter Tight', use: 'Main typeface', licence: 'OFL-1.1' },
   { name: 'Courier Prime', use: 'Typewriter labels', licence: 'OFL-1.1' },

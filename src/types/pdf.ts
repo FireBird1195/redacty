@@ -37,6 +37,8 @@ export type LoadErrorKind =
   | 'empty-file'
   | 'too-large'
   | 'not-pdf'
+  | 'mixed-files'
+  | 'image-unreadable'
   | 'too-many-pages'
   | 'password-required'
   | 'password-incorrect'
