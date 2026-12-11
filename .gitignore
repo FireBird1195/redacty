@@ -33,3 +33,4 @@ playwright-report/
 public/barcode/
 
 .wrangler/
+__pycache__/
