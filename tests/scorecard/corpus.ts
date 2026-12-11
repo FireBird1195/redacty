@@ -218,10 +218,55 @@ function minutes(g: ReturnType<typeof makeGen>, i: number): Doc {
   return { id: `minutes-${i}`, text: b.text, planted: b.planted };
 }
 
-/** 72 documents: 12 of each kind. */
+// Real PIN codes with a locality, town and state they belong to (India
+// Post's public list). They name an area, not anyone.
+const PIN_PLACES: [string, string, string, string][] = [
+  ['411038', 'Kothrud', 'Pune', 'Maharashtra'],
+  ['560034', 'Koramangala', 'Bengaluru', 'Karnataka'],
+  ['400703', 'Vashi', 'Navi Mumbai', 'Maharashtra'],
+  ['110017', 'Malviya Nagar', 'New Delhi', 'Delhi'],
+  ['600040', 'Anna Nagar', 'Chennai', 'Tamil Nadu'],
+  ['500034', 'Banjara Hills', 'Hyderabad', 'Telangana'],
+  ['226010', 'Gomti Nagar', 'Lucknow', 'Uttar Pradesh'],
+  ['380015', 'Manekbag', 'Ahmedabad', 'Gujarat'],
+  ['682024', 'Edapally', 'Kochi', 'Kerala'],
+  ['751007', 'Saheed Nagar', 'Bhubaneswar', 'Odisha'],
+  ['641004', 'Peelamedu', 'Coimbatore', 'Tamil Nadu'],
+  ['700091', 'Salt Lake', 'Kolkata', 'West Bengal'],
+];
+
+/**
+ * A courier note: an address with no label, found only by its PIN code,
+ * written as a block, on one line, or with the town left out. Other
+ * six-digit numbers that happen to be real PIN codes (an order number, a
+ * batch) must not be flagged.
+ */
+function letter(g: ReturnType<typeof makeGen>, i: number): Doc {
+  const [pin, locality, city, state] = g.pick(PIN_PLACES);
+  const house = `${g.pick(['Flat', 'B-', 'C-', 'House No. '])}${1 + Math.floor(g.r() * 400)}`.replace(/(Flat)(\d)/, '$1 $2');
+  const building = g.pick(['Shanti Kunj', 'Sai Residency', 'Lake View Apartments', 'Green Park Society']);
+  const street = g.pick(['Lane 4', '2nd Cross Road', 'MG Road', 'Station Road']);
+  const decoyPin = g.pick(PIN_PLACES)[0];
+  const blocks = [
+    `${house}, ${building},\n${street}, ${locality},\n${city}, ${state} ${pin}`,
+    `${house}, ${building}, ${street}, ${locality}, ${city} - ${pin}`,
+    `${house}, ${building},\nNear ${street}, ${pin}`,
+  ];
+  const b = new Builder()
+    .add(`${g.pick(SHOPS)} Couriers\nConsignment note\nDate: 4 December 2026\nOrder no ${decoyPin}\nTo,\n`)
+    .plant('name', g.name())
+    .add('\n')
+    .plant('address', blocks[i % 3])
+    .add('\nPhone: ')
+    .plant('phone_in', g.phone())
+    .add(`\nContents: 2 books, 1 charger. Batch ${g.pick(PIN_PLACES)[0]} cleared checks on 3 December.\nWeight 1.2 kg, charges Rs 1,840.\n`);
+  return { id: `letter-${i}`, text: b.text, planted: b.planted };
+}
+
+/** 84 documents: 12 of each kind. */
 export function corpus(): Doc[] {
   const docs: Doc[] = [];
-  const makers = [payslip, statement, agreement, offer, kyc, minutes];
+  const makers = [payslip, statement, agreement, offer, kyc, minutes, letter];
   for (let i = 0; i < 12; i++) makers.forEach((make, k) => docs.push(make(makeGen(1000 + i * 10 + k), i)));
   return docs;
 }

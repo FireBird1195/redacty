@@ -1,5 +1,6 @@
 import { GIVEN_NAMES, NEVER_IN_A_NAME, SURNAMES } from './indianNameList';
 import { nameScore } from './nameModel';
+import { isPlaceName } from './pincodes';
 
 /**
  * Finds Indian names written anywhere on a page, with no "Name:" label
@@ -18,7 +19,8 @@ import { nameScore } from './nameModel';
  *    ("Rohan Bhabor", "Sneha Dabhade");
  *  - a name with no known word at all needs every word at 0.98 or more.
  * Those are marked byModel, so the suggestion can say it's a likely name,
- * not a listed one.
+ * not a listed one. A model guess that is exactly the name of a place
+ * (pincodes.ts: "Rani Bagh", "Haji Ali") is dropped.
  *
  * It suggests; the person decides. It can't know every name, and a few
  * streets or shops named after people will show up as suggestions.
@@ -38,7 +40,12 @@ export function findIndianNames(text: string): { start: number; end: number; byM
       if (!isName(run)) continue;
       const next = tokens[i + len];
       if (next && together(text, [run[len - 1], next]) && endsName(next)) continue;
-      found.push({ start: run[0].start, end: run[len - 1].end, byModel: !run.every((t) => t.initial || known(t)) });
+      const byModel = !run.every((t) => t.initial || known(t));
+      // A name the model guessed that is exactly a place in India Post's list
+      // ("Rani Bagh", "Haji Ali") is a place. Names fully on the list stay:
+      // "Tara Devi" is a place and a person.
+      if (byModel && isPlaceName(text.slice(run[0].start, run[len - 1].end))) continue;
+      found.push({ start: run[0].start, end: run[len - 1].end, byModel });
       matched = len;
       break;
     }

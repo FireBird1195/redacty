@@ -500,6 +500,33 @@ async function main() {
     await save(doc, '24-tilted-scan.pdf');
   }
 
+  // 29. Courier note: an address with no "Address" label, over three lines,
+  //     found by its PIN code. The street and person are made up; 411038 is
+  //     Kothrud, Pune in India Post's public list. Two other six-digit
+  //     numbers are real PIN codes too but are an order and a batch number,
+  //     and must not be flagged.
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    heading(page, 'Example Couriers consignment note (fake data)', bold);
+    const lines = [
+      'Date: 4 December 2026',
+      'Order no 560034',
+      'To,',
+      FAKE.name,
+      'Flat 12, Example Residency,',
+      'Lane 4, Kothrud,',
+      'Pune, Maharashtra 411038',
+      'Batch 411001 cleared checks on 3 December.',
+    ];
+    let y = 720;
+    for (const line of lines) {
+      page.drawText(line, { x: 50, y, size: 11, font });
+      y -= 18;
+    }
+    await save(doc, '29-courier-note.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

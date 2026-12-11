@@ -118,7 +118,9 @@ export function detectOnPage(
     id: `${idPrefix}-${page}-${m.start}-${m.end}`,
     page,
     category: m.rule.category,
-    matchedText: m.text.replace(/\n/g, ''),
+    // A value wrapped onto the next line joins up ("ABCPT" + "1234Q"); the
+    // lines of an address keep a space between them.
+    matchedText: m.rule.category === 'address' ? m.text.replace(/\s*\n\s*/g, ' ') : m.text.replace(/\n/g, ''),
     rects: matchToRects(sources, m.start, m.end, runs, view),
     validation: m.validation,
     ...(m.rule.evidence ? { evidence: m.rule.evidence } : {}),

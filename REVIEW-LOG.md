@@ -247,3 +247,24 @@ Approved: a small character-level name model on the device, beside the name list
   - By shape, using held-out words: known first name + new surname 43% found; new first name + known surname 48%; both new 10%.
   - False alarms: pairs of held-out place words, 3 in 3,000 flagged; pairs of English words, 3 in 3,000; no new hits on any test fixture or sample.
 - Not done (as agreed): the distilled context tagger. If this model earns its keep, that's next.
+
+## Indian address data (11 Dec 2026)
+
+Approved: bundle India Post's PIN code list so addresses are found without an "Address" label.
+
+- Data (`scripts/address-data/build.py` downloads it from npm and writes `src/detect/pinData.ts`):
+  - India Post's All India Pincode Directory (data.gov.in, Government Open Data Licence - India), via npm `india-pincode` 2.5.9 (MIT): all 19,586 PIN codes, the 745 districts and 36 states they serve, and about 24,650 head and sub post office names. The 140,000 branch (village) office names are left out; they would make it several times bigger.
+  - Towns and cities with their states from `india-cities-towns` (MIT) and `indian-cities-database` (ISC), plus old and everyday names (Bangalore, Bombay, Gurgaon, Calcutta, Madras, Trivandrum, Cochin and a few more).
+  - Size: 481 KB as text, 158 KB gzipped. It sits in the detection chunk, which already downloads in the background after the start screen shows, and is decoded the first time a six-digit number turns up (about 35 ms).
+- New rule (`src/detect/addresses.ts`): a six-digit number is an address only if
+  - India Post lists it (about 2% of random six-digit numbers are real PIN codes), and
+  - it isn't an amount, part of a longer number or phone number, or labelled as something else ("Order no", "Invoice", "Rs"), and
+  - its own town, district, post office or state is written next to it ("PIN code matches the town"), or, without the town, capitalised address words, a house number and a comma are ("Real PIN code in an address").
+  - Lines above are taken in while they read like address lines. A name, a heading, a greeting or a label ends the block. In a two-column layout only its own column is taken.
+- Labelled PIN codes say "Real PIN code" when India Post lists them. Unlisted ones are still flagged next to their label (new codes, OCR misreads).
+- Names: a name the model guessed that is exactly a place name in the list is dropped ("Rani Bagh", "Haji Ali"). Of 7,266 two- and three-word place names, 42 were flagged as names before and 8 after; the 8 are fully on the name list ("Tara Devi", "Krishna Puri") and stay, since they are people's names too. 40,000 random name pairs: none are place names.
+- Measured:
+  - Scorecard: new "letter" documents (courier notes) with an unlabelled address as a block, on one line, or without the town, plus an order number and a batch number that are real PIN codes. Letter documents 67% found before, 100% after (addresses 0 of 12 to 12 of 12). Precision stays 100%; overall recall 93.6% to 94.1%.
+  - False alarms: 5,000 lines of random common English words with a real PIN code in each: 0 flagged. The same in Title Case with commas and small numbers mixed in (built to trip it): 95 of 5,000 (1.9%).
+- New fixture `29-courier-note.pdf` and browser test: the three lines are one suggestion, accepting it makes three boxes, the two decoy numbers are left alone.
+- Privacy page now says addresses ending in a real PIN code are suggested, and that an address with no label or PIN code can be missed. Credits list the directory.

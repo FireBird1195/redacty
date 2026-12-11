@@ -6,7 +6,7 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 242 unit tests and 114 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 253 unit tests and 115 browser tests pass.
 
 ![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
@@ -22,8 +22,9 @@ download it.
     IBAN (with checksum), partly hidden IDs
   - Personal: names and dates of birth next to their labels; Indian names anywhere, from a bundled list of common
     names backed up by a tiny on-device name model (32 KB, trained only on public lists; see
-    `scripts/name-model/train.py`); addresses, phone numbers, emails, US SSNs, other long
-    numbers
+    `scripts/name-model/train.py`); addresses next to their label, or with no label when they end in a real PIN
+    code (India Post's list is bundled; see `scripts/address-data/build.py`); phone numbers, emails, US SSNs, other
+    long numbers
   - Images: QR codes and barcodes (decoded so you can see what's inside), photos, and text inside images and scans (OCR,
     runs by itself after opening; "Missed something?" runs a deeper pass)
 - **Edit**: draw, move, resize and delete boxes (mouse, touch, pen or keyboard), black out a page, turn pages,

@@ -1,5 +1,7 @@
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
+import { findAddresses } from './addresses';
 import { findIndianNames } from './indianNames';
+import { isRealPin } from './pincodes';
 import { aadhaarValid, gstinValid, hasDigits, ibanValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
 
 /**
@@ -188,6 +190,7 @@ const CLIENT_LABELS = '[Cc]lient ?(?:ID|Id|[Cc]ode)|CLIENT ?ID|BO ?ID|[Bb]enefic
 
 const VEHICLE_STATES =
   'AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UP|WB';
+const PIN_LABELS = 'PIN ?[Cc]ode|PIN|Pincode|PINCODE|[Pp]in ?[Cc]ode|[Pp]ostal [Cc]ode';
 const ADDRESS_LABEL = '(?:(?:[Rr]esidential|[Pp]ermanent|[Cc]orrespondence|[Cc]urrent|[Mm]ailing|[Bb]illing|[Ss]hipping|[Hh]ome) )?(?:[Aa]ddress|ADDRESS)|पता';
 
 export const RULES: Rule[] = [
@@ -290,6 +293,28 @@ export const RULES: Rule[] = [
     validate: () => 'format-only',
     priority: 0.85,
     evidence: 'Aadhaar Virtual ID',
+  },
+  {
+    category: 'address',
+    // An address with no label, found by its PIN code: a real one (India
+    // Post's list) with its own town, district or state next to it. Lines
+    // above are taken in while they read like an address (see addresses.ts).
+    // Ahead of names, so "Lakshmi Nagar" inside an address stays part of it.
+    pattern: /(?!)/g,
+    find: (text) => findAddresses(text).filter((h) => h.place),
+    validate: () => 'format-only',
+    priority: 8.1,
+    evidence: 'PIN code matches the town',
+  },
+  {
+    category: 'address',
+    // The same, where the town isn't written but address words are ("Flat",
+    // "Road", "Nagar").
+    pattern: /(?!)/g,
+    find: (text) => findAddresses(text).filter((h) => !h.place),
+    validate: () => 'format-only',
+    priority: 8.1,
+    evidence: 'Real PIN code in an address',
   },
   {
     category: 'name',
@@ -414,10 +439,20 @@ export const RULES: Rule[] = [
   {
     category: 'address',
     // Indian PIN code next to its label.
-    pattern: labelled('PIN ?[Cc]ode|PIN|Pincode|PINCODE|[Pp]in ?[Cc]ode|[Pp]ostal [Cc]ode', '[1-9]\\d{2} ?\\d{3}'),
+    pattern: labelled(PIN_LABELS, '[1-9]\\d{2} ?\\d{3}'),
+    group: 1,
+    validate: (m) => (isRealPin(m) ? 'format-only' : null),
+    priority: 13,
+    evidence: 'Real PIN code',
+  },
+  {
+    category: 'address',
+    // A PIN code India Post doesn't list, next to its label: still flagged
+    // (new codes, or OCR misreading a digit), on the label alone.
+    pattern: labelled(PIN_LABELS, '[1-9]\\d{2} ?\\d{3}'),
     group: 1,
     validate: () => 'format-only',
-    priority: 13,
+    priority: 13.1,
   },
   {
     category: 'masked_id',

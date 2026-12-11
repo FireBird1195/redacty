@@ -79,10 +79,10 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
         <Section title="What automatic suggestions can and can't do">
           <p>
             {BRAND.name} looks for patterns like PAN, Aadhaar, phone numbers, account numbers, names and dates of birth next to
-            their labels, QR codes, barcodes and photos. It suggests; you decide. Nothing is removed until you accept it.
+            their labels, addresses ending in a real PIN code, QR codes, barcodes and photos. It suggests; you decide. Nothing is removed until you accept it.
           </p>
           <p>
-            Patterns can miss things (an unusual name, an address without a label, handwriting) and can flag things that
+            Patterns can miss things (an unusual name, an address with no label or PIN code, handwriting) and can flag things that
             aren't sensitive. Text inside images and scans is read automatically on your device after the file opens, and that reading can make mistakes. Always
             look over every page yourself before exporting.
           </p>
