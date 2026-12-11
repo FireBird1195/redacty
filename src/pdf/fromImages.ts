@@ -118,8 +118,3 @@ export async function imagesToPdf(files: { bytes: Uint8Array; kind: FileKind }[]
   }
   return pdf.save({ useObjectStreams: false });
 }
-
-/** "IMG_2041.HEIC" -> "IMG_2041.pdf" */
-export function pdfNameFor(fileName: string): string {
-  return fileName.replace(/\.[^./\\]+$/, '') + '.pdf';
-}

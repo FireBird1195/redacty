@@ -6,13 +6,14 @@ Most "redaction" tools draw a black rectangle on top of the text and leave the t
 copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
 download it.
 
-> Status: feature-complete, in final testing before public launch. 238 unit tests and 110 browser tests pass.
+> Status: feature-complete, in final testing before public launch. 238 unit tests and 113 browser tests pass.
 
 ![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
 
 ## What it does
 
 - **Open** any PDF up to 50 MB and 100 pages, including password-protected ones. Nothing is uploaded.
+- **Word files** (.docx) open too: the browser lays them out and they become a PDF on the device (real text, tables, pictures, Hindi and other scripts). Fonts can differ from Word's. Comments, tracked changes and hidden text are left out.
 - **Photos** (JPG, PNG, WebP, HEIC) open too: they become a PDF on the device, one page each, upright, with the photo's location and camera details left out. Pick several at once (front and back of a card) for one file.
 - **Suggest** what to hide, for you to accept or ignore. Nothing is removed until you say so.
   - Indian IDs: PAN, Aadhaar (with checksum), passport, voter ID, driving licence, GSTIN (with checksum), ABHA,
@@ -89,6 +90,7 @@ npx playwright install chromium  # once
 npm run test:e2e                 # builds, then runs browser tests (Playwright)
 npm run fixtures                 # regenerate the synthetic test PDFs (fake data only)
 python3 scripts/make-photo-fixtures.py  # photo fixtures (needs Pillow, pillow-heif)
+python3 scripts/make-docx-fixture.py    # Word fixture (needs python-docx)
 ```
 
 Manual end-to-end checklist: [docs/test-checklist.md](docs/test-checklist.md).

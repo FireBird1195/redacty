@@ -203,3 +203,22 @@ Six ideas from the outside review, checked one by one.
   - HEIC works in Chrome, and every request stays on this site;
   - two photos give two pages;
   - a PDF plus a photo is refused.
+
+## Word files (11 Dec 2026)
+
+- .docx files open as well: sniffed as a zip file whose name ends in .docx. Old .doc files get a clear message.
+- Layout is done by docx-preview (Apache-2.0) inside a shadow root that sits hidden off screen. The site's security policy blocks inline styles, so its element builder is swapped for one that sets styles through the CSS object model (allowed) and gathers its `<style>` text into one constructed stylesheet for the shadow root. The CSP was not loosened.
+- Fonts embedded in the file are not loaded: CSP allows fonts from this site only. Office fonts that aren't installed (Calibri, Cambria and others) fall back to look-alikes of the same family (Carlito/Arial, Caladea/Times) through `local()` font rules. The device's own fonts are used; nothing is fetched.
+- Each laid-out page is copied into a PDF page:
+  - every word is real PDF text, placed at the browser's position and size in the nearest standard PDF font (Helvetica, Times or Courier, bold and italic);
+  - cell backgrounds, table lines and underlines are drawn under the text, and pictures are copied in;
+  - words the standard fonts can't write (Hindi and other scripts) are drawn by the browser as small pictures, so they look right.
+- Word decides where pages end while you type, and the file doesn't always say. A section taller than the paper is split between lines, and the page margins are kept on every page.
+- Comments, tracked changes and hidden text are not rendered, so they never reach the PDF. Neither do the file's author or dates.
+- New fixture `28-word-letter.docx` (fake data, made by `scripts/make-docx-fixture.py`): text, bold, a table, a Hindi label, a picture, a page break, and a long section with a detail on its last line.
+- New browser tests check that:
+  - the PAN, email, account number, IFSC, card and Aadhaar are found as text, and the decoy card number isn't;
+  - the last line lands on page 4 to 6;
+  - the export works and every request stays on this site;
+  - no stylesheet is left on the app and there are no CSP errors;
+  - a broken .docx gets a clear message.

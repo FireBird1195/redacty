@@ -39,6 +39,7 @@ export type LoadErrorKind =
   | 'not-pdf'
   | 'mixed-files'
   | 'image-unreadable'
+  | 'docx-unreadable'
   | 'too-many-pages'
   | 'password-required'
   | 'password-incorrect'

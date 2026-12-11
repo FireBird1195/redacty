@@ -15,12 +15,17 @@ export function describeLoadError(kind: LoadError['kind']): { title: string; det
     case 'not-pdf':
       return {
         title: "This doesn't look like a PDF",
-        detail: 'Redacty opens PDFs and photos (JPG, PNG, WebP, HEIC). For other files, save them as PDF first.',
+        detail: 'Redacty opens PDFs, Word files (.docx) and photos (JPG, PNG, WebP, HEIC). For other files, save them as PDF first.',
       };
     case 'mixed-files':
       return {
         title: 'Open one PDF, or photos only',
         detail: 'You can open one PDF at a time, or several photos at once (they become one PDF, a page each).',
+      };
+    case 'docx-unreadable':
+      return {
+        title: "This Word file can't be read",
+        detail: 'It may be damaged, or an old .doc file. Open it in Word or Google Docs and save it as PDF, then open that.',
       };
     case 'image-unreadable':
       return {

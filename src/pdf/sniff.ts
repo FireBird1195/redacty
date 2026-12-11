@@ -23,3 +23,8 @@ export const isImageKind = (k: FileKind) => k === 'jpeg' || k === 'png' || k ===
 function ascii(b: Uint8Array, start: number, len: number) {
   return String.fromCharCode(...b.subarray(start, start + len));
 }
+
+/** "IMG_2041.HEIC" -> "IMG_2041.pdf" */
+export function pdfNameFor(fileName: string): string {
+  return fileName.replace(/\.[^./\\]+$/, '') + '.pdf';
+}

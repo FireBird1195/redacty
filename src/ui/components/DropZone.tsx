@@ -54,21 +54,21 @@ export function DropZone({ onFile, compact = false }: Props) {
         </div>
       )}
       <div className={compact ? '' : 'flex flex-col items-start gap-3'}>
-        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF or photos here'}</p>}
+        {!compact && <p className="text-lg font-semibold">{dragging ? 'Drop it to open' : 'Drop a PDF, photo or Word file'}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => input.current?.click()} className={btn.primary}>
             {compact ? 'Open another PDF' : 'Open PDF'}
           </button>
-          <span className="text-sm text-ink-2">PDF or photos, up to 50 MB and 100 pages</span>
+          <span className="text-sm text-ink-2">PDF, Word or photos, up to 50 MB and 100 pages</span>
         </div>
       </div>
       <input
         ref={input}
         type="file"
-        accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
         multiple
         className="sr-only"
-        aria-label="Choose a PDF or photos"
+        aria-label="Choose a PDF, Word file or photos"
         data-testid="file-input"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);

@@ -1,0 +1,16 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+const p = await b.newPage({ viewport: { width: 1280, height: 1100 } });
+p.on('console', (m) => { if (/error|CSP|Refused/i.test(m.text())) console.log('console:', m.text().slice(0, 200)); });
+p.on('pageerror', (e) => console.log('pageerror', e.message));
+await p.goto('http://localhost:4173/');
+await p.getByTestId('file-input').setInputFiles(['tests/fixtures/28-word-letter.docx']);
+await p.getByTestId('page-1').waitFor();
+await p.waitForTimeout(4000);
+console.log(await p.getByTestId('page-indicator').textContent().catch(() => 'no indicator'));
+await p.getByTestId('page-1').screenshot({ path: '/tmp/docx-p1.png' });
+await p.getByTestId('page-2').scrollIntoViewIfNeeded(); await p.waitForTimeout(800);
+await p.getByTestId('page-2').screenshot({ path: '/tmp/docx-p2.png' });
+await p.getByTestId('page-3').scrollIntoViewIfNeeded(); await p.waitForTimeout(800);
+await p.getByTestId('page-3').screenshot({ path: '/tmp/docx-p3.png' });
+await b.close();

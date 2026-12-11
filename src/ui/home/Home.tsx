@@ -67,8 +67,8 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               >
                 <DocIcon />
                 <span className="text-[22px] leading-tight font-extrabold tracking-[-0.012em] sm:text-[24px]">
-                  <span className="hidden sm:inline">Drop a PDF or photo here</span>
-                  <span className="sm:hidden">Pick a PDF or photo</span>
+                  <span className="hidden sm:inline">Drop a PDF, photo or Word file</span>
+                  <span className="sm:hidden">Pick a PDF, photo or Word file</span>
                 </span>
                 <span className="inline-flex h-14 items-center gap-3 rounded-lg bg-case-ink px-8 text-[19px] font-bold text-cream shadow-[0_4px_0_#000] group-hover:-translate-y-0.5 group-active:translate-y-0.5 group-active:shadow-[0_1px_0_#000]">
                   Choose a file
@@ -82,10 +82,10 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             <input
               ref={input}
               type="file"
-              accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+              accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
               multiple
               className="sr-only"
-              aria-label="Choose a PDF or photos"
+              aria-label="Choose a PDF, Word file or photos"
               data-testid="file-input"
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
@@ -205,6 +205,9 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             <Faq q="Does it work on my phone?">Yes. Tap "Choose a file", pick a PDF or a photo, tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
             <Faq q="Can I use a photo instead of a PDF?">
               Yes: JPG, PNG, WebP or HEIC (iPhone). Pick several at once, like the front and back of a card, and they become one PDF with a page each. The photo's location and camera details are left out. You get back a redacted PDF.
+            </Faq>
+            <Faq q="Can I open a Word file?">
+              Yes, .docx files. Your browser lays it out and turns it into a PDF on your device, then you redact as usual and get back a redacted PDF. Fonts may look a little different from Word. Comments, tracked changes and hidden text are left out. Old .doc files: save them as .docx or PDF first.
             </Faq>
             <Faq q="Will it find everything by itself?">
               Not always. It spots the usual details and asks you first. Signatures, handwriting and odd layouts may need you to

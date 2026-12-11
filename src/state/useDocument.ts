@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OpenedPdf } from '../pdf/load';
 import { validateFileSize } from '../pdf/validate';
-import { isImageKind, sniffKind } from '../pdf/sniff';
+import { isImageKind, pdfNameFor, sniffKind } from '../pdf/sniff';
 import { MAX_PAGES } from '../lib/limits';
 import { rememberEnabled } from './rememberBoxes';
 import { LoadError, type LoadErrorKind } from '../types/pdf';
@@ -93,6 +93,20 @@ export function useDocument() {
           if (controller.signal.aborted) return;
           read.push({ bytes, kind: sniffKind(bytes, f.name) });
         }
+        if (read.length === 1 && read[0].kind === 'docx') {
+          // Word: laid out and made into a PDF here on the device.
+          const { docxToPdf } = await import('../pdf/fromDocx');
+          let pdf: Uint8Array;
+          try {
+            pdf = await docxToPdf(read[0].bytes, controller.signal);
+          } catch (err) {
+            if (err instanceof LoadError && err.kind === 'cancelled') throw err;
+            throw new LoadError('docx-unreadable', err instanceof Error ? err.message : String(err));
+          }
+          if (controller.signal.aborted) return;
+          await attempt(pdf, pdfNameFor(first.name), controller);
+          return;
+        }
         if (read.length === 1 && read[0].kind !== 'unknown' && !isImageKind(read[0].kind)) {
           // A PDF (or a file that isn't a picture): the PDF reader decides.
           await attempt(read[0].bytes, first.name, controller);
@@ -102,7 +116,7 @@ export function useDocument() {
           throw new LoadError(read.length > 1 ? 'mixed-files' : 'not-pdf');
         }
         // Photos: made into a PDF here on the device, a page each.
-        const { imagesToPdf, pdfNameFor } = await import('../pdf/fromImages');
+        const { imagesToPdf } = await import('../pdf/fromImages');
         let pdf: Uint8Array;
         try {
           pdf = await imagesToPdf(read, controller.signal);
