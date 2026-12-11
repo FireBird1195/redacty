@@ -24,25 +24,14 @@ function wasClosed(): boolean {
 export function CookieNote() {
   const [open, setOpen] = useState(false);
 
-  // Where it sits, from the bottom of the window (computers only, see below).
-  const [lift, setLift] = useState(0);
-
-  // It never covers the drop box people came for. On phones it slides up
-  // once they start reading down the page. On computers it waits for the
-  // questions near the end, whose wide margins have room for it, and rides
-  // above the footer so the credits stay visible.
+  // It turns up once the visitor starts reading down the page, never over
+  // the drop box they came for.
   useEffect(() => {
     if (wasClosed()) return;
-    const wide = window.matchMedia('(min-width: 640px)').matches;
     const onScroll = () => {
-      const h = window.innerHeight;
-      if (wide) {
-        const faq = document.getElementById('faq')?.getBoundingClientRect().top ?? 0;
-        const footer = document.querySelector('footer')?.getBoundingClientRect().top ?? h;
-        setLift(Math.max(0, h - footer));
-        if (faq < h * 0.6) setOpen(true);
-      } else if (window.scrollY > h * 0.6) {
+      if (window.scrollY > window.innerHeight * 0.6) {
         setOpen(true);
+        window.removeEventListener('scroll', onScroll);
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -66,17 +55,16 @@ export function CookieNote() {
       data-testid="cookie-note"
       // A tap anywhere on it closes it; the button is there for keyboards and screen readers.
       onClick={close}
-      style={lift ? { bottom: lift + 16 } : undefined}
-      className="cookie-in fixed cursor-pointer inset-x-3 bottom-3 z-40 rounded-xl bg-cream p-4 text-case-ink shadow-[0_18px_48px_rgb(0_0_0/0.5)] sm:inset-x-auto sm:bottom-4 sm:left-4 sm:w-[270px] sm:p-3.5 sm:shadow-[0_10px_30px_rgb(0_0_0/0.4)]"
+      className="cookie-in fixed cursor-pointer inset-x-3 bottom-3 z-40 rounded-xl bg-cream p-4 text-case-ink shadow-[0_18px_48px_rgb(0_0_0/0.5)] sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[360px]"
     >
       <div className="flex gap-3">
         <CookieIcon />
         <div className="min-w-0">
-          <p className="text-[17px] leading-tight font-extrabold sm:text-[15px]">No cookie banner. Seriously.</p>
-          <p className="mt-1.5 text-[15px] leading-snug sm:mt-1 sm:text-[13.5px]">
+          <p className="text-[17px] leading-tight font-extrabold">No cookie banner. Seriously.</p>
+          <p className="mt-1.5 text-[15px] leading-snug">
             We don't use cookies, so there's nothing to accept. We like ours dunked in a milkshake, not stuffed in your browser.
           </p>
-          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70 sm:mt-1 sm:text-[12px]">We won't even remember you closed this once the tab is gone. That would need a cookie.</p>
+          <p className="mt-1.5 text-[13px] leading-snug text-case-ink/70">We won't even remember you closed this once the tab is gone. That would need a cookie.</p>
         </div>
       </div>
       <button
@@ -85,7 +73,7 @@ export function CookieNote() {
           e.stopPropagation();
           close();
         }}
-        className="mt-4 block w-full rounded-lg bg-case-ink py-3 text-[16px] font-bold text-cream hover:brightness-125 sm:mt-3 sm:ml-auto sm:w-auto sm:px-4 sm:py-1.5 sm:text-[14px]"
+        className="mt-4 block w-full rounded-lg bg-case-ink py-3 text-[16px] font-bold text-cream hover:brightness-125"
       >
         Fair enough
       </button>
@@ -96,7 +84,7 @@ export function CookieNote() {
 /** A round biscuit with a bite out of it. */
 function CookieIcon() {
   return (
-    <svg aria-hidden viewBox="0 0 48 48" className="size-11 shrink-0 sm:size-8">
+    <svg aria-hidden viewBox="0 0 48 48" className="size-11 shrink-0">
       <path
         d="M24 4a20 20 0 1 0 20 20 7 7 0 0 1-7-7 7 7 0 0 1-7-7 6 6 0 0 1-6-6z"
         fill="#d9a45b"
