@@ -317,3 +317,14 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
   .ed-dark [data-tip]::after { background: var(--color-cream); color: var(--color-case-ink); }
 }
 @media (prefers-reduced-motion: reduce) { [data-tip]::after { transition: none !important; } }
+
+/* The demo box in the first-open hint (DrawHint.tsx): drawn dashed, then filled. */
+.draw-hint-box {
+  border: 2px dashed var(--color-case-ink);
+  background: rgb(0 0 0 / 0.08);
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
+}
+.draw-hint-box.is-filled {
+  background: #000;
+  border-color: #000;
+}

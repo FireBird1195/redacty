@@ -268,3 +268,22 @@ Approved: bundle India Post's PIN code list so addresses are found without an "A
   - False alarms: 5,000 lines of random common English words with a real PIN code in each: 0 flagged. The same in Title Case with commas and small numbers mixed in (built to trip it): 95 of 5,000 (1.9%).
 - New fixture `29-courier-note.pdf` and browser test: the three lines are one suggestion, accepting it makes three boxes, the two decoy numbers are left alone.
 - Privacy page now says addresses ending in a real PIN code are suggested, and that an address with no label or PIN code can be missed. Credits list the directory.
+
+## UI audit (12 Dec 2026)
+
+Approved list, all done:
+
+- Headings balance their lines and paragraphs avoid a lone last word ("…the whole / thing.").
+- The PASSED stamp keeps its place but now sits outside the receipt's torn-edge clip, so its edges aren't cut off. Receipt lines shortened to fit a phone.
+- "Stays on your device" laptop redrawn: a smaller page inside a centred ring, with room between them. The Redacty card shows the same route as the other card, stopped before the crossed-out cloud.
+- Copy no longer assumes a PDF: hero ("Hide your private details before you share"), step 1 ("Open your file", plain page drawing), "Most online tools", one "Which files can I open?" FAQ, editor ("Open file", "Close this file"), privacy wording, page title and description. The export screen says "You'll get a PDF back, not a photo / Word file" when that's what was opened.
+- The editor uses its phone layout below 1024px, so a tablet held upright gets the bottom toolbar instead of a cramped desktop one. On phones the box count is a badge on the save button instead of being cut off at the end of the bottom bar.
+
+## Drag and tap hint (12 Dec 2026)
+
+Testers didn't find drag-to-draw and used "Add box" instead. Now, the first time a file opens in a visit, a short demo plays over page 1 (about 6 seconds):
+
+1. A pointer (a finger on touch screens) taps the first yellow suggestion, and a ghost black bar wipes over it: "Tap a yellow box to black it out".
+2. It then drags across the line below, drawing a dashed box that turns black: "Or drag across anything to cover it" ("drag sideways" on phones, where an up-down swipe scrolls).
+
+Nothing on the page changes; the shapes are ghosts. The first touch, click, key press or scroll ends it, and that click still does what it normally does. It plays once per visit (remembered in memory only, nothing stored). With reduced motion on, only the two captions show. Browser test: it shows, ends on the first click (which redacts as usual), and doesn't replay for a second file.

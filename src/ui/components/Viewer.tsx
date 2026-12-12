@@ -7,6 +7,7 @@ import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
+import { DrawHint } from './DrawHint';
 import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
 import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
 import { getOcrWorker } from '../../ocr/ocr';
@@ -813,6 +814,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
                           onAcceptSuggestion={(c) => accept([c])}
                         />
                       </PageView>
+                      {/* Shows how to tap a suggestion and drag a box, once, on the first page. */}
+                      {page.index === keptPages[0]?.index && <DrawHint ready={scan.status === 'done'} />}
                       {isRemoved(page.index) && (
                         <div
                           data-testid={`removed-${page.index + 1}`}
