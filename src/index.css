@@ -19,6 +19,10 @@
  * Everything else is ink on paper, on a grey desk.
  */
 @theme {
+  /* The editor switches from its phone layout (bottom toolbar, sheets) to the
+     laptop layout here, so a tablet held upright gets the roomier phone one. */
+  --breakpoint-ed: 64rem;
+
   --font-sans: "Inter Tight Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* Typewriter: case-file labels, stamps and detected values. */
   --font-mono: "Courier Prime", "Courier New", ui-monospace, monospace;
@@ -75,6 +79,20 @@ input,
 textarea,
 [contenteditable="true"] {
   caret-color: auto;
+}
+
+/* Even lines in headings, and no single word left alone on the last line of
+   a paragraph ("…the whole / thing."). */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p,
+li,
+figcaption,
+summary {
+  text-wrap: pretty;
 }
 
 :focus-visible {
@@ -267,7 +285,7 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
  * Shown on hover and keyboard focus after a short pause; touch screens show
  * a text label under each icon instead.
  */
-@media (hover: hover) and (min-width: 768px) {
+@media (hover: hover) and (min-width: 1024px) {
   [data-tip] { position: relative; }
   [data-tip]::after {
     content: attr(data-tip);

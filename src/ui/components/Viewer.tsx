@@ -39,6 +39,8 @@ import { Wordmark } from '../brand/Wordmark';
 
 interface Props {
   doc: OpenedPdf;
+  /** The file was a photo or Word file, made into a PDF on this device. */
+  convertedFrom?: 'photo' | 'word';
   onClose: () => void;
   onPrivacy: () => void;
 }
@@ -57,7 +59,7 @@ const SIDE_PADDING = 16;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ doc, onClose, onPrivacy }: Props) {
+export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   const { info, proxy } = doc;
   const [viewer, dispatch] = useReducer(viewerReducer, { ...initialViewerState, pageCount: info.pageCount });
   const scroller = useRef<HTMLDivElement>(null);
@@ -496,7 +498,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           the far edge. */}
       <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
         {/* Phones: undo and redo top left, the way most phone editors do it. */}
-        <div role="group" aria-label="Undo and redo" className="flex shrink-0 items-center md:hidden">
+        <div role="group" aria-label="Undo and redo" className="flex shrink-0 items-center ed:hidden">
           <ToolbarButton icon="undo" label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
           <ToolbarButton icon="redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
         </div>
@@ -515,7 +517,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
           {info.fileName}
         </p>
-        <nav aria-label="Page navigation" className="flex shrink-0 items-center max-md:hidden">
+        <nav aria-label="Page navigation" className="flex shrink-0 items-center max-ed:hidden">
           <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
           <span className="min-w-[5.5rem] text-center text-sm tabular-nums" aria-live="polite" data-testid="page-indicator">
             Page {viewer.currentPage + 1} of {info.pageCount}
@@ -532,14 +534,14 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             How privacy works
           </button>
         </span>
-        <span className="hidden shrink-0 md:contents">
+        <span className="hidden shrink-0 ed:contents">
           <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
             <Icon name="download" className="size-[18px]" />
             Export redacted PDF
           </button>
         </span>
         {/* Phones: Review and Export (download) top right. */}
-        <span className="flex shrink-0 items-center gap-1 md:hidden">
+        <span className="flex shrink-0 items-center gap-1 ed:hidden">
           <button
             type="button"
             onClick={() => {
@@ -570,14 +572,24 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            aria-label="Export redacted PDF"
-            className="inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
+            className="relative inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
           >
             <Icon name="download" className="size-5" />
+            <span className="sr-only">Export redacted PDF</span>
+            {/* The box count, here instead of at the cut-off end of the bottom bar. */}
+            {boxCount > 0 && (
+              <>
+                {' '}
+                <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-case-ink px-1 text-center text-[11px] leading-4 font-semibold text-cream tabular-nums">
+                  {boxCount}
+                </span>
+                <span className="sr-only"> {boxCount === 1 ? 'box' : 'boxes'}</span>
+              </>
+            )}
           </button>
         </span>
         <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
-        <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this PDF" data-tip-align="end" className={`${btn.icon} shrink-0`}>
+        <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this file" data-tip-align="end" className={`${btn.icon} shrink-0`}>
           <Icon name="close" className="size-5" />
         </button>
       </div>
@@ -594,11 +606,11 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         role="toolbar"
         aria-label="Redaction tools"
         className={[
-          'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-sm max-md:order-3 sm:px-3 md:h-12 md:overflow-visible md:border-t-0 md:border-b md:py-0',
-          sheet === 'pages' || sheet === 'review' ? 'max-md:hidden' : '',
+          'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-sm max-ed:order-3 sm:px-3 ed:h-12 ed:overflow-visible ed:border-t-0 ed:border-b ed:py-0',
+          sheet === 'pages' || sheet === 'review' ? 'max-ed:hidden' : '',
         ].join(' ')}
       >
-        <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset md:flex">
+        <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
           <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
             Select
           </SegmentButton>
@@ -608,17 +620,17 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
         </div>
         {/* Boxes first: what people do most. Page changes come after. */}
         <div role="group" aria-label="Boxes" className="flex items-center gap-0.5">
-          <ToolDivider className="hidden md:block" />
+          <ToolDivider className="hidden ed:block" />
           <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
           <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
         </div>
-        <ToolDivider className="md:hidden" />
-        <div role="group" aria-label="History" className="hidden items-center md:flex">
+        <ToolDivider className="ed:hidden" />
+        <div role="group" aria-label="History" className="hidden items-center ed:flex">
           <ToolDivider />
           <ToolButton icon="undo" label="Undo" tip="Undo (Ctrl+Z)" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
           <ToolButton icon="redo" label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
         </div>
-        <ToolDivider className="hidden md:block" />
+        <ToolDivider className="hidden ed:block" />
         <div role="group" aria-label={`Page ${viewer.currentPage + 1} tools`} className="flex items-center gap-0.5">
           <span className="hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase lg:inline">Page {viewer.currentPage + 1}</span>
           <ToolButton
@@ -648,7 +660,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             }
           />
           {/* Phones keep one remove choice here (Clear all). Removing a page is in the page picker. */}
-          <span className="max-md:hidden md:contents">
+          <span className="max-ed:hidden ed:contents">
           <ToolButton
             icon="eraser"
             short="Clear page"
@@ -677,10 +689,10 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           )}
           </span>
         </div>
-        <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums" aria-live="polite" data-testid="box-count">
+        <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only" aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
         </span>
-        <div className="hidden items-center md:flex" role="group" aria-label="Zoom">
+        <div className="hidden items-center ed:flex" role="group" aria-label="Zoom">
           <ToolbarButton icon="zoomOut" label="Zoom out" disabled={viewer.zoom <= MIN_ZOOM} onClick={() => dispatch({ type: 'zoomOut' })} small />
           <button
             type="button"
@@ -694,7 +706,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           </button>
           <ToolbarButton icon="zoomIn" label="Zoom in" disabled={viewer.zoom >= MAX_ZOOM} onClick={() => dispatch({ type: 'zoomIn' })} small />
         </div>
-        <span className="hidden md:contents">
+        <span className="hidden ed:contents">
           <ToolDivider />
           <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
             Pages
@@ -716,7 +728,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
             from the page picker at the bottom. */}
         <aside
           aria-label="Page thumbnails"
-          className={['hidden border-rule bg-paper', thumbsOpen ? 'md:flex md:w-40 md:shrink-0 md:flex-col md:border-r' : ''].join(' ')}
+          className={['hidden border-rule bg-paper', thumbsOpen ? 'ed:flex ed:w-40 ed:shrink-0 ed:flex-col ed:border-r' : ''].join(' ')}
         >
           <div className="min-h-0 flex-1">{thumbnails}</div>
         </aside>
@@ -830,7 +842,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           aria-label="Suggested redactions"
           className={[
             'overflow-y-auto border-rule bg-paper',
-            panelOpen ? 'md:static md:block md:w-[340px] md:shrink-0 md:border-l lg:w-[380px]' : 'md:hidden',
+            panelOpen ? 'ed:static ed:block ed:w-[340px] ed:shrink-0 ed:border-l lg:w-[380px]' : 'ed:hidden',
             sheet === 'findings' ? 'fade-in fixed inset-0 z-30 block' : 'hidden',
           ].join(' ')}
         >
@@ -862,7 +874,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           Tapping it slides up the pages: type a number to jump, tap a page to
           go there, or remove the page you're on. */}
       {info.pageCount > 1 && sheet !== 'review' && (
-        <div className="ed-dark flex h-11 shrink-0 items-center justify-between border-t border-black/40 bg-night px-1 max-md:order-2 md:hidden">
+        <div className="ed-dark flex h-11 shrink-0 items-center justify-between border-t border-black/40 bg-night px-1 max-ed:order-2 ed:hidden">
           <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
           <button
             type="button"
@@ -926,6 +938,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
       {exportOpen && (
         <ExportDialog
           fileName={info.fileName}
+          convertedFrom={convertedFrom}
           pageCount={keptPages.length}
           boxCount={boxCount}
           pendingSuggestions={pendingCount}
@@ -937,7 +950,7 @@ export function Viewer({ doc, onClose, onPrivacy }: Props) {
           onReview={() => {
             closeExport();
             setPanelOpen(true);
-            if (window.innerWidth < 768) setSheet(pendingCount > 0 ? 'review' : 'findings');
+            if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : 'findings');
           }}
         />
       )}
@@ -1058,7 +1071,7 @@ function ZoomChip({ zoom, onZoom, onIn, onOut }: { zoom: number; onZoom: (zoom: 
     { zoom: 3, label: '300%' },
   ];
   return (
-    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 md:hidden">
+    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 ed:hidden">
       <div className="flex h-9 items-center rounded-full bg-night/85 text-chalk shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-sm">
         <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={onOut} className="grid h-9 w-9 place-items-center rounded-l-full disabled:opacity-40">
           <Icon name="zoomOut" className="size-[18px]" />
@@ -1133,7 +1146,7 @@ function PagePanel(props: {
       aria-label="Pages"
       data-testid="page-panel"
       onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
-      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-md:order-3 md:hidden"
+      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
     >
       <form
         className="flex items-center gap-2 px-3 pt-2.5"
@@ -1189,7 +1202,7 @@ function PagePanel(props: {
 
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-rule bg-paper px-4 md:hidden">
+    <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-rule bg-paper px-4 ed:hidden">
       <h2 className="font-semibold">{title}</h2>
       <button type="button" onClick={onClose} aria-label="Done" className={`${btn.secondary} ${btn.small} w-11 justify-center`}>
         <Icon name="check" className="size-5" />
@@ -1207,10 +1220,10 @@ function ToolButton(props: { icon: IconName; label: string; tip?: string; short?
       data-tip={props.tip ?? props.label}
       disabled={props.disabled}
       onClick={props.onClick}
-      className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 text-ink hover:bg-shade disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent md:size-9 md:min-w-0 md:px-0"
+      className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 text-ink hover:bg-shade disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent ed:size-9 ed:min-w-0 ed:px-0"
     >
       <Icon name={props.icon} className="size-5" />
-      <span className="text-[10.5px] leading-none whitespace-nowrap md:hidden">{props.short ?? props.label}</span>
+      <span className="text-[10.5px] leading-none whitespace-nowrap ed:hidden">{props.short ?? props.label}</span>
     </button>
   );
 }

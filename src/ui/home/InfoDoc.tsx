@@ -62,7 +62,7 @@ function Policy() {
       </p>
       <Part title="Your files">
         <p>
-          Your PDF is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
+          Your file is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
           Photos and Word files are turned into a PDF the same way, on your device. Only the picture itself goes into that PDF: the
           photo's location, camera and date details are left out.
           When you close it or leave the page, the app lets go of it and your browser frees the memory. The page's security policy stops it from contacting any
@@ -74,14 +74,14 @@ function Policy() {
           Nothing, unless you switch on "Remember my boxes". (Closing the cookie message is remembered only until you close
           the tab, and never sent anywhere.) With "Remember my boxes" on, your browser keeps the positions of your boxes and a
           fingerprint of the file (a code that can't be turned back into the file) for 7 days, so you can pick up where you
-          left off. Never the PDF, its text or any detected values. You can clear it from the same setting.
+          left off. Never the file, its text or any detected values. You can clear it from the same setting.
         </p>
       </Part>
       <Part title="What the website host sees">
         <p>
           Like any website, the server that delivers these pages receives standard technical information when you load them,
           such as your IP address and browser type. That is handled by the hosting provider under its own policy. It never
-          includes your PDF.
+          includes your file.
         </p>
       </Part>
       <Part title="Emails you send">

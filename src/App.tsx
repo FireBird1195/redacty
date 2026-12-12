@@ -58,7 +58,7 @@ export default function App() {
               </div>
             }
           >
-            <Viewer key={state.doc.info.id} doc={state.doc} onClose={reset} onPrivacy={openPrivacy} />
+            <Viewer key={state.doc.info.id} doc={state.doc} convertedFrom={state.convertedFrom} onClose={reset} onPrivacy={openPrivacy} />
           </Suspense>
         </main>
       ) : state.status === 'idle' ? (

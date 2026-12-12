@@ -22,7 +22,8 @@ export type DocumentState =
   | { status: 'idle' }
   | { status: 'loading'; fileName: string }
   | { status: 'needs-password'; fileName: string; incorrect: boolean }
-  | { status: 'ready'; doc: OpenedPdf }
+  /** convertedFrom: the file was a photo or Word file, made into a PDF on this device. */
+  | { status: 'ready'; doc: OpenedPdf; convertedFrom?: 'photo' | 'word' }
   | { status: 'error'; fileName: string; kind: LoadErrorKind };
 
 export function useDocument() {
@@ -48,7 +49,7 @@ export function useDocument() {
     return controller;
   }, [release]);
 
-  const attempt = useCallback(async (bytes: Uint8Array, fileName: string, controller: AbortController, password?: string) => {
+  const attempt = useCallback(async (bytes: Uint8Array, fileName: string, controller: AbortController, password?: string, convertedFrom?: 'photo' | 'word') => {
     try {
       // The PDF engine is downloaded on first use, so the start screen is quick.
       const { openPdf } = await import('../pdf/load');
@@ -59,7 +60,7 @@ export function useDocument() {
       }
       pending.current = null;
       current.current = doc;
-      setState({ status: 'ready', doc });
+      setState({ status: 'ready', doc, ...(convertedFrom ? { convertedFrom } : {}) });
     } catch (err) {
       if (controller.signal.aborted) return;
       const kind = err instanceof LoadError ? err.kind : 'unknown';
@@ -104,7 +105,7 @@ export function useDocument() {
             throw new LoadError('docx-unreadable', err instanceof Error ? err.message : String(err));
           }
           if (controller.signal.aborted) return;
-          await attempt(pdf, pdfNameFor(first.name), controller);
+          await attempt(pdf, pdfNameFor(first.name), controller, undefined, 'word');
           return;
         }
         if (read.length === 1 && read[0].kind !== 'unknown' && !isImageKind(read[0].kind)) {
@@ -126,7 +127,7 @@ export function useDocument() {
         }
         read.length = 0;
         if (controller.signal.aborted) return;
-        await attempt(pdf, pdfNameFor(first.name), controller);
+        await attempt(pdf, pdfNameFor(first.name), controller, undefined, 'photo');
       } catch (err) {
         if (controller.signal.aborted) return;
         const kind = err instanceof LoadError ? err.kind : 'unknown';

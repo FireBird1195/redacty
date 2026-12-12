@@ -44,11 +44,11 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
             from there are its own program files.
           </p>
           <Check>
-            Open your browser's developer tools (F12), choose the Network tab, then open a PDF and redact it. You'll see
-            the page's own files load. You won't see your PDF, its text, or anything about it being sent.
+            Open your browser's developer tools (F12), choose the Network tab, then open a file and redact it. You'll see
+            the page's own files load. You won't see your file, its text, or anything about it being sent.
           </Check>
           <Check>
-            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a PDF, redact it and export it. Opening, boxing and exporting
+            Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a file, redact it and export it. Opening, boxing and exporting
             still work, because none of them needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
           </Check>
         </Section>
@@ -71,7 +71,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           <p>
             By default, nothing. When you close the file, the app lets go of it and of everything it worked out from it, and your browser frees that memory. (Closing the cookie message is remembered only until you close the tab.) If you turn on "Remember my boxes", the
             browser keeps the positions of your boxes and a fingerprint of the file (a code that can't be turned back into
-            the file) for 7 days, so you can pick up where you left off. Never the PDF or its text. "Forget all saved
+            the file) for 7 days, so you can pick up where you left off. Never the file or its text. "Forget all saved
             boxes" deletes them at once.
           </p>
         </Section>

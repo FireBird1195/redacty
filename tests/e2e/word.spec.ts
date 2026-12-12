@@ -26,6 +26,10 @@ test('a Word file opens as a PDF on the device, its details are found as text, a
   await expect(asText.filter({ hasText: FAKE.aadhaar })).toContainText(/Page [4-6]/);
 
   await panel.getByRole('button', { name: /^Redact all/ }).click();
+  // The export screen says a Word file comes back as a PDF.
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await expect(page.getByTestId('export-format-note')).toHaveText("You'll get a PDF back, not a Word file.");
+  await page.keyboard.press('Escape');
   await exportAndPreview(page);
   const { bytes, name } = await downloadOutput(page);
   expect(name).toMatch(/\.pdf$/);

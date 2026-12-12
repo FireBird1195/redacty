@@ -54,7 +54,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             Nothing more.
           </h1>
           <p className="mx-auto mt-5 max-w-[40ch] text-[18px] leading-relaxed text-chalk/85 sm:text-[20px]">
-            Hide your private details in any PDF before you share it. Your file never leaves your device.
+            Hide your private details before you share. Your file never leaves your device.
           </p>
 
           <div className="relative mx-auto mt-9 max-w-xl text-left sm:mt-11">
@@ -121,7 +121,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
           {/* ── 01 The problem ─────────────────────────────────────────── */}
           <Slide n={1} tag="The problem" title="A black box isn't always a black box">
             <p className="max-w-[56ch] text-[17px] leading-relaxed text-case-ink-2">
-              Many apps just lay a black shape on top of your PDF. Your confidential info sits right underneath, and anyone can
+              Many apps just lay a black shape on top of your document. Your confidential info sits right underneath, and anyone can
               copy it out.
             </p>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-7 sm:gap-5">
@@ -137,7 +137,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
           {/* ── 02 How it works ────────────────────────────────────────── */}
           <Slide n={2} tag="How it works" title="Three steps. That's the whole thing." id="how">
             <ol className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-5">
-              <Step n={1} title="Open your PDF" art={<StepOpenDrawing className="h-24 sm:h-28" />}>
+              <Step n={1} title="Open your file" art={<StepOpenDrawing className="h-24 sm:h-28" />}>
                 It opens right here, in this browser tab.
               </Step>
               <Step n={2} title="Tap what to hide" art={<StepTapDrawing className="anim-tap h-24 sm:h-28" />}>
@@ -153,11 +153,11 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
           <Slide n={3} tag="Why it's safe" title="Your file stays home">
             <div className="mt-6 grid gap-6 md:grid-cols-2">
               <div className="space-y-4">
-                <Flow label="Most PDF websites" tone="bad" caption="Your file is sent to their computer. Who keeps a copy?">
-                  <UploadFlowDrawing className="h-20 sm:h-24" />
+                <Flow label="Most online tools" tone="bad" caption="Your file is sent to their computer. Who keeps a copy?">
+                  <UploadFlowDrawing className="h-24" />
                 </Flow>
                 <Flow label={BRAND.name} tone="good" caption="Everything happens on your own device. There's no server to send it to.">
-                  <LocalFlowDrawing className="h-20 sm:h-24" />
+                  <LocalFlowDrawing className="h-24" />
                 </Flow>
               </div>
               <Receipt />
@@ -199,6 +199,16 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             Questions, answered
           </h2>
           <div className="mt-6 divide-y divide-chalk/15 border-y border-chalk/15">
+            <Faq q="Which files can I open?">
+              PDFs, Word files (.docx) and photos (JPG, PNG, WebP or HEIC from an iPhone). Photos and Word files are turned into a
+              PDF on your device first, so you always get back a redacted PDF.
+              <br />
+              <br />
+              Pick several photos at once, like the front and back of a card, and they become one file with a page each. The
+              photo's location and camera details are left out. Word files may look a little different from Word: fonts can
+              change, and comments, tracked changes and hidden text are left out. Old .doc files: save them as .docx or PDF
+              first.
+            </Faq>
             <Faq q="Does my file get uploaded anywhere?">
               No. Your browser opens it, right here. There's no {BRAND.name} server to send it to, so your file never travels.
             </Faq>
@@ -207,12 +217,6 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             </Faq>
             <Faq q="Do I need to sign up or pay?">No. It's free, with no account and no watermark.</Faq>
             <Faq q="Does it work on my phone?">Yes. Tap "Choose file", pick a PDF, Word file or photo, tap the yellow bits, then save. Very large files are happier on a laptop.</Faq>
-            <Faq q="Can I use a photo instead of a PDF?">
-              Yes: JPG, PNG, WebP or HEIC (iPhone). Pick several at once, like the front and back of a card, and they become one PDF with a page each. The photo's location and camera details are left out. You get back a redacted PDF.
-            </Faq>
-            <Faq q="Can I open a Word file?">
-              Yes, .docx files. Your browser lays it out and turns it into a PDF on your device, then you redact as usual and get back a redacted PDF. Fonts may look a little different from Word. Comments, tracked changes and hidden text are left out. Old .doc files: save them as .docx or PDF first.
-            </Faq>
             <Faq q="Will it find everything by itself?">
               Not always. It spots the usual details and asks you first. Signatures, handwriting and odd layouts may need you to
               draw a box yourself.
@@ -394,32 +398,35 @@ function Flow({ label, tone, caption, children }: { label: string; tone: 'good' 
 
 /** What the verification report checks, as a till receipt. */
 function Receipt() {
-  const checks = ['Opens like a normal PDF', 'Same number of pages', 'Pages are the right size', 'No hidden text left behind', 'No author name or dates inside', 'No hidden attachments or links'];
+  const checks = ['Opens like a normal PDF', 'Same number of pages', 'Pages are the right size', 'No hidden text', 'No author or dates', 'No attachments or links'];
   // Labour illusion: the checks tick off one by one when the receipt scrolls
   // into view, then the stamp lands. Shown all at once with reduced motion.
-  const [ref, seen] = useSeen<HTMLElement>();
+  const [ref, seen] = useSeen<HTMLDivElement>();
   return (
-    <figure ref={ref} className={`reveal receipt relative rotate-[0.6deg] bg-white px-5 pt-9 pb-8 font-mono text-[14px] text-case-ink shadow-[0_8px_20px_rgb(0_0_0/0.18)] ${seen ? 'seen' : ''}`}>
-      <figcaption className="text-center text-[13px] font-bold tracking-[0.16em] uppercase">Checked before you download</figcaption>
-      <p className="mt-1 text-center text-[12px] text-case-ink-2">Every file. Every time.</p>
-      <ul className="mt-4 space-y-2 border-y border-dashed border-case-ink/40 py-3">
-        {checks.map((c, i) => (
-          <li key={c} className="flex items-start justify-between gap-3">
-            <span>{c}</span>
-            <span className="on-view font-bold text-teal" style={{ '--i': i } as CSSProperties}>
-              OK
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 flex justify-between font-bold">
-        <span>TOTAL</span>
-        <span className="on-view" style={{ '--i': checks.length } as CSSProperties}>
-          6 / 6
-        </span>
-      </p>
+    // The stamp sits outside the torn-edge clip, so its edges aren't cut off.
+    <div ref={ref} className={`reveal relative ${seen ? 'seen' : ''}`}>
+      <figure className="receipt relative rotate-[0.6deg] bg-white px-5 pt-9 pb-8 font-mono text-[14px] text-case-ink shadow-[0_8px_20px_rgb(0_0_0/0.18)]">
+        <figcaption className="text-center text-[13px] font-bold tracking-[0.16em] uppercase">Checked before you download</figcaption>
+        <p className="mt-1 text-center text-[12px] text-case-ink-2">Every file. Every time.</p>
+        <ul className="mt-4 space-y-2 border-y border-dashed border-case-ink/40 py-3">
+          {checks.map((c, i) => (
+            <li key={c} className="flex items-start justify-between gap-3">
+              <span>{c}</span>
+              <span className="on-view font-bold text-teal" style={{ '--i': i } as CSSProperties}>
+                OK
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 flex justify-between font-bold">
+          <span>TOTAL</span>
+          <span className="on-view" style={{ '--i': checks.length } as CSSProperties}>
+            6 / 6
+          </span>
+        </p>
+      </figure>
       <Stamp className="on-view-stamp absolute -top-1 right-2 text-[15px] !text-teal">Passed</Stamp>
-    </figure>
+    </div>
   );
 }
 

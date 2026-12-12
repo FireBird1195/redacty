@@ -23,7 +23,7 @@ export function RememberSetting({ enabled, onChange }: { enabled: boolean; onCha
         <span>
           <span className="font-medium">Remember my boxes on this device</span>
           <span className="block text-[13px] text-ink-2">
-            Keeps only box positions for {REMEMBER_DAYS} days, so you can pick up where you left off. Never the PDF or its text.
+            Keeps only box positions for {REMEMBER_DAYS} days, so you can pick up where you left off. Never the file or its text.
           </span>
         </span>
       </label>

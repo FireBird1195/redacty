@@ -7,6 +7,8 @@ import { nameLooksPrivate, safeOutputName } from '../../export/outputName';
 interface Props {
   /** The original file's name; the suggested output name is made from it. */
   fileName: string;
+  /** The file was a photo or Word file: say the copy comes back as a PDF. */
+  convertedFrom?: 'photo' | 'word';
   pageCount: number;
   boxCount: number;
   pendingSuggestions: number;
@@ -23,7 +25,7 @@ interface Props {
  * Says exactly what export will do, then shows real progress (the bar only
  * moves when a page has been redacted), then any error.
  */
-export function ExportDialog({ fileName, pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
+export function ExportDialog({ fileName, convertedFrom, pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
   const [quality, setQuality] = useState<ExportQuality>('balanced');
   const [name, setName] = useState(() => safeOutputName(fileName));
   const namePrivate = nameLooksPrivate(name);
@@ -107,6 +109,11 @@ export function ExportDialog({ fileName, pageCount, boxCount, pendingSuggestions
           </div>
         ) : (
           <>
+            {convertedFrom && (
+              <p className="mt-2 font-semibold" data-testid="export-format-note">
+                You'll get a PDF back, not a {convertedFrom === 'photo' ? 'photo' : 'Word file'}.
+              </p>
+            )}
             <p className="mt-2">
               {boxCount === 0
                 ? `Nothing is marked, so ${pages(pageCount)} will be copied with nothing hidden.`

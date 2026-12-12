@@ -32,7 +32,7 @@ export function OutputPreview({ result, onBack }: Props) {
   const [shareHint, setShareHint] = useState<ReactNode>(null);
   const [shareKey, setShareKey] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useFocusTrap(root, { onEscape: () => (reportOpen && window.innerWidth < 768 ? setReportOpen(false) : onBack()) });
+  useFocusTrap(root, { onEscape: () => (reportOpen && window.innerWidth < 1024 ? setReportOpen(false) : onBack()) });
 
   useEffect(() => {
     let live = true;
@@ -121,27 +121,27 @@ export function OutputPreview({ result, onBack }: Props) {
     <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
       {/* Phones: one compact row (back, title, report, send, download), then
           the pages, scrolling down. Larger screens: the same, with words. */}
-      <div className="ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-md:flex-nowrap max-md:gap-x-1.5 max-md:px-2 max-md:py-2 sm:px-6">
-        <button type="button" onClick={onBack} className={`${btn.quiet} order-first shrink-0 max-md:size-10 max-md:justify-center max-md:px-0 md:order-none`}>
-          <Icon name="chevronLeft" className="size-5 md:hidden" />
-          <span className="max-md:sr-only">Back to editing</span>
+      <div className="ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-ed:flex-nowrap max-ed:gap-x-1.5 max-ed:px-2 max-ed:py-2 sm:px-6">
+        <button type="button" onClick={onBack} className={`${btn.quiet} order-first shrink-0 max-ed:size-10 max-ed:justify-center max-ed:px-0 ed:order-none`}>
+          <Icon name="chevronLeft" className="size-5 ed:hidden" />
+          <span className="max-ed:sr-only">Back to editing</span>
         </button>
-        <div className="mr-auto min-w-0 max-md:flex-1 md:order-first">
-          {passed && <p className="tw-label text-gold max-md:hidden">{saved ? 'Saved' : 'Case closed'}</p>}
+        <div className="mr-auto min-w-0 max-ed:flex-1 ed:order-first">
+          {passed && <p className="tw-label text-gold max-ed:hidden">{saved ? 'Saved' : 'Case closed'}</p>}
           {passed ? (
             // Phones show the short version; the heading's name stays the full sentence.
-            <h2 aria-label="Your document is ready to share." className="text-lg font-bold tracking-[-0.012em] max-md:text-[16px]">
-              <span className="max-md:hidden">Your document is ready to share.</span>
-              <span className="md:hidden">Ready to share</span>
+            <h2 aria-label="Your document is ready to share." className="text-lg font-bold tracking-[-0.012em] max-ed:text-[16px]">
+              <span className="max-ed:hidden">Your document is ready to share.</span>
+              <span className="ed:hidden">Ready to share</span>
             </h2>
           ) : (
-            <h2 className="text-lg font-bold tracking-[-0.012em] max-md:text-[16px] max-md:leading-snug">This file failed a safety check</h2>
+            <h2 className="text-lg font-bold tracking-[-0.012em] max-ed:text-[16px] max-ed:leading-snug">This file failed a safety check</h2>
           )}
-          <p className="truncate font-mono text-[13px] text-ink-2 max-md:hidden">
+          <p className="truncate font-mono text-[13px] text-ink-2 max-ed:hidden">
             {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
           {/* What just happened: the save, or the last share. */}
-          <p role="status" data-testid="share-status" className="mt-1 text-[14px] text-ink empty:hidden max-md:text-[13px]">
+          <p role="status" data-testid="share-status" className="mt-1 text-[14px] text-ink empty:hidden max-ed:text-[13px]">
             {shareHint ? (
               <span key={shareKey} className="fade-in inline-block">
                 {shareHint}
@@ -149,7 +149,7 @@ export function OutputPreview({ result, onBack }: Props) {
             ) : (
               saved && (
                 <span className="fade-in inline-block">
-                  Saved to your downloads<span className="max-md:hidden"> as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
+                  Saved to your downloads<span className="max-ed:hidden"> as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
                   browser&apos;s downloads list (Ctrl+J, or ⌘⇧J on a Mac)</span>.
                 </span>
               )
@@ -163,7 +163,7 @@ export function OutputPreview({ result, onBack }: Props) {
           aria-label={`${passedCount}/${checks.length} checks passed. Open the report`}
           data-testid="report-button"
           className={[
-            'inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] font-semibold tabular-nums ring-1 ring-inset md:hidden',
+            'inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-2.5 text-[13px] font-semibold tabular-nums ring-1 ring-inset ed:hidden',
             passed ? 'text-gold ring-chalk/25' : 'bg-error text-paper ring-error',
           ].join(' ')}
         >
@@ -181,23 +181,23 @@ export function OutputPreview({ result, onBack }: Props) {
           />
         )}
         {passed && (
-          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 shrink-0 px-5 max-md:w-10 max-md:px-0`}>
+          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 shrink-0 px-5 max-ed:w-10 max-ed:px-0`}>
             <Icon name="download" className="size-[18px]" />
-            <span className="max-md:sr-only">{saved ? 'Download again' : 'Download'}</span>
+            <span className="max-ed:sr-only">{saved ? 'Download again' : 'Download'}</span>
           </button>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col ed:flex-row">
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
         <section
           aria-labelledby="report-title"
           className={[
-            'overflow-y-auto bg-manila md:static md:block md:w-[400px] md:shrink-0 md:border-r md:border-manila-edge md:px-6 md:py-6',
+            'overflow-y-auto bg-manila ed:static ed:block ed:w-[400px] ed:shrink-0 ed:border-r ed:border-manila-edge ed:px-6 ed:py-6',
             reportOpen ? 'fade-in fixed inset-0 z-50 block px-4 pb-6' : 'hidden',
           ].join(' ')}
           data-testid="verification"
         >
-          <div className="sticky top-0 z-10 -mx-4 mb-3 flex h-12 items-center justify-between border-b border-manila-edge bg-manila px-4 md:hidden">
+          <div className="sticky top-0 z-10 -mx-4 mb-3 flex h-12 items-center justify-between border-b border-manila-edge bg-manila px-4 ed:hidden">
             <p className="font-semibold">Report</p>
             <button type="button" onClick={() => setReportOpen(false)} aria-label="Done" className={`${btn.secondary} ${btn.small} w-11 justify-center bg-cream`}>
               <Icon name="check" className="size-5" />
@@ -271,14 +271,14 @@ export function OutputPreview({ result, onBack }: Props) {
           )}
           {doc && column > 0 && (
             // Every page, one under the other, exactly as the recipient will see it.
-            <div className="flex flex-col items-center gap-6 py-6 max-md:gap-4 max-md:py-4">
+            <div className="flex flex-col items-center gap-6 py-6 max-ed:gap-4 max-ed:py-4">
               {doc.info.pages.map((p) => {
                 const scale = fitWidthScale(p, column);
                 const s = displayedSizePt(p);
                 return (
                   <div key={p.index}>
                     {doc.info.pages.length > 1 && (
-                      <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase md:hidden">
+                      <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase ed:hidden">
                         Page {p.index + 1} of {doc.info.pages.length}
                       </p>
                     )}

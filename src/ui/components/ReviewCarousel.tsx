@@ -70,7 +70,7 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
       aria-label="Review suggestions"
       data-testid="review-carousel"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-md:order-3 md:hidden"
+      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
     >
       <div className="flex items-center gap-1 px-2 pt-2">
         {items.length > 0 ? (

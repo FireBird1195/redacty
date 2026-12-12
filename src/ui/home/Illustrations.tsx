@@ -147,9 +147,14 @@ export function LocalFlowDrawing({ className = '' }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 340 130" className={className}>
       <Laptop x={14} y={22}>
-        <MiniDoc x={42} y={18} />
-        <path d="M30 36 a26 26 0 1 1 6 20" fill="none" stroke={TEAL} strokeWidth="3" strokeLinecap="round" markerEnd="url(#arrow-teal)" />
+        {/* A smaller page inside a ring centred on the screen, with room
+            between them, so it still reads at phone size. */}
+        <MiniDoc x={45.9} y={24.1} s={0.7} />
+        <path d="M34.2 48 A24 24 0 1 1 50.8 59.6" fill="none" stroke={TEAL} strokeWidth="2.5" strokeLinecap="round" markerEnd="url(#arrow-teal)" />
       </Laptop>
+      {/* The same route as the other drawing, stopped before it leaves. */}
+      <path d="M140 66 H 196" stroke="#8f8678" strokeWidth="3" strokeDasharray="7 6" fill="none" />
+      <path d="M204 54 V 78" stroke={RED} strokeWidth="4" strokeLinecap="round" />
       <Cloud x={222} y={30} crossed />
       <defs>
         <marker id="arrow-teal" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto">
@@ -160,7 +165,7 @@ export function LocalFlowDrawing({ className = '' }: { className?: string }) {
   );
 }
 
-/** Step 1: a PDF going into the browser window. */
+/** Step 1: a document going into the browser window. */
 export function StepOpenDrawing({ className = '' }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 160 120" className={className}>
@@ -170,11 +175,13 @@ export function StepOpenDrawing({ className = '' }: { className?: string }) {
         <circle key={cx} cx={cx} cy="38" r="3" fill={INK} />
       ))}
       <rect x="40" y="58" width="80" height="44" rx="4" fill="none" stroke={INK} strokeWidth="2" strokeDasharray="5 4" />
+      {/* Any document: a page with a folded corner, not a particular format. */}
       <g transform="translate(66 4)">
-        <rect x="0" y="0" width="28" height="36" rx="2" fill="#fff" stroke={INK} strokeWidth="2" />
-        <text x="14" y="24" textAnchor="middle" fontFamily="Inter Tight, sans-serif" fontSize="9" fontWeight="800" fill={RED}>
-          PDF
-        </text>
+        <path d="M2 0 H20 L28 8 V34 a2 2 0 0 1 -2 2 H2 a2 2 0 0 1 -2 -2 V2 a2 2 0 0 1 2 -2 z" fill="#fff" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M20 0 V8 H28" fill="none" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        <rect x="6" y="14" width="14" height="3" fill="#cfc5b3" />
+        <rect x="6" y="20" width="10" height="4" fill={INK} />
+        <rect x="6" y="27" width="16" height="3" fill="#cfc5b3" />
       </g>
       <path d="M80 46 V 72" stroke={INK} strokeWidth="2.5" markerEnd="url(#arrow-ink)" />
       <defs>
