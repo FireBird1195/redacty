@@ -1,3 +1,13 @@
+/**
+ * The detection rules: one regular expression per kind of private detail
+ * (PAN, Aadhaar, cards, IBAN, UPI, phones, labelled names and dates...),
+ * each with a validator that says how sure we are (checksum passed, format
+ * only, or no). Order matters: more specific rules come first, so a demat
+ * account isn't reported as a card number.
+ *
+ * Rules run on normalised page text (normalize.ts); match.ts turns each hit
+ * back into a box on the page.
+ */
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
 import { findAddresses } from './addresses';
 import { findIndianNames } from './indianNames';

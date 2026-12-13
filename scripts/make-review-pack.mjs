@@ -1,11 +1,11 @@
-// Builds REVIEW-PACK.md: the review brief, the review log, the architecture
+// Builds docs/review/REVIEW-PACK.md (git-ignored): the review brief, the review log, the architecture
 // notes, the source files that carry the security and product claims, and a
 // list of every test by name, in one plain-text file. For reviewers (people
 // or AI models) that can't open the files inside a zip.
 //   node scripts/make-review-pack.mjs
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
-const DOCS = ['REVIEW-BRIEF.md', 'REVIEW-LOG.md', 'docs/architecture.md', 'docs/deploy.md'];
+const DOCS = ['docs/review/REVIEW-BRIEF.md', 'docs/review/REVIEW-LOG.md', 'docs/architecture.md', 'docs/deploy.md'];
 const SOURCE = [
   'package.json',
   '.github/workflows/ci.yml',
@@ -48,8 +48,8 @@ const TESTS_IN_FULL = [
   'tests/e2e/a11y.spec.ts',
   'tests/e2e/a11y-scan.ts',
 ];
-/** The runners' own output, saved by: npx vitest run --reporter=verbose > test-output/unit.txt, and npx playwright test --reporter=list > test-output/e2e.txt */
-const RUNNER_OUTPUT = ['test-output/unit.txt', 'test-output/e2e.txt'];
+/** The runners' own output, saved by: npx vitest run --reporter=verbose > docs/review/test-output/unit.txt, and npx playwright test --reporter=list > docs/review/test-output/e2e.txt */
+const RUNNER_OUTPUT = ['docs/review/test-output/unit.txt', 'docs/review/test-output/e2e.txt'];
 
 const fence = (file) => (file.endsWith('.tsx') ? 'tsx' : file.endsWith('.ts') ? 'ts' : file.endsWith('.json') ? 'json' : file.endsWith('.yml') ? 'yaml' : '');
 const parts = [
@@ -81,5 +81,5 @@ const strip = (t) => t.split(ESC).map((s, i) => (i === 0 ? s : s.replace(/^\[[0-
 parts.push('---\n\n# Runner output, unedited (colour codes removed)\n');
 for (const f of RUNNER_OUTPUT) parts.push(`## \`${f}\`\n\n\`\`\`\n${strip(readFileSync(f, 'utf8')).trimEnd()}\n\`\`\`\n`);
 
-writeFileSync('REVIEW-PACK.md', parts.join('\n'));
-console.log(`wrote REVIEW-PACK.md (${Math.round(Buffer.byteLength(parts.join('\n')) / 1024)} KB)`);
+writeFileSync('docs/review/REVIEW-PACK.md', parts.join('\n'));
+console.log(`wrote docs/review/REVIEW-PACK.md (${Math.round(Buffer.byteLength(parts.join('\n')) / 1024)} KB)`);

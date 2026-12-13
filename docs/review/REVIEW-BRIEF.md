@@ -56,7 +56,7 @@ tests/
   unit/       Vitest (225 tests)
   e2e/        Playwright (95 tests, including axe-core accessibility scans), fixtures are generated fake PDFs
 docs/         spec + threat model, architecture, build reports, phone testing, manual checklist
-showcase/     LinkedIn carousel (pptx + pdf) and post text; not part of the app
+docs/showcase/ LinkedIn carousel (pptx + pdf) and post text; not part of the app
 ```
 
 Start with `docs/architecture.md` (data flow and key decisions with trade-offs) and `docs/phase-1-spec.md` (threat

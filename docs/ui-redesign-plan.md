@@ -35,7 +35,7 @@ documents, and that never claims more than it does.
   `index.html`: 0 findings.
 - WCAG AA contrast for every text colour on every background it sits on (lowest: 5.3:1), and 3:1 for control
   outlines and the suggestion outline.
-- Screenshots at 1440, 1280, 768 and 390 px in [`screenshots/`](screenshots/) (`node scripts/screenshots.mjs`).
+- Screenshots in [`screenshots/`](screenshots/). `node scripts/screenshots.mjs` retakes the full set at 1440, 1280, 768 and 390 px.
 
 ## Case-file round 2: micro-interactions
 

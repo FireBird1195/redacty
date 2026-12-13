@@ -1,3 +1,8 @@
+/**
+ * Runs the rules over a page's text and turns each match into a box.
+ * PDF text comes in pieces with positions; this maps the matched characters
+ * back to those pieces and pads the box so it covers the whole value.
+ */
 import { clampRect, pdfRectToNormalized } from '../geometry/coords';
 import type { TextRun } from '../pdf/text';
 import type { DetectionCandidate } from '../types/detection';

@@ -1,3 +1,8 @@
+/**
+ * The export: turns the open document plus the user's boxes into a new,
+ * image-only PDF, then verifies it. See exportRedactedPdf below for the steps.
+ * Memory is budgeted per device so long scans still export on cheap phones.
+ */
 import { toCanvasPixels } from '../geometry/coords';
 import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';

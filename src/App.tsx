@@ -1,3 +1,8 @@
+/**
+ * Top of the app. Shows the home page until a file is opened, then the editor.
+ * The editor and the PDF engine are lazy-loaded, so the home page stays small.
+ * Document state (loading, password, error, ready) comes from useDocument.
+ */
 import { DropZone } from './ui/components/DropZone';
 import { ErrorMessage } from './ui/components/ErrorMessage';
 import { Wordmark } from './ui/brand/Wordmark';
