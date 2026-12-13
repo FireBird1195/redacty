@@ -192,7 +192,7 @@ export function OutputPreview({ result, onBack }: Props) {
         <section
           aria-labelledby="report-title"
           className={[
-            'overflow-y-auto bg-manila ed:static ed:block ed:w-[400px] ed:shrink-0 ed:border-r ed:border-manila-edge ed:px-6 ed:py-6',
+            'overflow-y-auto bg-manila ed:relative ed:block ed:w-[400px] ed:shrink-0 ed:border-r ed:border-manila-edge ed:px-6 ed:py-6',
             reportOpen ? 'fade-in fixed inset-0 z-50 block px-4 pb-6' : 'hidden',
           ].join(' ')}
           data-testid="verification"

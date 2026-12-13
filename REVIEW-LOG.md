@@ -333,3 +333,7 @@ On an account statement with a coloured panel behind its text, the same details 
 - The tick boxes are gone (each row has its own Redact button, and each section has "Redact these"). Same-text details are still listed and decided one place at a time: tapping a yellow box blacks out only that box. Grouping the same name into one row, and redacting every place with one tap, was tried and taken back the same day at the owner's request: nothing should be blacked out that the person didn't tap.
 
 Tests: unit tests for the merge, empty fields and holder labels; a browser test checks that tapping one of two identical QR codes redacts only that one; a browser test on the fixture checks six details, six outlines, no labels, no "NOT REGISTERED", no photo suggestion and nothing read from the panel.
+
+## Window scrolled past the editor (13 Dec 2026)
+
+After scrolling to the end of a file, the whole window could keep scrolling and show an empty area below the editor. The review list's hidden screen-reader labels are positioned elements; the list's scroll area wasn't a positioning container, so labels far down the list stretched the window itself (by 168 px on a test file with a few suggestions, more on long lists). The review column, the page strip and the finished screen's side column are now positioning containers, so their contents stay inside them. Browser test: on a file with suggestions, and on the finished screen, the window is no taller than the screen and wheel scrolling never moves it (the test fails without the fix: 65 px of overflow at 1440×800).

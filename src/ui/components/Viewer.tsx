@@ -857,7 +857,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           aria-label="Suggested redactions"
           className={[
             'overflow-y-auto border-rule bg-paper',
-            panelOpen ? 'ed:static ed:block ed:w-[340px] ed:shrink-0 ed:border-l lg:w-[380px]' : 'ed:hidden',
+            panelOpen ? 'ed:relative ed:block ed:w-[340px] ed:shrink-0 ed:border-l lg:w-[380px]' : 'ed:hidden',
             sheet === 'findings' ? 'fade-in fixed inset-0 z-30 block' : 'hidden',
           ].join(' ')}
         >

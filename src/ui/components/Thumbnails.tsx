@@ -29,7 +29,7 @@ interface Props {
 export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} className={row ? 'h-full overflow-x-auto px-3 py-2' : 'h-full overflow-y-auto p-3'} data-testid={row ? 'thumbnail-row' : 'thumbnails'}>
+    <div ref={root} className={row ? 'relative h-full overflow-x-auto px-3 py-2' : 'relative h-full overflow-y-auto p-3'} data-testid={row ? 'thumbnail-row' : 'thumbnails'}>
       <ol className={row ? 'flex w-max flex-row items-end gap-2' : 'flex flex-col items-center gap-3'}>
         {pages.map((page) => {
           const size = displayedSizePt(page);

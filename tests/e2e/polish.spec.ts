@@ -157,3 +157,22 @@ test('a file opening shows how to drag a box, then points at a suggestion; it st
   await page.waitForTimeout(800);
   await expect(hint).toHaveCount(0);
 });
+
+test('the window itself never scrolls past the editor or the finished screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles(fixturePath('20-codes-and-photos.pdf'));
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.locator('[data-category=image]')).toHaveCount(1, { timeout: 30_000 });
+  const overflow = () => page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 1000);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+
+  await panel.getByRole('button', { name: /^Redact all/ }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByTestId('preview-scroller')).toBeVisible({ timeout: 60_000 });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
