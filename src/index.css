@@ -152,6 +152,15 @@ summary {
 
 html { scroll-behavior: smooth; }
 
+/* While a file is open the window never scrolls: the page and the review
+   list scroll in their own panes, and a scroll that runs past their end
+   stops there instead of moving the window. */
+html.editor-open,
+html.editor-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 /* Torn bottom edge for the receipt drawing. */
 .receipt {
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), 95% 100%, 90% calc(100% - 8px), 85% 100%, 80% calc(100% - 8px), 75% 100%, 70% calc(100% - 8px), 65% 100%, 60% calc(100% - 8px), 55% 100%, 50% calc(100% - 8px), 45% 100%, 40% calc(100% - 8px), 35% 100%, 30% calc(100% - 8px), 25% 100%, 20% calc(100% - 8px), 15% 100%, 10% calc(100% - 8px), 5% 100%, 0 calc(100% - 8px));

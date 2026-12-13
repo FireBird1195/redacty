@@ -170,9 +170,31 @@ test('the window itself never scrolls past the editor or the finished screen', a
   for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 1000);
   expect(await page.evaluate(() => scrollY)).toBe(0);
 
+  // Even if something does stick out past the editor (here a box placed far
+  // down), the window stays put: it's locked while a file is open.
+  await page.evaluate(() => {
+    const stray = document.createElement('div');
+    stray.style.cssText = 'position:absolute;top:6000px;width:10px;height:10px';
+    document.querySelector('main')!.append(stray);
+  });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 1000);
+  await page.keyboard.press('End');
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+
   await panel.getByRole('button', { name: /^Redact all/ }).click();
   await page.getByRole('button', { name: 'Export redacted PDF' }).click();
   await page.getByRole('button', { name: 'Create redacted PDF' }).click();
   await expect(page.getByTestId('preview-scroller')).toBeVisible({ timeout: 60_000 });
   expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test('closing the file gives the home page its normal scrolling back', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').first().setInputFiles(fixturePath('01-one-page-text.pdf'));
+  await expect(page.locator('html')).toHaveClass(/editor-open/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(page.locator('html')).not.toHaveClass(/editor-open/);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
 });

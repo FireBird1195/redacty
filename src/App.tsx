@@ -13,7 +13,7 @@ import { PasswordPrompt } from './ui/components/PasswordPrompt';
 import { BRAND } from './brand';
 import { useDocument } from './state/useDocument';
 import { PrivacyPage } from './ui/components/PrivacyPage';
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 
 // The editor (and the PDF engine it needs) loads only once a file is chosen.
 const Viewer = lazy(() => import('./ui/components/Viewer').then((m) => ({ default: m.Viewer })));
@@ -44,11 +44,21 @@ export default function App() {
     }
   }
 
+  // The editor and the finished screen fill the window and scroll inside
+  // their own panes. Lock the window itself while they're open, so nothing
+  // (a hidden label, a long list, a scroll that runs past the last page) can
+  // ever move it off the editor.
+  const editorOpen = state.status === 'ready';
+  useEffect(() => {
+    document.documentElement.classList.toggle('editor-open', editorOpen);
+    return () => document.documentElement.classList.remove('editor-open');
+  }, [editorOpen]);
+
   const dragging = useWindowFileDrop(openFile, state.status !== 'ready' && state.status !== 'loading' && !privacyOpen && !info);
 
   return (
     // The editor fills the window; the other screens scroll as a normal page.
-    <div className={state.status === 'ready' ? 'flex h-full flex-col' : 'flex min-h-full flex-col'}>
+    <div className={editorOpen ? 'relative flex h-full flex-col overflow-clip' : 'flex min-h-full flex-col'}>
       {privacyOpen && <PrivacyPage onClose={closePrivacy} />}
       {info && <InfoDoc doc={info} onClose={closeInfo} />}
       {dragging && <DropOverlay />}
