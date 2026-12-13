@@ -49,7 +49,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
           </Check>
           <Check>
             Load {BRAND.name}, then turn off Wi-Fi or mobile data. Open a file, redact it and export it. Opening, boxing and exporting
-            still work, because none of them needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader downloads the first time you open a scan, so that first time needs a connection, and the app tells you if it couldn't.)
+            still work, because none of them needs the internet. (The readers for QR codes and for text in images come from {BRAND.name}'s own site. On a computer they download in the background as soon as the page opens. On a phone the image reader (about 27 MB) downloads the first time a file has an image to read, so that first time needs a connection, and the app tells you if it couldn't.)
           </Check>
         </Section>
 

@@ -357,3 +357,42 @@ Values the app would suggest (after the rule fixes below):
 PaddleOCR's recogniser knows 18,383 characters (mostly Chinese). Cutting its last layer to the 97 Latin letters, digits and signs we need took it from 16.5 MB to 7.7 MB and made it 3 times faster, with identical results. In a real browser (Chrome, one thread, through an off-the-shelf wrapper) it took 1.7 to 2.9 s per image, so a browser version needs its own, leaner pipeline before it can replace Tesseract. The ONNX runtime it needs is about 15 MB (about 4 MB compressed).
 
 Rule fixes found by reading the misses (help every engine): a blank line between "Date of Birth" and the date, and "Date.of'Birth" punctuation; in text read from images only, a space next to the "@" of an email, and a branch code whose zero was read as the letter O. Tesseract went from 85% to 88%, docTR from 89% to 95%.
+
+## Image reader switched to docTR (13 Dec 2026)
+
+Asked for: "Shift everything to it and give me a report on the differences observed after testing both scenarios, like if it's slow, how slow?", then "test it thoroughly so it is verified on most of the devices and covers all edgecases and guardrails".
+
+What changed:
+- Text in images is now read by docTR's text finder (DBNet, MobileNetV3-Large) and word reader (CRNN, MobileNetV3-Small), as exported to ONNX by OnnxTR, run by ONNX Runtime Web in its own thread (`src/ocr/doctr/`). The pre- and post-processing is a TypeScript port of OnnxTR's (resize, padding, box finding, splitting wide words and merging the parts, CTC decoding); on the 90-image set it gives the same text as OnnxTR's Python on the first image checked, and the same score overall.
+- The networks' weights are stored at half precision (16-bit) and turned back to 32-bit when loaded: 24 MB down to 12 MB, with no change in the score.
+- Two boxes on one line that overlap are also read as one box, and that reading is kept only if the seam holds "@ . / - _": the finder sometimes cuts an email in two ("name@e example.com"), while two real words on a noisy photocopy must keep their space. Email suggestions 68% to 78%; overall 95% to 96%.
+- "Scan deeper" also looks at big images in overlapping tiles near full resolution; tiles only add words where the whole-image view found nothing, so it never finds less.
+- The site is now cross-origin isolated (Cross-Origin-Embedder-Policy: require-corp, next to the existing same-origin opener policy), which lets the reader use up to 4 processor cores: a 10-page scan went from 47 s to 27 s on the test machine. Every file the site uses is its own, so nothing else is affected (all browser tests pass).
+- Browsers without WebAssembly vector instructions (iOS 16.3 and older) get Tesseract, as before. So does any browser where the new reader fails to load while online (a failed download, too little memory); offline, the app says it couldn't download, as before.
+- The wait: a real download bar in megabytes the first time (about 27 MB, about 16 MB over the wire as the runtime compresses well; Tesseract was about 7 MB), finds from each page shown as soon as that page is read, and an estimate of time left once a page has been timed.
+- Found while testing, also on the live site: exporting a 100-page file right after opening it crawled while the QR code check was still going through the pages (69 s). Background checks now pause while the PDF is made (17 s).
+- Rule fix: a garbled first word of "Date of Birth" (a bilingual card read as "DMe of Birth") is still a date-of-birth label.
+
+Accuracy, values the app would suggest, 90 made-up images (Node, the app's own code):
+
+| | All | Clean | Low resolution | Tiny | Phone photo | Photocopy | Stray suggestions |
+|---|---|---|---|---|---|---|---|
+| Tesseract (before) | 88% | 98% | 97% | 93% | 94% | 59% | 16 |
+| docTR (now) | 96% | 99% | 98% | 96% | 97% | 89% | 2 |
+
+Speed in the app (Chrome; this test machine has 4 slow cores; phones are emulated by slowing the processor 4 and 6 times, not real devices). Seconds from choosing the file:
+
+| File | Profile | Tesseract: done | docTR: first find | docTR: done |
+|---|---|---|---|---|
+| Card on a text page | Computer | 3.1 | | 4.3 |
+| Scanned payslip | Computer | 3.4 | | 4.3 |
+| 10-page scan | Computer | 20.8 | 9.6 | 27.0 |
+| Card on a text page | Mid phone (4x slower) | 8.5 | | 9.9 |
+| 10-page scan | Mid phone | 42.7 (all at the end) | 30.8 | 52.6 |
+| 10-page scan | Low-end phone (6x slower, 2 GB) | 60.5 (all at the end) | 50.6 | 75.1 |
+
+On the 10-page scan, docTR suggested 67 values; Tesseract suggested 55 on the computer and 66 on the phone profiles (phones read pages at a smaller size).
+
+Checked on: Chrome (desktop, mid and low-end phone profiles), Safari's engine (WebKitGTK 2.52 MiniBrowser through WebDriver: 8 image files, cross-origin isolated, plus the forced Tesseract fallback). Firefox could not be installed here (its download host is blocked), so it is untested; the features used (module workers, WebAssembly vector instructions, cross-origin isolation) are in Firefox 114 and later.
+
+New browser tests (`tests/e2e/reader.spec.ts`): the page is cross-origin isolated; a browser without vector instructions gets Tesseract and still finds the name and date; a failed download falls back to Tesseract; the download bar shows megabytes; closing a file mid-read then opening another shows only the new file's finds; a page of marks adds nothing; reading images stores nothing (no IndexedDB, Cache Storage or local storage), sends nothing (only GETs to the site), and marks nothing by itself. Unit tests for the pause during export.

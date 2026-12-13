@@ -9,6 +9,7 @@ import type { NormalizedRect } from '../types/redaction';
 import { detectOnPage } from './match';
 import { prepareForOcr } from '../ocr/prepare';
 import { extractPageText } from '../pdf/text';
+import { backgroundTurn } from '../state/backgroundGate';
 
 type Viewport = { convertToViewportPoint: (x: number, y: number) => number[] };
 
@@ -70,10 +71,18 @@ export interface OcrTarget {
 export async function ocrDetect(
   doc: PDFDocumentProxy,
   targets: OcrTarget[],
-  opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; deep?: boolean } = {},
+  opts: {
+    signal?: AbortSignal;
+    /** `within`: how far into page `done` (0-1), for a bar that moves while a page is read. */
+    onProgress?: (done: number, total: number, within?: number) => void;
+    /** Each page's finds as soon as that page is read, so they can be shown right away. */
+    onPage?: (found: DetectionCandidate[]) => void;
+    deep?: boolean;
+  } = {},
 ): Promise<DetectionCandidate[]> {
   const out: DetectionCandidate[] = [];
   for (let t = 0; t < targets.length; t++) {
+    await backgroundTurn();
     if (opts.signal?.aborted) throw new DOMException('OCR cancelled', 'AbortError');
     opts.onProgress?.(t, targets.length);
     const { page, regions } = targets[t];
@@ -102,7 +111,8 @@ export async function ocrDetect(
       const H = canvas.height;
       const areas = (regions ?? [{ x: 0, y: 0, width: 1, height: 1 }]).map((r) => toDisplayedRect(r, page.rotation));
       const runs: TextRun[] = [];
-      for (const a of areas) {
+      for (let ai = 0; ai < areas.length; ai++) {
+        const a = areas[ai];
         if (opts.signal?.aborted) throw new DOMException('OCR cancelled', 'AbortError');
         const sx = Math.max(0, Math.floor(a.x * W));
         const sy = Math.max(0, Math.floor(a.y * H));
@@ -119,7 +129,10 @@ export async function ocrDetect(
         }
         const prepared = prepareForOcr(crop);
         try {
-          const raw = await recognizeWords(prepared.canvas, { sparse: opts.deep });
+          const raw = await recognizeWords(prepared.canvas, {
+            sparse: opts.deep,
+            onProgress: (f) => opts.onProgress?.(t, targets.length, (ai + f) / areas.length),
+          });
           // Back to the crop's own pixels if it was enlarged or straightened.
           const words = raw.map((w) => ({ ...w, ...prepared.toSource(w) }));
           runs.push(...wordsToRuns(words, H, sx, sy));
@@ -136,10 +149,13 @@ export async function ocrDetect(
         }
       }
       const view: [number, number, number, number] = [0, 0, W, H];
+      const pageFound: DetectionCandidate[] = [];
       for (const c of detectOnPage(runs, view, page.index, opts.deep ? 'deep' : 'ocr')) {
         // detectOnPage returns rects in displayed-image fractions; store them unrotated.
-        out.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
+        pageFound.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
       }
+      out.push(...pageFound);
+      if (!opts.signal?.aborted) opts.onPage?.(pageFound);
     } finally {
       canvas.width = 0;
       canvas.height = 0;

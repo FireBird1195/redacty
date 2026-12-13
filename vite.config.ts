@@ -58,6 +58,8 @@ function contentSecurityPolicy(): Plugin {
 // reporting headers, which would let the browser send failed-request reports
 // (addresses only, never file contents) to Cloudflare. Hosts that don't add
 // them ignore these lines.
+const ISOLATION_HEADERS = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
+
 export const HEADERS_FILE = `/*
   Content-Security-Policy: ${CONTENT_SECURITY_POLICY}; frame-ancestors 'none'
   X-Frame-Options: DENY
@@ -65,6 +67,7 @@ export const HEADERS_FILE = `/*
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
   Strict-Transport-Security: max-age=31536000
   ! NEL
   ! Report-To
@@ -77,6 +80,13 @@ export default defineConfig({
   // Relative base so the same build works at a domain root or a sub-path
   // (e.g. username.github.io/redacty/) without reconfiguration.
   base: './',
+  // The image reader's thread imports its runtime and models as modules.
+  worker: { format: 'es' },
+  // "Cross-origin isolated", as on the live site (see HEADERS_FILE): lets the
+  // image reader use several processor cores. Also set here so local runs
+  // and tests behave the same.
+  server: { headers: ISOLATION_HEADERS },
+  preview: { headers: ISOLATION_HEADERS },
   plugins: [react(), tailwindcss(), contentSecurityPolicy()],
   build: {
     // Keep the source maps out of production; they are not needed by users.

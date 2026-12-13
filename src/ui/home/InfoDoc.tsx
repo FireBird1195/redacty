@@ -120,8 +120,10 @@ function Policy() {
 const LIBS: { name: string; use: string; licence: string }[] = [
   { name: 'PDF.js', use: 'Opens and draws PDF pages', licence: 'Apache-2.0' },
   { name: 'pdf-lib (Cantoo fork)', use: 'Builds the redacted PDF', licence: 'MIT' },
-  { name: 'Tesseract.js', use: 'Reads text inside images (OCR)', licence: 'Apache-2.0' },
-  { name: 'Tesseract English data', use: 'Language data for OCR', licence: 'Apache-2.0' },
+  { name: 'docTR (Mindee) and OnnxTR', use: 'The two small networks that find and read text inside images (OCR)', licence: 'Apache-2.0' },
+  { name: 'ONNX Runtime Web', use: 'Runs those networks in your browser', licence: 'MIT' },
+  { name: 'Tesseract.js', use: 'Reads text inside images on older browsers that cannot run the networks', licence: 'Apache-2.0' },
+  { name: 'Tesseract English data', use: 'Language data for that older reader', licence: 'Apache-2.0' },
   { name: 'zxing-wasm', use: 'Reads QR codes and barcodes', licence: 'MIT' },
   { name: 'docx-preview', use: 'Lays out Word files so they can become a PDF', licence: 'Apache-2.0' },
   { name: 'JSZip', use: 'Opens Word files (they are zip files inside)', licence: 'MIT' },

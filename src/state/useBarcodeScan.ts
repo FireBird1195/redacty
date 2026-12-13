@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { findBarcodesOnPage } from '../detect/barcodes';
+import { backgroundTurn } from './backgroundGate';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { DetectionCandidate } from '../types/detection';
 import type { PageInfo } from '../types/pdf';
@@ -22,11 +23,12 @@ export type BarcodeScanResult = Extract<BarcodeScanState, { status: 'done' | 'pa
 export async function scanEveryPage(
   total: number,
   scanPage: (i: number) => Promise<DetectionCandidate[]>,
-  opts: { cancelled?: () => boolean; onProgress?: (done: number, found: DetectionCandidate[]) => void } = {},
+  opts: { cancelled?: () => boolean; onProgress?: (done: number, found: DetectionCandidate[]) => void; waitTurn?: () => Promise<void> } = {},
 ): Promise<BarcodeScanResult | null> {
   const found: DetectionCandidate[] = [];
   const failedPages: number[] = [];
   for (let i = 0; i < total; i++) {
+    await opts.waitTurn?.();
     if (opts.cancelled?.()) return null;
     opts.onProgress?.(i, [...found]);
     try {
@@ -51,6 +53,7 @@ export function useBarcodeScan(proxy: PDFDocumentProxy, pages: PageInfo[], start
     let cancelled = false;
     void scanEveryPage(pages.length, (i) => findBarcodesOnPage(proxy, pages[i]), {
       cancelled: () => cancelled,
+      waitTurn: backgroundTurn,
       onProgress: (done, found) => setState({ status: 'scanning', done, total: pages.length, found }),
     }).then((result) => {
       if (result) setState(result);

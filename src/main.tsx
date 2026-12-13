@@ -20,12 +20,12 @@ const warmUp = () => {
   void import('./export/exportPipeline');
   // The QR code reader runs on every file, so fetch it now too.
   void import('./detect/barcodes').then((m) => m.warmBarcodeReader()).catch(() => {});
-  // The image reader (OCR) is about 7 MB, so it is fetched early only on a
+  // The image reader (OCR) is about 27 MB, so it is fetched early only on a
   // computer that hasn't asked browsers to save data. Phones get it the first
-  // time a scan is opened, and the app says so if that happens offline.
+  // time an image needs reading, and the app says so if that happens offline.
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (!conn?.saveData && window.matchMedia('(pointer: fine)').matches) {
-    void import('./ocr/ocr').then((m) => m.getOcrWorker()).catch(() => {});
+    void import('./ocr/ocr').then((m) => m.prepareReader()).catch(() => {});
   }
 };
 if ('requestIdleCallback' in window) window.requestIdleCallback(warmUp, { timeout: 2000 });

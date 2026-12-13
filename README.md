@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="269 unit and 120 browser tests" src="https://img.shields.io/badge/tests-269%20unit%20%2B%20120%20browser-1f6b66">
+  <img alt="271 unit and 127 browser tests" src="https://img.shields.io/badge/tests-271%20unit%20%2B%20127%20browser-1f6b66">
   <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
@@ -110,7 +110,7 @@ The interesting problems, and how they were solved. Each links to the code.
   runs offline, and adds nothing noticeable to load time.
 - **Privacy enforced by the browser, not by a promise.** A strict [Content Security Policy](vite.config.ts)
   (`connect-src 'self'`) makes the browser itself block requests to any other site. Every dependency (PDF.js,
-  Tesseract, zxing) is self-hosted, never pulled from a CDN.
+  the image reader's networks and runtime, zxing) is self-hosted, never pulled from a CDN.
 - **Privacy proved by tests.** [Browser tests](tests/e2e/privacy.spec.ts) record every network request while fake
   sensitive PDFs are processed and fail on any third-party call. Another test cuts the network and redacts a file end
   to end. A [hostile fixture](tests/e2e/security.spec.ts) plants seven kinds of hidden text (white, invisible,
@@ -131,7 +131,7 @@ New to the code? Start with the [code tour](docs/code-tour.md).
 | --- | --- |
 | App | React 19, TypeScript (strict), Vite, Tailwind CSS 4 |
 | PDF | PDF.js (read and render), pdf-lib (write), docx-preview (Word) |
-| Detection | Hand-written rules and checksums, Tesseract.js (OCR), zxing-wasm (QR and barcodes), a small custom name model |
+| Detection | Hand-written rules and checksums, docTR networks on ONNX Runtime Web (OCR, Tesseract.js as fallback), zxing-wasm (QR and barcodes), a small custom name model |
 | Testing | Vitest + jsdom, Playwright, axe-core (accessibility), poppler (independent PDF check) |
 | Delivery | GitHub Actions CI, Cloudflare Workers (static files only) |
 
@@ -141,7 +141,7 @@ New to the code? Start with the [code tour](docs/code-tour.md).
 src/
   pdf/        open, validate and render files; Word and photo conversion
   detect/     rules, checksums, name model, address and PIN data, OCR and barcode scans
-  ocr/        Tesseract worker, deskewing tilted scans
+  ocr/        image reader (docTR in a worker, Tesseract fallback), deskewing tilted scans
   geometry/   every coordinate conversion, in one place
   export/     burn boxes, build the new PDF, verify it
   state/      reducers with undo, document lifecycle, scans
@@ -168,9 +168,9 @@ npm run dev      # open the URL it prints
 ## Tests
 
 ```bash
-npm test                          # 269 unit and integration tests (Vitest)
+npm test                          # 271 unit and integration tests (Vitest)
 npx playwright install chromium   # once
-npm run test:e2e                  # builds, then runs 120 browser tests (Playwright)
+npm run test:e2e                  # builds, then runs 127 browser tests (Playwright)
 npm run score                     # detection scorecard
 ```
 
@@ -186,8 +186,10 @@ security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
 
 - Suggestions come from patterns. They miss things (unusual names, handwriting) and sometimes flag harmless things.
   Review every page.
-- OCR misreads blurry text and small print. The app tells you when it read a page from an image, so check those
-  pages yourself.
+- OCR misreads blurry text and small print, and reads only Latin letters and digits (not Hindi or other scripts).
+  The app tells you when it read a page from an image, so check those pages yourself.
+- The image reader is about 27 MB the first time it's needed (about 16 MB over the wire), served from this site. It
+  reads a scanned page in about 1 to 3 seconds on a computer, longer on a phone.
 - The exported file has no selectable text. That's the point, but it's also a trade-off. Files are usually larger
   than the original.
 

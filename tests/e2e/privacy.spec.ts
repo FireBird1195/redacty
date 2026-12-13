@@ -90,10 +90,13 @@ test('works offline even if the connection drops before the first file is opened
 });
 
 test('on a computer, reading scans works even if the connection drops before the first file', async ({ page, context }) => {
-  const lang = page.waitForResponse(/eng\.traineddata/, { timeout: 30_000 });
+  // The image reader is its runtime plus two small networks, fetched in the background.
+  const files = [/ort-wasm-simd-threaded.*\.wasm/, /find-words.*\.onnx/, /read-words.*\.onnx/].map((f) =>
+    page.waitForResponse(f, { timeout: 30_000 }).then((r) => r.finished()),
+  );
   await page.goto('/');
-  await lang;
-  await page.waitForTimeout(1500); // let the engine finish starting
+  await Promise.all(files);
+  await page.waitForTimeout(2000); // let the reader finish starting
   await context.setOffline(true);
   await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('07-scanned-image-only.pdf'));
   await expectPageRendered(page, 1);

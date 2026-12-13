@@ -84,7 +84,7 @@ const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|
 const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
-const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR)[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR|[A-Z][A-Za-z]{1,3})[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
 
 /** True if the day exists in that month and year (30 April, 29 February only in leap years). */
 function realDay(y: number, m: number, d: number): boolean {

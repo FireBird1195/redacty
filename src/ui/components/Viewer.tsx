@@ -19,9 +19,10 @@ import { DrawHint } from './DrawHint';
 import { markHintLearned } from '../drawHintSeen';
 import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
 import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
-import { getOcrWorker } from '../../ocr/ocr';
+import { prepareReader } from '../../ocr/ocr';
 import { useScan } from '../../state/useScan';
 import { useBarcodeScan } from '../../state/useBarcodeScan';
+import { holdBackground } from '../../state/backgroundGate';
 import { imageCandidates, imagesToRead } from '../../detect/imageCandidates';
 import type { NormalizedRect } from '../../types/redaction';
 import { oneSuggestionPerSpot, withoutDuplicates } from '../../detect/dedupe';
@@ -188,19 +189,47 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     const controller = new AbortController();
     ocrAbort.current = controller;
     try {
-      setOcr({ status: 'running', done: 0, total: targets.length, loadingEngine: true, deep });
-      await getOcrWorker();
-      const found = await ocrDetect(proxy, targets, {
+      const total = targets.length;
+      setOcr({ status: 'running', done: 0, total, loadingEngine: true, deep });
+      await prepareReader((loaded, size) => {
+        if (!controller.signal.aborted) setOcr({ status: 'running', done: 0, total, loadingEngine: true, deep, download: { loaded, total: size } });
+      });
+      // Each page's finds are shown as soon as it's read, so the person can
+      // start reviewing while the rest is read. The estimate of time left is
+      // only shown once a page has actually been timed.
+      const started = performance.now();
+      let added = 0;
+      let latest = { done: 0, within: 0 };
+      const estimate = () => {
+        const progressed = latest.done + latest.within;
+        if (progressed < 0.5) return undefined;
+        const elapsed = (performance.now() - started) / 1000;
+        return Math.max(1, Math.round((elapsed / progressed) * (total - progressed)));
+      };
+      const show = () =>
+        setOcr({ status: 'running', done: latest.done, total, loadingEngine: false, deep, within: latest.within, secondsLeft: estimate(), foundSoFar: added });
+      await ocrDetect(proxy, targets, {
         deep,
         signal: controller.signal,
-        onProgress: (done, total) => setOcr({ status: 'running', done, total, loadingEngine: false, deep }),
+        onProgress: (done, _total, within = 0) => {
+          if (controller.signal.aborted) return;
+          latest = { done, within };
+          show();
+        },
+        onPage: (pageFound) => {
+          if (controller.signal.aborted) return;
+          // Whole-image suggestions are left out of the comparison: the details
+          // found inside an image are what replaces them.
+          const fresh = withoutDuplicates(pageFound, known.current.filter((c) => c.category !== 'image'));
+          if (fresh.length === 0) return;
+          added += fresh.length;
+          known.current = [...known.current, ...fresh];
+          setOcrCandidates((prev) => [...prev, ...fresh]);
+          show();
+        },
       });
-      // Whole-image suggestions are left out of the comparison: the details
-      // found inside an image are what replaces them.
-      if (controller.signal.aborted) return; // a newer scan replaced this one: keep none of its results
-      const fresh = withoutDuplicates(found, known.current.filter((c) => c.category !== 'image'));
-      setOcrCandidates((prev) => [...prev, ...fresh]);
-      setOcr({ status: 'done', found: fresh.length, areas, deep });
+      if (controller.signal.aborted) return; // a newer pass took over; it reports its own result
+      setOcr({ status: 'done', found: added, areas, deep });
     } catch (err) {
       if (controller.signal.aborted) return;
       const message = err instanceof Error ? err.message : 'unknown error';
@@ -233,6 +262,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   const exportAbort = useRef<AbortController | null>(null);
 
   async function startExport(quality: ExportQuality, outputName?: string) {
+    // The QR code check and the image reader wait while the file is made.
+    const release = holdBackground();
     const controller = new AbortController();
     exportAbort.current = controller;
     setExportError(null);
@@ -263,6 +294,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
       setExportError(err instanceof Error ? err.message : 'Export failed.');
     } finally {
       exportAbort.current = null;
+      release();
     }
   }
 

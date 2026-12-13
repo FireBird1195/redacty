@@ -100,7 +100,8 @@ test('scanned PDF: clear message and no false comfort', async ({ page }) => {
 
 test('text PDF with nothing found: says so, and asks the user to check', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
-  await expect(page.getByTestId('no-detections')).toHaveText('No sensitive data detected. Please box anything we missed.');
+  // Shown once the QR code check has also been through both pages.
+  await expect(page.getByTestId('no-detections')).toHaveText('No sensitive data detected. Please box anything we missed.', { timeout: 20_000 });
   await expect(page.getByTestId('scan-warning')).toHaveCount(0);
 });
 

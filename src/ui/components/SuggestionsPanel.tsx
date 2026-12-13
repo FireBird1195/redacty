@@ -35,7 +35,21 @@ export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
 
 export type OcrState =
   | { status: 'idle' }
-  | { status: 'running'; done: number; total: number; loadingEngine: boolean; deep?: boolean }
+  | {
+      status: 'running';
+      done: number;
+      total: number;
+      loadingEngine: boolean;
+      deep?: boolean;
+      /** Bytes of the reader downloaded so far, while it's being fetched. */
+      download?: { loaded: number; total: number };
+      /** How far into the current page (0-1). */
+      within?: number;
+      /** Estimated seconds left, once a page has been timed. */
+      secondsLeft?: number;
+      /** Suggestions added so far in this pass. */
+      foundSoFar?: number;
+    }
   | { status: 'done'; found: number; areas: number; deep?: boolean }
   | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
 
@@ -298,7 +312,15 @@ function Notices({
  */
 function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
   if (ocr.status === 'running') {
-    const fraction = ocr.loadingEngine ? 0 : ocr.done / Math.max(1, ocr.total);
+    const dl = ocr.loadingEngine ? ocr.download : undefined;
+    const known = dl && dl.total > 0;
+    const fraction = ocr.loadingEngine
+      ? known
+        ? dl.loaded / dl.total
+        : 0
+      : (ocr.done + (ocr.within ?? 0)) / Math.max(1, ocr.total);
+    const mb = (n: number) => (n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0);
+    const found = ocr.foundSoFar ?? 0;
     return (
       <div role="status" aria-live="polite" className={notice.info} data-testid="ocr-progress">
         <p className="font-semibold">
@@ -308,14 +330,22 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
         </p>
         <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
           <div
-            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine ? 'scan-sweep w-1/4' : ''}`}
-            style={ocr.loadingEngine ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
+            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine && !known ? 'scan-sweep w-1/4' : ''}`}
+            style={ocr.loadingEngine && !known ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
           />
         </div>
-        <p className="mt-1.5 text-[13px] text-ink-2">
+        <p className="mt-1.5 text-[13px] text-ink-2" data-testid="ocr-progress-note">
           {ocr.loadingEngine
-            ? 'First time only: about 7 MB from this site. Nothing is uploaded.'
-            : 'Takes a few seconds a page. You can start boxing meanwhile.'}
+            ? known
+              ? `${mb(dl.loaded)} of ${mb(dl.total)} MB, from this site, first time only. Nothing is uploaded.`
+              : 'From this site, first time only. Nothing is uploaded.'
+            : [
+                found > 0 ? `${found} ${found === 1 ? 'suggestion' : 'suggestions'} added so far.` : '',
+                ocr.secondsLeft !== undefined ? `About ${ocr.secondsLeft < 60 ? `${ocr.secondsLeft} s` : `${Math.round(ocr.secondsLeft / 60)} min`} left.` : '',
+                'You can review and box meanwhile.',
+              ]
+                .filter(Boolean)
+                .join(' ')}
         </p>
       </div>
     );
