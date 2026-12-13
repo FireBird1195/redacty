@@ -74,7 +74,7 @@ const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|
 const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
-const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR) ?(?:of|OF) ?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR)[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
 
 /** True if the day exists in that month and year (30 April, 29 February only in leap years). */
 function realDay(y: number, m: number, d: number): boolean {
@@ -265,7 +265,8 @@ export const RULES: Rule[] = [
     category: 'dob',
     // Only dates next to a birth-date label (same line or the next line).
     // Dates on their own are everywhere in documents and mostly harmless.
-    pattern: new RegExp(`(?<![A-Za-z])${DOB_LABEL}[^\\d\\n]{0,40}\\n?[^\\d\\n]{0,20}?(${DATE})(?!\\d)`, 'gd'),
+    // One blank line between label and date is allowed: the image reader often puts one there.
+    pattern: new RegExp(`(?<![A-Za-z])${DOB_LABEL}[^\\d\\n]{0,40}(?:\\n[ \\t]*){0,2}[^\\d\\n]{0,20}?(${DATE})(?!\\d)`, 'gd'),
     group: 1,
     validate: (m) => (plausibleDate(m) ? 'format-only' : null),
     priority: 7,
@@ -468,6 +469,22 @@ export const RULES: Rule[] = [
     pattern: /(?<![\d.,/-])\d{9,18}(?![\d.,/-])/g,
     validate: (m) => (/^(\d)\1+$/.test(m) ? null : 'format-only'),
     priority: 20,
+  },
+  {
+    category: 'email',
+    // OCR only: the image reader often puts a space before or after the "@".
+    pattern: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?@ ?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z0-9-])/g,
+    validate: (m) => (/ ?@ ?/.test(m) && / /.test(m) ? 'format-only' : null),
+    priority: 4.1,
+    ocrOnly: true,
+  },
+  {
+    category: 'ifsc',
+    // OCR only: the zero in a branch code is often read as the letter O.
+    pattern: /(?<![A-Za-z0-9])[A-Z]{4}O[A-Z0-9]{6}(?![A-Za-z0-9])/g,
+    validate: (m) => (/\d/.test(m.slice(5)) ? 'format-only' : null),
+    priority: 20.1,
+    ocrOnly: true,
   },
   {
     category: 'pan',

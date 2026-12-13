@@ -109,3 +109,19 @@ describe('account holders are names', () => {
     expect(found(text)).toEqual([['name', value]]);
   });
 });
+
+describe('what the image reader does to text', () => {
+  const ocr = (text: string) => findMatches(text, { ocr: true }).map((m) => [m.rule.category, m.text]);
+  it('a blank line between "Date of Birth" and the date', () => {
+    expect(found('Date of Birth\n\n03/06/1984')).toEqual([['dob', '03/06/1984']]);
+    expect(found("Date.of'Birth\n10/05/1989")).toEqual([['dob', '10/05/1989']]);
+  });
+  it('a space next to the @ of an email, only in text read from an image', () => {
+    expect(ocr('Registered Email\nayesha.patel05 @example.com')).toEqual([['email', 'ayesha.patel05 @example.com']]);
+    expect(found('send to ayesha @example.com')).toEqual([]);
+  });
+  it('a branch code whose zero was read as the letter O', () => {
+    expect(ocr('IFSC KRQDO068084')).toEqual([['ifsc', 'KRQDO068084']]);
+    expect(found('IFSC KRQDO068084')).toEqual([]);
+  });
+});

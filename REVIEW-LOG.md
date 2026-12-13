@@ -337,3 +337,21 @@ Tests: unit tests for the merge, empty fields and holder labels; a browser test 
 ## Window scrolled past the editor (13 Dec 2026)
 
 After scrolling to the end of a file, the whole window could keep scrolling and show an empty area below the editor. The review list's hidden screen-reader labels are positioned elements; the list's scroll area wasn't a positioning container, so labels far down the list stretched the window itself (by 168 px on a test file with a few suggestions, more on long lists). The review column, the page strip and the finished screen's side column are now positioning containers, so their contents stay inside them. Browser test: on a file with suggestions, and on the finished screen, the window is no taller than the screen and wheel scrolling never moves it (the test fails without the fix: 65 px of overflow at 1440×800).
+
+## Image reader (OCR) comparison (13 Dec 2026)
+
+Made-up test set: 90 images (ID-style cards on patterned colour, bank-style statements, letters) under 5 conditions (clean 300 DPI, half resolution, about a third, simulated phone photo, photocopy), holding 660 values: names, father's names, dates of birth, PAN, Aadhaar, mobile, email, account number, IFSC, PIN. Each engine read the images as the app prepares them (small images doubled). Scored two ways: is the value in the text read, and would the app's own rules suggest it. Aadhaar is left out of the second score, because the test numbers don't pass the Aadhaar checksum and the app rightly ignores them.
+
+Values the app would suggest (after the rule fixes below):
+
+| Engine | All | Photocopy | Stray suggestions | Size | Time per image (server CPU) |
+|---|---|---|---|---|---|
+| Tesseract, as used now | 88% | 59% | 16 | about 7 MB | 0.47 s |
+| PaddleOCR v5 mobile, cut to Latin letters | 94% | 90% | 4 | 12.4 MB + runtime | 0.58 s |
+| docTR mobile (db_mobilenet_v3_large + crnn_mobilenet_v3_small) | 95% | 90% | 2 | 24 MB + runtime | 0.20 s |
+| docTR mobile, 8-bit | 88% | 86% | 2 | 10 MB + runtime | 0.32 s |
+| PaddleOCR v4 | 81% | 72% | 17 | 15.6 MB + runtime | |
+
+PaddleOCR's recogniser knows 18,383 characters (mostly Chinese). Cutting its last layer to the 97 Latin letters, digits and signs we need took it from 16.5 MB to 7.7 MB and made it 3 times faster, with identical results. In a real browser (Chrome, one thread, through an off-the-shelf wrapper) it took 1.7 to 2.9 s per image, so a browser version needs its own, leaner pipeline before it can replace Tesseract. The ONNX runtime it needs is about 15 MB (about 4 MB compressed).
+
+Rule fixes found by reading the misses (help every engine): a blank line between "Date of Birth" and the date, and "Date.of'Birth" punctuation; in text read from images only, a space next to the "@" of an email, and a branch code whose zero was read as the letter O. Tesseract went from 85% to 88%, docTR from 89% to 95%.
