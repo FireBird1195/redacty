@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cornersToRect, describeFormat, previewContent } from '../../src/detect/barcodes';
+import { cornersToRect, describeFormat, mergeReads, overlapShare, previewContent } from '../../src/detect/barcodes';
 import { imageCandidates } from '../../src/detect/imageCandidates';
 import type { DetectionCandidate } from '../../src/types/detection';
 
@@ -85,5 +85,26 @@ describe('imageCandidates', () => {
     };
     const out = imageCandidates(['has-text'], [[qrImage, photo]], [qr]);
     expect(out.map((c) => c.rects[0])).toEqual([photo]);
+  });
+});
+
+describe('merging the extra reads of a page', () => {
+  const box = (x: number, y: number) => ({ x, y, width: 0.1, height: 0.05 });
+
+  it('measures how much of the smaller box two boxes share', () => {
+    expect(overlapShare(box(0, 0), box(0, 0))).toBeCloseTo(1);
+    expect(overlapShare(box(0, 0), box(0.05, 0))).toBeCloseTo(0.5);
+    expect(overlapShare(box(0, 0), box(0.5, 0.5))).toBe(0);
+  });
+
+  it('keeps the first read of each code and drops a later, garbled read of the same spot', () => {
+    const out = mergeReads([
+      { format: 'EAN13', text: '3261433366003', rect: box(0.2, 0.2) },
+      { format: 'QRCode', text: 'https://example.test', rect: box(0.6, 0.6) },
+      { format: 'EAN13', text: '3261433366003', rect: box(0.2, 0.2) },
+      { format: 'EAN13', text: '0126100000433', rect: box(0.201, 0.2) },
+      { format: 'Code128', text: 'INV-1', rect: box(0.2, 0.8) },
+    ]);
+    expect(out.map((f) => f.text)).toEqual(['3261433366003', 'https://example.test', 'INV-1']);
   });
 });

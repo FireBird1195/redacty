@@ -289,3 +289,35 @@ Testers didn't find drag-to-draw and used "Add box" instead. Now a short demo pl
 Both captions sit in the same lower spot, so they don't cover rows of yellow boxes at the top. Nothing on the page changes; the shapes are ghosts. A touch, click or key press ends it, and that click still does what it normally does. Scrolling does not end it.
 
 Why it sometimes didn't show (fixed 13 Dec): it played only once per visit, so a second file showed nothing; it waited for the scan to finish; and the first scroll-wheel tick ended it. It now shows for every file until the person has drawn a box or accepted a suggestion once (remembered in memory only, nothing stored), and it starts when the scan finishes or after 2.5 seconds, whichever comes first. With reduced motion on, only the captions show. Browser test: drag caption first and in the lower half, then the yellow-box caption; clicking a suggestion ends it and redacts as usual; a second file after that shows no hint.
+
+## QR code and barcode reading (13 Dec 2026)
+
+People saw codes found on one file and missed on another. We measured why with a made-up test set (no real documents): 351 A4 pages holding 432 codes of 9 kinds (QR short, vCard and long 900-digit QR, Code 128, Code 39, EAN-13, PDF417, Data Matrix, Aztec), under 13 conditions: clean at several sizes, blurred, tilted 15 to 45 degrees, a simulated phone photo, faint print, heavy JPEG, and four codes on one page.
+
+Readers compared on the same pages (Node and OpenCV, page images at the app's old 144 DPI):
+
+| Reader | All codes found | QR only | Notes |
+|---|---|---|---|
+| zxing-wasm (what we use) | 75% | 83% | Best single reader; no wrong reads |
+| zbar (zbar-wasm) | 43% | 54% | Reads no Data Matrix, Aztec or PDF417 |
+| jsQR | QR only | 55% | Slowest; one wrong read |
+| OpenCV WeChat QR (neural network) | QR only | 65% | Fails on small QR codes on a full page |
+| OpenCV QR (Aruco) | QR only | 48% | |
+| zxing-wasm, other binarizer or denoise | 63% / 75% | | No gain |
+
+No other reader beat zxing-wasm, and adding WeChat to it found 1 more QR code out of 141, at the cost of a 1 MB model plus OpenCV (about 10 MB) in the browser. The misses came from two things: codes whose smallest square or bar was under about 1.5 pixels at 144 DPI, and bar codes tilted between quarter turns, which zxing reads only at 0, 90, 180 and 270 degrees.
+
+Change: each page is now read at about 288 DPI (capped at 4096 pixels a side), again at half that, and twice more turned by 30 and 60 degrees for bar codes and PDF417 only. Reads of the same code, or of mostly the same spot, are merged, earlier reads first, so a garbled tilted read can't add a second suggestion. zxing-wasm went from 3.1.8 to 3.1.9.
+
+Measured in Chrome on the same 432 codes, stored as 288 DPI PDFs and read by the app's own page reader (old and new code side by side):
+
+| | Before | After |
+|---|---|---|
+| All codes | 304 (70%) | 373 (86%) |
+| QR codes | 79% | 89% |
+| Other 2D codes | 61% | 80% |
+| Bar codes | 71% | 90% |
+| Wrong contents shown | 2 | 0 |
+| Time per page (desktop) | about 0.2 s | about 0.65 s |
+
+Still missed: heavy blur (7%), and phone photos where the code is tiny (30%). Chrome's built-in BarcodeDetector (Android, macOS and ChromeOS only; not iPhone, Windows or Firefox) could be tried as an extra pass on those devices; it can't be tested here. Unit tests cover the merge; the browser tests still find every code in the fixtures.
