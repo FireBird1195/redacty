@@ -305,7 +305,7 @@ Readers compared on the same pages (Node and OpenCV, page images at the app's ol
 | OpenCV QR (Aruco) | QR only | 48% | |
 | zxing-wasm, other binarizer or denoise | 63% / 75% | | No gain |
 
-No other reader beat zxing-wasm, and adding WeChat to it found 1 more QR code out of 141, at the cost of a 1 MB model plus OpenCV (about 10 MB) in the browser. The misses came from two things: codes whose smallest square or bar was under about 1.5 pixels at 144 DPI, and bar codes tilted between quarter turns, which zxing reads only at 0, 90, 180 and 270 degrees.
+No other reader beat zxing-wasm, and adding WeChat to it found 2 more QR codes out of 141, at the cost of its 1 MB models plus a browser build of OpenCV (several MB). The misses came from two things: codes whose smallest square or bar was under about 1.5 pixels at 144 DPI, and bar codes tilted between quarter turns, which zxing reads only at 0, 90, 180 and 270 degrees.
 
 Change: each page is now read at about 288 DPI (capped at 4096 pixels a side), again at half that, and twice more turned by 30 and 60 degrees for bar codes and PDF417 only. Reads of the same code, or of mostly the same spot, are merged, earlier reads first, so a garbled tilted read can't add a second suggestion. zxing-wasm went from 3.1.8 to 3.1.9.
 
