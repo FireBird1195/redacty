@@ -18,18 +18,21 @@ function overlap(a: NormalizedRect, b: NormalizedRect): number {
  * Photos, signatures, stamps and scanned cards on text pages often hold
  * personal details, so each one becomes a one-tap suggestion. An image that is
  * mostly a QR code or barcode already found is skipped, so the same thing is
- * not suggested twice.
+ * not suggested twice, and so is a background with the page's text over it.
  */
 export function imageCandidates(
   pageText: PageTextStatus[],
   imageRegions: NormalizedRect[][],
   barcodes: DetectionCandidate[],
+  textOverImage: boolean[][] = [],
 ): DetectionCandidate[] {
   const out: DetectionCandidate[] = [];
   imageRegions.forEach((regions, page) => {
     if (pageText[page] !== 'has-text') return;
     regions.forEach((r, k) => {
       if (area(r) > MAX_IMAGE_SHARE) return;
+      // Text is written over it: a coloured panel or letterhead behind the page's text, not a photo.
+      if (textOverImage[page]?.[k]) return;
       const isBarcode = barcodes.some((b) => b.page === page && b.rects.some((br) => overlap(r, br) > 0.5 * area(r)));
       if (isBarcode) return;
       out.push({
@@ -43,4 +46,15 @@ export function imageCandidates(
     });
   });
   return out;
+}
+
+/**
+ * The images on a text page that the image reader reads by itself. A panel
+ * or letterhead with the page's text written over it is left out (its text
+ * is already read from the page), unless it covers nearly the whole page,
+ * like a scanned form that was typed onto.
+ */
+export function imagesToRead(imageRegions: NormalizedRect[][], textOverImage: boolean[][] | undefined, page: number): NormalizedRect[] {
+  const over = textOverImage?.[page] ?? [];
+  return (imageRegions[page] ?? []).filter((r, k) => !over[k] || area(r) > MAX_IMAGE_SHARE);
 }

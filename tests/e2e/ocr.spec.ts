@@ -15,7 +15,8 @@ test('mixed page: reads the image by itself and finds the PAN, name and DOB insi
   await expect(page.getByTestId('image-region')).toHaveCount(0);
 
   const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' });
-  await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
+  // The PAN is in the page text and on the card: one row, both places.
+  await expect(panel.locator('[data-testid=suggestion]', { hasText: FAKE.pan }).filter({ hasText: '2 places' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
 
@@ -76,4 +77,23 @@ test('"Missed something?" scans deeper without listing anything twice and keeps 
   // "Show" brings the hidden value back.
   await panel.locator('[data-category=pan]').getByRole('button', { name: 'Show this detail' }).click();
   await expect(panel.locator('[data-category=pan]')).toContainText(FAKE.pan);
+});
+
+test('a coloured panel with the page text over it: each detail is suggested once, labels and "NOT REGISTERED" are not', async ({ page }) => {
+  await openFixture(page, '30-demat-summary.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).toContainText('still to review', { timeout: 60_000 });
+  await expect(panel.getByTestId('barcode-progress')).toHaveCount(0, { timeout: 60_000 });
+  // The panel is a background: no photo suggestion, nothing read twice from it.
+  await expect(panel.locator('[data-category=image]')).toHaveCount(0);
+  await expect(panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' })).toHaveCount(0);
+  for (const text of ['REGISTERED EMAIL', 'REGISTERED MOBILE', 'NOT REGISTERED', 'Not Registered']) {
+    await expect(panel.locator('[data-testid=suggestion]', { hasText: text })).toHaveCount(0);
+  }
+  for (const value of [FAKE.name, FAKE.email, '9876543210', '10234567', 'SBIN0001234', '30123456789']) {
+    await expect(panel.locator('[data-testid=suggestion]', { hasText: value })).toHaveCount(1);
+  }
+  // One outline per detail on the page.
+  await expect(page.getByTestId('suggestion-outline')).toHaveCount(6);
 });

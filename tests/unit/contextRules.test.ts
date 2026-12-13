@@ -94,3 +94,18 @@ describe('OCR look-alike characters', () => {
     expect(fm('Permanent Account Number\nABCPT1234Q').map((m) => m.rule.category)).toEqual(['pan']);
   });
 });
+
+describe('empty fields are never suggested', () => {
+  it.each(['NOMINEE\nNOT REGISTERED', 'Nominee: Not Registered', 'Name: NA', 'Nominee Name: N/A', 'AADHAAR NUMBER\nNot Registered', 'Father Name: NIL'])('%s', (text) => {
+    expect(found(text)).toEqual([]);
+  });
+  it('still finds a real name after the same label', () => {
+    expect(found('Nominee: Asha Testuser').length).toBe(1);
+  });
+});
+
+describe('account holders are names', () => {
+  it.each([['SOLE HOLDER\nAsha Testuser', 'Asha Testuser'], ['First Holder: ASHA TESTUSER', 'ASHA TESTUSER']])('%s', (text, value) => {
+    expect(found(text)).toEqual([['name', value]]);
+  });
+});

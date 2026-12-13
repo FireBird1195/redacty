@@ -527,6 +527,44 @@ async function main() {
     await save(doc, '29-courier-note.pdf');
   }
 
+  // 30. Demat account summary: a coloured table of labels with values under
+  //     them, laid over a picture (the coloured panel), as account statements
+  //     are. The text check and the picture reader both see these values; each
+  //     must be suggested once, and "NOT REGISTERED" must not be suggested.
+  {
+    const { doc, font, bold } = await newDoc();
+    const page = doc.addPage(A4);
+    const panel = await doc.embedPng(makePng(40, 12, () => 236));
+    page.drawRectangle({ x: 30, y: 760, width: 535, height: 26, color: rgb(0.89, 0.64, 0.24) });
+    page.drawText('EXAMPLE DEMAT ACCOUNT (fake data)', { x: 38, y: 768, size: 13, font: bold, color: rgb(1, 1, 1) });
+    page.drawImage(panel, { x: 30, y: 640, width: 535, height: 120 });
+    const cells: [string[], string[]][] = [
+      [['SOLE HOLDER'], [FAKE.name]],
+      [['DATE OF BIRTH', '(DD/MM/YYYY)'], ['24/04/1999']],
+      [['REGISTERED EMAIL'], [FAKE.email]],
+      [['AADHAAR NUMBER'], ['Not Registered']],
+      [['REGISTERED MOBILE'], ['9876543210']],
+      [['DEMAT ACCOUNT WITH', 'EXAMPLE SECURITIES LIMITED'], ['IN300999']],
+      [['CLIENT ID'], ['10234567']],
+      [['NOMINEE'], ['NOT REGISTERED']],
+      [['LINKED BANK ACCOUNT', 'STATE BANK OF INDIA (IFSC:'], ['SBIN0001234)']],
+      [['BANK ACCOUNT NUMBER'], ['30123456789']],
+    ];
+    cells.forEach(([label, value], i) => {
+      const x = 38 + (i % 5) * 106;
+      let y = i < 5 ? 740 : 690;
+      for (const l of label) {
+        page.drawText(l, { x, y, size: 7, font });
+        y -= 9;
+      }
+      for (const v of value) {
+        page.drawText(v, { x, y, size: 7, font });
+        y -= 9;
+      }
+    });
+    await save(doc, '30-demat-summary.pdf');
+  }
+
   // 14. Invalid inputs
   writeFileSync(join(OUT, '14-not-a-pdf.pdf'), 'This is a plain text file pretending to be a PDF.\n');
   writeFileSync(join(OUT, '15-corrupt.pdf'), '%PDF-1.7\n' + 'garbage '.repeat(200));

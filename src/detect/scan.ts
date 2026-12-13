@@ -5,6 +5,8 @@ import { detectOnPage } from './match';
 import { looksLikeNoText } from './normalize';
 import { findImageRegions } from '../pdf/images';
 import type { NormalizedRect } from '../types/redaction';
+import { pdfRectToNormalized } from '../geometry/coords';
+import type { TextRun } from '../pdf/text';
 
 /**
  * Scans every page, one at a time, entirely in this browser tab.
@@ -17,26 +19,49 @@ export async function scanDocument(
   const candidates: DetectionCandidate[] = [];
   const pageText: PageTextStatus[] = [];
   const imageRegions: NormalizedRect[][] = [];
+  const textOverImage: boolean[][] = [];
   for (let i = 0; i < doc.numPages; i++) {
     if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
+    let text: { runs: TextRun[]; view: [number, number, number, number] } | null = null;
     try {
-      const { runs, view } = await extractPageText(doc, i);
-      if (looksLikeNoText(runs)) pageText.push('no-text');
+      text = await extractPageText(doc, i);
+      if (looksLikeNoText(text.runs)) pageText.push('no-text');
       else {
         pageText.push('has-text');
-        candidates.push(...detectOnPage(runs, view, i));
+        candidates.push(...detectOnPage(text.runs, text.view, i));
       }
     } catch {
       pageText.push('error');
     }
+    let regions: NormalizedRect[] = [];
     try {
-      imageRegions.push(await findImageRegions(doc, i));
+      regions = await findImageRegions(doc, i);
     } catch {
-      imageRegions.push([]);
+      regions = [];
     }
+    imageRegions.push(regions);
+    textOverImage.push(regions.map((r) => (text ? hasTextOver(r, text.runs, text.view) : false)));
     options.onProgress?.(i + 1, doc.numPages);
   }
-  return { candidates, pageText, imageRegions };
+  return { candidates, pageText, imageRegions, textOverImage };
+}
+
+/**
+ * An image with real text written over it (two or more pieces of text whose
+ * middles sit on it) is a background: a coloured panel, a letterhead, a form
+ * the text was typed onto. It isn't a photo to suggest, and the text on it is
+ * already read from the page itself.
+ */
+export function hasTextOver(region: NormalizedRect, runs: TextRun[], view: [number, number, number, number]): boolean {
+  let n = 0;
+  for (const run of runs) {
+    if (!run.str.trim()) continue;
+    const r = pdfRectToNormalized(run.box, view);
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    if (cx > region.x && cx < region.x + region.width && cy > region.y && cy < region.y + region.height && ++n >= 2) return true;
+  }
+  return false;
 }
 
 /** Human-readable list like "1, 3 and 5". */

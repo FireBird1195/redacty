@@ -23,6 +23,16 @@ interface RawMatch {
   validation: DetectionCandidate['validation'];
 }
 
+/**
+ * Words a form shows when a field is empty ("Nominee: NOT REGISTERED").
+ * They name nothing about the person, so they are never suggested.
+ */
+const EMPTY_FIELD = /^(?:not\s+(?:registered|available|applicable|provided|updated|linked|specified|given|mentioned|opted)|n\.?\s*a\.?|n\/a|nil|none|null|unknown|pending|-+)$/i;
+
+export function isEmptyFieldWord(value: string): boolean {
+  return EMPTY_FIELD.test(value.replace(/\s+/g, ' ').trim());
+}
+
 /** Runs every rule over the page text; resolves overlaps by rule priority. */
 export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatch[] {
   const all: RawMatch[] = [];
@@ -37,6 +47,7 @@ export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatc
       let end = rawEnd;
       while (end > start + 1 && '.,;:'.includes(text[end - 1])) end--;
       const value = text.slice(start, end);
+      if (isEmptyFieldWord(value)) continue;
       const validation = rule.validate(value);
       if (validation) all.push({ start, end, text: value, rule, validation });
     }

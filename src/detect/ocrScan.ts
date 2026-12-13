@@ -8,6 +8,22 @@ import type { PageInfo } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
 import { detectOnPage } from './match';
 import { prepareForOcr } from '../ocr/prepare';
+import { extractPageText } from '../pdf/text';
+
+type Viewport = { convertToViewportPoint: (x: number, y: number) => number[] };
+
+/** Paints over every piece of the page's own text, with a little margin, in white. */
+async function paintOutPageText(doc: PDFDocumentProxy, pageIndex: number, ctx: CanvasRenderingContext2D, viewport: Viewport) {
+  const { runs } = await extractPageText(doc, pageIndex);
+  ctx.fillStyle = '#fff';
+  for (const run of runs) {
+    if (!run.str.trim()) continue;
+    const [x1, y1] = viewport.convertToViewportPoint(run.box.left, run.box.bottom);
+    const [x2, y2] = viewport.convertToViewportPoint(run.box.right, run.box.top);
+    const pad = 2;
+    ctx.fillRect(Math.min(x1, x2) - pad, Math.min(y1, y2) - pad, Math.abs(x2 - x1) + 2 * pad, Math.abs(y2 - y1) + 2 * pad);
+  }
+}
 
 /** OCR works best around 300 DPI; we cap the image size to protect memory. */
 const OCR_DPI = 300;
@@ -75,6 +91,12 @@ export async function ocrDetect(
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await pdfPage.render({ canvas, canvasContext: ctx, viewport, annotationMode: RENDER_ANNOTATIONS }).promise;
+
+      // On a page with real text, only what is inside the pictures is new.
+      // Text written over a picture (labels on a coloured panel, a form typed
+      // onto a scan) is already read from the page, so it is painted out
+      // first: reading it again would suggest the same detail twice.
+      if (regions && !opts.deep) await paintOutPageText(doc, page.index, ctx, viewport);
 
       const W = canvas.width;
       const H = canvas.height;

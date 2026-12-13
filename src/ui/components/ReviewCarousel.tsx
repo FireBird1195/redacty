@@ -4,14 +4,15 @@ import { btn } from '../kit';
 import type { DetectionCandidate } from '../../types/detection';
 import { CATEGORY_LABELS } from '../../types/detection';
 import { reason } from './findingReason';
+import { placesLabel, type SuggestionGroup } from '../suggestionGroups';
 
 interface Props {
-  /** Suggestions still waiting for a decision, in page order. */
-  items: DetectionCandidate[];
+  /** Details still waiting for a decision, in page order; each may be in several places. */
+  items: SuggestionGroup[];
   /** Bring this one into view on the page and outline it. */
   onFocus: (c: DetectionCandidate) => void;
-  onRedact: (c: DetectionCandidate) => void;
-  onSkip: (c: DetectionCandidate) => void;
+  onRedact: (g: SuggestionGroup) => void;
+  onSkip: (g: SuggestionGroup) => void;
   onRedactAll: () => void;
   onShowList: () => void;
   onClose: () => void;
@@ -33,9 +34,9 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
   const current = items[i];
 
   // Whenever the card in view changes, show its suggestion on the page.
-  const currentId = current?.id;
+  const currentId = current?.key;
   useEffect(() => {
-    if (current) onFocus(current);
+    if (current) onFocus(current.items[0]);
     // Only when the suggestion changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId]);
@@ -107,9 +108,11 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
 
       {items.length > 0 ? (
         <div ref={row} onScroll={onScroll} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]">
-          {items.map((c, n) => (
+          {items.map((g, n) => {
+            const c = g.items[0];
+            return (
             <article
-              key={c.id}
+              key={g.key}
               aria-label={`Suggestion ${n + 1} of ${items.length}`}
               aria-hidden={n !== i}
               inert={n !== i}
@@ -117,22 +120,23 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
               className="w-full shrink-0 snap-center px-3 pt-1.5 pb-3"
             >
               <p className="text-[13px] text-ink-2">
-                <span className="font-semibold text-ink">{CATEGORY_LABELS[c.category]}</span> · page {c.page + 1} · {reason(c)}
+                <span className="font-semibold text-ink">{CATEGORY_LABELS[c.category]}</span> · {placesLabel(g.items).replace(/^P/, 'p')} · {reason(c)}
                 {c.fromImage ? ', read from an image' : ''}
               </p>
               <p className="mt-1 truncate font-mono text-[17px]">
                 <span className="-mx-0.5 bg-hl/60 px-0.5">{c.matchedText}</span>
               </p>
               <div className="mt-2.5 flex gap-2">
-                <button type="button" onClick={() => onSkip(c)} className={`${btn.secondary} flex-1 justify-center`}>
+                <button type="button" onClick={() => onSkip(g)} className={`${btn.secondary} flex-1 justify-center`}>
                   Keep visible
                 </button>
-                <button type="button" onClick={() => onRedact(c)} className={`${btn.primary} flex-1 justify-center`}>
+                <button type="button" onClick={() => onRedact(g)} className={`${btn.primary} flex-1 justify-center`}>
                   Black it out
                 </button>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="px-3 pt-1.5 pb-3 text-[14px]">

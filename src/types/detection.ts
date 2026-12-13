@@ -56,6 +56,8 @@ export interface ScanResult {
   pageText: PageTextStatus[];
   /** Per page, areas drawn as images (photos, scanned cards, QR codes). */
   imageRegions: NormalizedRect[][];
+  /** Per page and image: true when page text is written over the image (a background, not a photo). */
+  textOverImage?: boolean[][];
 }
 
 export const CATEGORY_LABELS: Record<DetectionCategory, string> = {

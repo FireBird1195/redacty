@@ -31,14 +31,16 @@ test('finds QR codes, barcodes and photos, and the export leaves no readable cod
   const panel = page.getByTestId('suggestions-panel');
 
   const codes = panel.locator('[data-category=barcode]');
-  await expect(codes).toHaveCount(3, { timeout: 30_000 });
-  await expect(codes.filter({ hasText: `QR code: ${FAKE.name}|${FAKE.pan}` })).toHaveCount(2);
+  // The same QR code twice is one row, with both places.
+  await expect(codes).toHaveCount(2, { timeout: 30_000 });
+  await expect(codes.filter({ hasText: `QR code: ${FAKE.name}|${FAKE.pan}` }).filter({ hasText: '2 places' })).toHaveCount(1);
   await expect(codes.filter({ hasText: 'Barcode (Code128): INV-2026-000123' })).toHaveCount(1);
   // The photo is suggested; the QR and barcode images are not suggested twice.
   await expect(panel.locator('[data-category=image]')).toHaveCount(1);
   await expect(panel.getByTestId('barcode-progress')).toHaveCount(0);
 
-  await panel.getByRole('button', { name: 'Redact all 4' }).click();
+  // Three rows (the QR row covers both QR codes), four boxes.
+  await panel.getByRole('button', { name: 'Redact all 3' }).click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(4);
 
   // The box on the rotated page fully covers where the QR was drawn.

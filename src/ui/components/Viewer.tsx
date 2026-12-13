@@ -14,8 +14,10 @@ import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
 import { getOcrWorker } from '../../ocr/ocr';
 import { useScan } from '../../state/useScan';
 import { useBarcodeScan } from '../../state/useBarcodeScan';
-import { imageCandidates } from '../../detect/imageCandidates';
-import { withoutDuplicates } from '../../detect/dedupe';
+import { imageCandidates, imagesToRead } from '../../detect/imageCandidates';
+import type { NormalizedRect } from '../../types/redaction';
+import { oneSuggestionPerSpot, withoutDuplicates } from '../../detect/dedupe';
+import { groupSuggestions, sameDetail } from '../suggestionGroups';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
 import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
@@ -132,19 +134,19 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   const barcodeCandidates = barcodes.status === 'waiting' ? [] : barcodes.found;
   const candidates =
     scan.status === 'done'
-      ? [
+      ? oneSuggestionPerSpot([
           ...scan.result.candidates,
-          ...ocrCandidates,
           ...barcodeCandidates,
+          ...ocrCandidates,
           ...(barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error'
-            ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates)
+            ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates, scan.result.textOverImage)
             : []),
-        ]
+        ])
       : [];
+  const readableImages = (pageIndex: number): NormalizedRect[] =>
+    scan.status === 'done' ? imagesToRead(scan.result.imageRegions, scan.result.textOverImage, pageIndex) : [];
   const uncheckedImages = (pageIndex: number) =>
-    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text'
-      ? scan.result.imageRegions[pageIndex] ?? []
-      : [];
+    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text' ? readableImages(pageIndex) : [];
 
   // Latest finds, for de-duplicating results that arrive after an await.
   const known = useRef<DetectionCandidate[]>([]);
@@ -168,7 +170,10 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     scan.result.pageText.forEach((status, i) => {
       // Pages as turned by the person, so turning a sideways scan upright helps the reader.
       if (deep || status !== 'has-text') targets.push({ page: pages[i] });
-      else if (scan.result.imageRegions[i]?.length) targets.push({ page: pages[i], regions: scan.result.imageRegions[i] });
+      else {
+        const regions = readableImages(i);
+        if (regions.length) targets.push({ page: pages[i], regions });
+      }
     });
     if (targets.length === 0) return;
     const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
@@ -211,7 +216,9 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scan.status, barcodesSettled]);
 
-  const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
+  // Counted per detail, as the list shows them: one name on six pages is one.
+  const pendingGroups = groupSuggestions(candidates.filter((c) => statusOf(c) === 'pending'));
+  const pendingCount = pendingGroups.length;
 
   // Export state. The result lives only in memory until the user downloads it.
   const [exportOpen, setExportOpen] = useState(false);
@@ -817,7 +824,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
                           onAcceptSuggestion={(c) => {
                             markHintLearned();
-                            accept([c]);
+                            // Tapping a detail blacks it out everywhere it was found.
+                            accept(sameDetail(c, candidates).filter((o) => statusOf(o) === 'pending'));
                           }}
                         />
                       </PageView>
@@ -908,10 +916,16 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
       )}
       {sheet === 'review' && (
         <ReviewCarousel
-          items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
+          items={pendingGroups.map((g) => ({ ...g, items: [...g.items].sort(readingOrder) })).sort((a, b) => readingOrder(a.items[0], b.items[0]))}
           onFocus={revealFinding}
-          onRedact={(c) => accept([c])}
-          onSkip={(c) => setRejected((prev) => new Set(prev).add(c.id))}
+          onRedact={(g) => accept(g.items)}
+          onSkip={(g) =>
+            setRejected((prev) => {
+              const next = new Set(prev);
+              for (const c of g.items) next.add(c.id);
+              return next;
+            })
+          }
           onRedactAll={() => accept(candidates.filter((c) => statusOf(c) === 'pending'))}
           onShowList={() => {
             setHighlightId(null);

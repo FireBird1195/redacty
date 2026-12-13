@@ -321,3 +321,15 @@ Measured in Chrome on the same 432 codes, stored as 288 DPI PDFs and read by the
 | Time per page (desktop) | about 0.2 s | about 0.65 s |
 
 Still missed: heavy blur (7%), and phone photos where the code is tiny (30%). Chrome's built-in BarcodeDetector (Android, macOS and ChromeOS only; not iPhone, Windows or Firefox) could be tried as an extra pass on those devices; it can't be tested here. Unit tests cover the merge; the browser tests still find every code in the fixtures.
+
+## One suggestion per detail (13 Dec 2026)
+
+On an account statement with a coloured panel behind its text, the same details got two or three overlapping yellow boxes, labels like "REGISTERED EMAIL" were suggested as names, "NOT REGISTERED" was suggested, and the panel itself was suggested as a photo. Rebuilt with fake data as fixture 30-demat-summary.pdf. Causes and fixes:
+
+- The image reader read the panel, including the page's own text drawn over it. Now, before reading pictures on a page with real text, the page's own text is painted out, so only what is inside the picture is read. A picture with page text over it (a panel, a letterhead) is a background: it isn't read automatically or suggested as a photo, unless it covers nearly the whole page (a scanned form typed onto).
+- Duplicates were only caught when the new box sat mostly on the old one, so a bigger box from the image reader got through. Now two findings are the same when their boxes cover more than half of the smaller one, and the final list keeps one per spot (page text first, then QR codes, then the image reader).
+- Empty-field words (NOT REGISTERED, NA, N/A, NIL, None, Not available and similar) are never suggested.
+- "Sole holder", "First holder", "Joint holder" and "Account holder" now count as name labels.
+- The list shows each detail once, with all its places ("Pages 2–4 (6 places)"), and one Redact covers all of them. Tapping a yellow box on the page blacks out every place of that detail. The tick boxes are gone (each row has its own Redact button, and each section has "Redact these").
+
+Tests: unit tests for the merge, empty fields, holder labels and grouping; a browser test on the fixture checks six details, six outlines, no labels, no "NOT REGISTERED", no photo suggestion and nothing read from the panel.
