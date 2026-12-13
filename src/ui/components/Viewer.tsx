@@ -8,6 +8,7 @@ import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
 import { DrawHint } from './DrawHint';
+import { markHintLearned } from '../drawHintSeen';
 import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
 import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
 import { getOcrWorker } from '../../ocr/ocr';
@@ -807,15 +808,21 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
                           suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
                           imageRegions={uncheckedImages(page.index)}
                           highlightId={highlightId}
-                          onAdd={(rect) => edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } })}
+                          onAdd={(rect) => {
+                            markHintLearned();
+                            edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } });
+                          }}
                           onSelect={(id) => edit({ type: 'select', id })}
                           onDelete={(id) => edit({ type: 'delete', id })}
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
-                          onAcceptSuggestion={(c) => accept([c])}
+                          onAcceptSuggestion={(c) => {
+                            markHintLearned();
+                            accept([c]);
+                          }}
                         />
                       </PageView>
-                      {/* Shows how to tap a suggestion and drag a box, once, on the first page. */}
-                      {page.index === keptPages[0]?.index && <DrawHint ready={scan.status === 'done'} />}
+                      {/* Shows how to drag a box and tap a suggestion, on the first page, until the person has done either. */}
+                      {page.index === keptPages[0]?.index && <DrawHint scanDone={scan.status === 'done'} />}
                       {isRemoved(page.index) && (
                         <div
                           data-testid={`removed-${page.index + 1}`}

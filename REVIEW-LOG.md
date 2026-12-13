@@ -279,11 +279,13 @@ Approved list, all done:
 - Copy no longer assumes a PDF: hero ("Hide your private details before you share"), step 1 ("Open your file", plain page drawing), "Most online tools", one "Which files can I open?" FAQ, editor ("Open file", "Close this file"), privacy wording, page title and description. The export screen says "You'll get a PDF back, not a photo / Word file" when that's what was opened.
 - The editor uses its phone layout below 1024px, so a tablet held upright gets the bottom toolbar instead of a cramped desktop one. On phones the box count is a badge on the save button instead of being cut off at the end of the bottom bar.
 
-## Drag and tap hint (12 Dec 2026)
+## Drag and tap hint (12 Dec 2026, revised 13 Dec)
 
-Testers didn't find drag-to-draw and used "Add box" instead. Now, the first time a file opens in a visit, a short demo plays over page 1 (about 6 seconds):
+Testers didn't find drag-to-draw and used "Add box" instead. Now a short demo plays over page 1 when a file opens:
 
-1. A pointer (a finger on touch screens) taps the first yellow suggestion, and a ghost black bar wipes over it: "Tap a yellow box to black it out".
-2. It then drags across the line below, drawing a dashed box that turns black: "Or drag across anything to cover it" ("drag sideways" on phones, where an up-down swipe scrolls).
+1. A pointer (a finger on touch screens) drags across the lower part of the visible page, drawing a dashed box that turns black: "Drag across anything to cover it" ("Drag sideways" on phones, where an up-down swipe scrolls).
+2. It then moves to the first yellow suggestion on screen and taps it twice, with a ripple: "Or click a yellow box to black it out" ("tap" on phones).
 
-Nothing on the page changes; the shapes are ghosts. The first touch, click, key press or scroll ends it, and that click still does what it normally does. It plays once per visit (remembered in memory only, nothing stored). With reduced motion on, only the two captions show. Browser test: it shows, ends on the first click (which redacts as usual), and doesn't replay for a second file.
+Both captions sit in the same lower spot, so they don't cover rows of yellow boxes at the top. Nothing on the page changes; the shapes are ghosts. A touch, click or key press ends it, and that click still does what it normally does. Scrolling does not end it.
+
+Why it sometimes didn't show (fixed 13 Dec): it played only once per visit, so a second file showed nothing; it waited for the scan to finish; and the first scroll-wheel tick ended it. It now shows for every file until the person has drawn a box or accepted a suggestion once (remembered in memory only, nothing stored), and it starts when the scan finishes or after 2.5 seconds, whichever comes first. With reduced motion on, only the captions show. Browser test: drag caption first and in the lower half, then the yellow-box caption; clicking a suggestion ends it and redacts as usual; a second file after that shows no hint.

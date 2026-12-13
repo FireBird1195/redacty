@@ -132,19 +132,23 @@ test('the upload box says Drop a file, lists the formats under the button, and t
   await expect(page.getByText('Stays on your device')).toBeVisible();
 });
 
-test('a file opening shows how to tap a suggestion and drag a box, once, and the first click ends it', async ({ page }) => {
+test('a file opening shows how to drag a box, then points at a suggestion; it stops once the person has done either', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   const hint = page.getByTestId('draw-hint');
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText(/a yellow box to black it out/);
-  await expect(hint).toContainText(/drag .*across anything to cover it/, { timeout: 8000 });
+  await expect(hint).toContainText(/Drag .*across anything to cover it/);
+  // The drag is shown in the lower half of the screen.
+  const caption = hint.getByText(/across anything/);
+  const box = (await caption.boundingBox())!;
+  expect(box.y).toBeGreaterThan(page.viewportSize()!.height / 2);
+  await expect(hint).toContainText(/a yellow box to black it out/, { timeout: 8000 });
   // It's only a demo: nothing was redacted.
   await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
   // Clicking anywhere ends it straight away, and the click still works.
   await page.getByTestId('suggestion-outline').first().click();
   await expect(hint).toHaveCount(0);
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
-  // A second file in the same visit doesn't replay it.
+  // Having tapped one, a second file in the same visit doesn't replay it.
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   const discard = page.getByRole('button', { name: /Discard|Close anyway|Leave/ });
   if (await discard.count()) await discard.first().click();
