@@ -17,7 +17,6 @@ import { useBarcodeScan } from '../../state/useBarcodeScan';
 import { imageCandidates, imagesToRead } from '../../detect/imageCandidates';
 import type { NormalizedRect } from '../../types/redaction';
 import { oneSuggestionPerSpot, withoutDuplicates } from '../../detect/dedupe';
-import { groupSuggestions, sameDetail } from '../suggestionGroups';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
 import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
@@ -216,9 +215,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scan.status, barcodesSettled]);
 
-  // Counted per detail, as the list shows them: one name on six pages is one.
-  const pendingGroups = groupSuggestions(candidates.filter((c) => statusOf(c) === 'pending'));
-  const pendingCount = pendingGroups.length;
+  const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
 
   // Export state. The result lives only in memory until the user downloads it.
   const [exportOpen, setExportOpen] = useState(false);
@@ -824,8 +821,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
                           onAcceptSuggestion={(c) => {
                             markHintLearned();
-                            // Tapping a detail blacks it out everywhere it was found.
-                            accept(sameDetail(c, candidates).filter((o) => statusOf(o) === 'pending'));
+                            // Only the box that was tapped; other places of the same detail stay suggested.
+                            accept([c]);
                           }}
                         />
                       </PageView>
@@ -916,16 +913,10 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
       )}
       {sheet === 'review' && (
         <ReviewCarousel
-          items={pendingGroups.map((g) => ({ ...g, items: [...g.items].sort(readingOrder) })).sort((a, b) => readingOrder(a.items[0], b.items[0]))}
+          items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
           onFocus={revealFinding}
-          onRedact={(g) => accept(g.items)}
-          onSkip={(g) =>
-            setRejected((prev) => {
-              const next = new Set(prev);
-              for (const c of g.items) next.add(c.id);
-              return next;
-            })
-          }
+          onRedact={(c) => accept([c])}
+          onSkip={(c) => setRejected((prev) => new Set(prev).add(c.id))}
           onRedactAll={() => accept(candidates.filter((c) => statusOf(c) === 'pending'))}
           onShowList={() => {
             setHighlightId(null);

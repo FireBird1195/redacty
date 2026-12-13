@@ -15,8 +15,7 @@ test('mixed page: reads the image by itself and finds the PAN, name and DOB insi
   await expect(page.getByTestId('image-region')).toHaveCount(0);
 
   const fromImage = panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' });
-  // The PAN is in the page text and on the card: one row, both places.
-  await expect(panel.locator('[data-testid=suggestion]', { hasText: FAKE.pan }).filter({ hasText: '2 places' })).toHaveCount(1);
+  await expect(fromImage.filter({ hasText: FAKE.pan })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
 

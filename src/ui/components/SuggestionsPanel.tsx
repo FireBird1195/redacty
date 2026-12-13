@@ -4,7 +4,6 @@ import type { ScanState } from '../../state/useScan';
 import type { BarcodeScanState } from '../../state/useBarcodeScan';
 import { reason } from './findingReason';
 import { imagesToRead } from '../../detect/imageCandidates';
-import { groupSuggestions, placesLabel, type SuggestionGroup } from '../suggestionGroups';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
 import { btn, link, notice } from '../kit';
@@ -70,14 +69,7 @@ export function SuggestionsPanel(props: Props) {
 
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
   const pending = candidates.filter((c) => statusOf(c) === 'pending');
-  // One row per detail: the same name on six pages is one row, "6 places".
-  const groups = groupSuggestions(candidates);
-  const groupStatus = (g: SuggestionGroup): CandidateStatus => {
-    const all = g.items.map(statusOf);
-    return all.includes('pending') ? 'pending' : all.includes('accepted') ? 'accepted' : 'rejected';
-  };
-  const pendingGroups = groups.filter((g) => groupStatus(g) === 'pending');
-  const marked = groups.filter((g) => groupStatus(g) === 'accepted').length;
+  const marked = candidates.filter((c) => statusOf(c) === 'accepted').length;
 
   const statusLine =
     scan.status === 'scanning'
@@ -92,9 +84,9 @@ export function SuggestionsPanel(props: Props) {
               : 'Reading text in images…'
             : candidates.length === 0
               ? 'Check finished'
-              : pendingGroups.length === 0
-                ? `All ${groups.length} reviewed`
-                : `${pendingGroups.length} of ${groups.length} still to review`;
+              : pending.length === 0
+                ? `All ${candidates.length} reviewed`
+                : `${pending.length} of ${candidates.length} still to review`;
 
   function showNext() {
     const order = [...pending].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y);
@@ -120,7 +112,7 @@ export function SuggestionsPanel(props: Props) {
             {scan.status === 'done' && candidates.length > 0 && (
               <span className="sr-only">
                 {' '}
-                ({groups.length} found, {marked} marked)
+                ({candidates.length} found, {marked} marked)
               </span>
             )}
           </p>
@@ -128,8 +120,8 @@ export function SuggestionsPanel(props: Props) {
           {scan.status === 'done' && candidates.length > 0 && (
             <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
               <div
-                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pendingGroups.length === 0 ? 'bg-pass' : 'bg-ink'}`}
-                style={{ width: `${((groups.length - pendingGroups.length) / groups.length) * 100}%` }}
+                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
+                style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
               />
             </div>
           )}
@@ -165,9 +157,9 @@ export function SuggestionsPanel(props: Props) {
 
           {pending.length > 0 && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
-              {pendingGroups.length > 1 && (
+              {pending.length > 1 && (
                 <button type="button" onClick={() => onAccept(pending)} className={`${btn.secondary} ${btn.small}`}>
-                  Redact all {pendingGroups.length}
+                  Redact all {pending.length}
                 </button>
               )}
               <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small}`}>
@@ -180,46 +172,39 @@ export function SuggestionsPanel(props: Props) {
           )}
 
           {CATEGORY_ORDER.map((category) => {
-            const rows = groups.filter((g) => g.items[0].category === category);
-            if (rows.length === 0) return null;
-            const pendingRows = rows.filter((g) => groupStatus(g) === 'pending');
+            const items = candidates.filter((c) => c.category === category);
+            if (items.length === 0) return null;
+            const pendingHere = items.filter((c) => statusOf(c) === 'pending');
             return (
               <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`} className="border-b border-rule">
                 <div className="flex items-baseline justify-between px-4 pt-3 pb-1">
                   <h3 className="font-semibold">
-                    {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{rows.length}</span>
+                    {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{items.length}</span>
                   </h3>
-                  {pendingRows.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => onAccept(pendingRows.flatMap((g) => g.items.filter((c) => statusOf(c) === 'pending')))}
-                      className={`${link} text-[13px]`}
-                    >
-                      Redact these {pendingRows.length}
+                  {pendingHere.length > 1 && (
+                    <button type="button" onClick={() => onAccept(pendingHere)} className={`${link} text-[13px]`}>
+                      Redact these {pendingHere.length}
                     </button>
                   )}
                 </div>
                 <ul>
-                  {rows.map((g) => (
+                  {items.map((c) => (
                     <SuggestionRow
-                      key={g.key}
-                      group={g}
-                      status={groupStatus(g)}
-                      onAccept={() => onAccept(g.items.filter((c) => statusOf(c) === 'pending'))}
-                      onReject={() => g.items.filter((c) => statusOf(c) === 'pending').forEach(onReject)}
-                      onRestore={() => g.items.filter((c) => statusOf(c) === 'rejected').forEach(onRestore)}
+                      key={c.id}
+                      c={c}
+                      status={statusOf(c)}
+                      onAccept={() => onAccept([c])}
+                      onReject={() => onReject(c)}
+                      onRestore={() => onRestore(c)}
                       onShow={() => {
-                        // Each tap shows the next place of this detail.
-                        const at = g.items.findIndex((c) => c.id === lastShown);
-                        const next = g.items[(at + 1) % g.items.length];
-                        setLastShown(next.id);
-                        onShow(next);
+                        setLastShown(c.id);
+                        onShow(c);
                       }}
-                      revealed={revealed.has(g.key)}
+                      revealed={revealed.has(c.id)}
                       onToggleReveal={() =>
                         setRevealed((r) => {
                           const next = new Set(r);
-                          if (!next.delete(g.key)) next.add(g.key);
+                          if (!next.delete(c.id)) next.add(c.id);
                           return next;
                         })
                       }
@@ -397,7 +382,7 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
 }
 
 function SuggestionRow(props: {
-  group: SuggestionGroup;
+  c: DetectionCandidate;
   status: CandidateStatus;
   onAccept: () => void;
   onReject: () => void;
@@ -406,8 +391,7 @@ function SuggestionRow(props: {
   revealed: boolean;
   onToggleReveal: () => void;
 }) {
-  const { group, status } = props;
-  const c = group.items[0];
+  const { c, status } = props;
   return (
     <li
       data-testid="suggestion"
@@ -446,7 +430,7 @@ function SuggestionRow(props: {
           )}
         </span>
         <span className="mt-0.5 block text-[13px] text-ink-2">
-          {placesLabel(group.items)}, {reason(c)}
+          Page {c.page + 1}, {reason(c)}
           {c.fromImage ? ', read from an image' : ''}
           <span className="sr-only">. Status: </span>
           <span className="sr-only" data-testid="finding-status">

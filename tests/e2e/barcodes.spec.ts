@@ -31,16 +31,14 @@ test('finds QR codes, barcodes and photos, and the export leaves no readable cod
   const panel = page.getByTestId('suggestions-panel');
 
   const codes = panel.locator('[data-category=barcode]');
-  // The same QR code twice is one row, with both places.
-  await expect(codes).toHaveCount(2, { timeout: 30_000 });
-  await expect(codes.filter({ hasText: `QR code: ${FAKE.name}|${FAKE.pan}` }).filter({ hasText: '2 places' })).toHaveCount(1);
+  await expect(codes).toHaveCount(3, { timeout: 30_000 });
+  await expect(codes.filter({ hasText: `QR code: ${FAKE.name}|${FAKE.pan}` })).toHaveCount(2);
   await expect(codes.filter({ hasText: 'Barcode (Code128): INV-2026-000123' })).toHaveCount(1);
   // The photo is suggested; the QR and barcode images are not suggested twice.
   await expect(panel.locator('[data-category=image]')).toHaveCount(1);
   await expect(panel.getByTestId('barcode-progress')).toHaveCount(0);
 
-  // Three rows (the QR row covers both QR codes), four boxes.
-  await panel.getByRole('button', { name: 'Redact all 3' }).click();
+  await panel.getByRole('button', { name: 'Redact all 4' }).click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(4);
 
   // The box on the rotated page fully covers where the QR was drawn.
@@ -92,4 +90,14 @@ test('the original fixture really has readable codes (so the test above means so
     total += (await readBarcodes(new Blob([readFileSync(join(dir, f))]), { tryHarder: true })).filter((r) => r.isValid).length;
   }
   expect(total).toBe(3);
+});
+
+test('tapping one of two identical codes on the page blacks out only that one', async ({ page }) => {
+  await openFixture(page, '20-codes-and-photos.pdf');
+  await expectPageRendered(page, 1);
+  const qr = page.getByTestId('suggestions-panel').locator('[data-category=barcode]', { hasText: `QR code: ${FAKE.name}|${FAKE.pan}` });
+  await expect(qr).toHaveCount(2, { timeout: 30_000 });
+  await page.locator('[data-testid=suggestion-outline][aria-label*="QR code" i], [data-testid=suggestion-outline][aria-label*="barcode" i]').first().click();
+  await expect(page.getByTestId('redaction-box')).toHaveCount(1);
+  await expect(qr.and(page.locator('[data-status=pending]'))).toHaveCount(1);
 });
