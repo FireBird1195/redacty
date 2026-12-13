@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Node.js 22.22.2+ or 24.15+ (see `.nvmrc`). New to the code? Read the [code tour](docs/code-tour.md) first.
+Node.js 22.22.2+ or 24.15+ (see `engines` in package.json). New to the code? Read the [code tour](docs/code-tour.md) first.
 
 ## Before you open a pull request
 
