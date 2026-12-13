@@ -2,9 +2,9 @@
  * Builds the LinkedIn showcase deck (4:5 portrait, the shape LinkedIn
  * document posts show best on phones) in Redacty's case-file look.
  *
- *   NODE_PATH=<folder with pptxgenjs and sharp> node showcase/build-deck.cjs
+ *   NODE_PATH=<folder with pptxgenjs and sharp> node docs/showcase/build-deck.cjs
  *
- * Writes showcase/redacty-showcase.pptx. Convert to PDF for LinkedIn with
+ * Writes docs/showcase/redacty-showcase.pptx. Convert to PDF for LinkedIn with
  * PowerPoint (File > Export > PDF) or LibreOffice.
  * Every name and number on the slides and screenshots is invented.
  */

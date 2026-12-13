@@ -1,3 +1,11 @@
+/**
+ * The editor: pages, boxes, suggestions and export, wired together.
+ *
+ * Owns the undo history (redactionReducer) and zoom (viewerReducer), runs the
+ * text, barcode and OCR scans, and turns accepted suggestions into boxes. The
+ * heavy lifting lives elsewhere: detect/ finds things, geometry/ converts
+ * coordinates, export/ builds and checks the file. This file is the glue.
+ */
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newId } from '../../lib/newId';
 import { isOpeningExternalApp } from '../../lib/leaveGuard';

@@ -1,3 +1,8 @@
+/**
+ * Opens a file with PDF.js after basic checks (size, real PDF header, page
+ * limit), handles passwords, and returns each page's size and rotation.
+ * The bytes stay in memory only.
+ */
 import { MAX_PAGES } from '../lib/limits';
 import { newId } from '../lib/newId';
 import { LoadError, type LoadedDocument, type PageInfo, type Rotation } from '../types/pdf';

@@ -1,0 +1,26 @@
+name: Missed or wrong suggestion
+description: Redacty missed a private detail, or flagged something harmless.
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: "**Don't paste the real value.** Write a made-up one in the same format."
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options: [It missed something private, It flagged something harmless]
+    validations:
+      required: true
+  - type: input
+    id: detail
+    attributes:
+      label: Kind of detail
+      placeholder: PAN, Aadhaar, account number, name, address...
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Made-up example in the same layout
+      description: Include the label next to it if there was one, for example "Folio No.  1234567/89".

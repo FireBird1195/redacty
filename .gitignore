@@ -34,3 +34,7 @@ public/barcode/
 
 .wrangler/
 __pycache__/
+
+# Review pack inputs and output (scripts/make-review-pack.mjs)
+docs/review/test-output/
+docs/review/REVIEW-PACK.md

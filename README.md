@@ -1,118 +1,215 @@
-# Redacty
+<p align="center">
+  <a href="https://redacty.tejaspande1195.workers.dev/">
+    <img src="docs/assets/banner.png" alt="Redacty: share what's needed, nothing more. Redact PDFs, Word files and photos in your browser." width="100%">
+  </a>
+</p>
 
-Privacy-first PDF redaction that runs entirely in your browser. Your file is never uploaded.
+<p align="center">
+  <a href="https://redacty.tejaspande1195.workers.dev/"><b>Try it live</b></a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#engineering-highlights">Engineering</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="docs/case-study.md">Case study</a>
+</p>
 
-Most "redaction" tools draw a black rectangle on top of the text and leave the text underneath, where anyone can
-copy it out. Redacty rebuilds every page as a picture with the boxes burned in, then checks the new file before you
-download it.
+<p align="center">
+  <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="269 unit and 120 browser tests" src="https://img.shields.io/badge/tests-269%20unit%20%2B%20120%20browser-1f6b66">
+  <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
 
-> Status: feature-complete, in final testing before public launch. 269 unit tests and 121 browser tests pass.
+**Redacty hides the private parts of a document before you share it, and it never uploads your file.** It spots
+PAN, Aadhaar, bank details, names, addresses, QR codes and more. You decide what to black out. Then it rebuilds every
+page as an image and checks its own work before you can download anything.
 
-![Redacty workspace: page thumbnails, a sample payslip with suggested redactions highlighted, and the Review list](docs/screenshots/1440-2-workspace.png)
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Opening the sample payslip, redacting the suggested details, exporting, and the six-check verification report" width="860">
+</p>
+
+## Why this exists
+
+Most "redacted" PDFs aren't. Someone draws a black box over an account number, saves, and sends it. The number is
+still in the file. Select, copy, paste, and it's back. This has leaked court filings and government documents for
+years.
+
+The other common fix is worse. Free online tools redact by uploading your file to their server. So to protect your
+most sensitive document, you hand it to a stranger.
+
+Redacty does neither. Here's the same payslip, hidden two ways:
+
+<p align="center">
+  <img src="docs/assets/black-box-vs-redacty.png" alt="Left: black boxes drawn in a PDF editor, and pdftotext still prints the name, PAN, Aadhaar, mobile and email. Right: Redacty's export, where pdftotext finds no text at all." width="100%">
+</p>
 
 ## What it does
 
-- **Open** any PDF up to 50 MB and 100 pages, including password-protected ones. Nothing is uploaded.
-- **Word files** (.docx) open too: the browser lays them out and they become a PDF on the device (real text, tables, pictures, Hindi and other scripts). Fonts can differ from Word's. Comments, tracked changes and hidden text are left out.
-- **Photos** (JPG, PNG, WebP, HEIC) open too: they become a PDF on the device, one page each, upright, with the photo's location and camera details left out. Pick several at once (front and back of a card) for one file.
-- **Suggest** what to hide, for you to accept or ignore. Nothing is removed until you say so.
-  - Indian IDs: PAN, Aadhaar (with checksum), passport, voter ID, driving licence, GSTIN (with checksum), ABHA,
-    vehicle numbers
-  - Money: card numbers (with checksum), bank, folio, policy and demat account numbers, DP and client IDs, UPI IDs,
-    IBAN (with checksum), partly hidden IDs
-  - Personal: names and dates of birth next to their labels; Indian names anywhere, from a bundled list of common
-    names backed up by a tiny on-device name model (32 KB, trained only on public lists; see
-    `scripts/name-model/train.py`); addresses next to their label, or with no label when they end in a real PIN
-    code (India Post's list is bundled; see `scripts/address-data/build.py`); phone numbers, emails, US SSNs, other
-    long numbers
-  - Images: QR codes and barcodes (decoded so you can see what's inside), photos, and text inside images and scans (OCR,
-    runs by itself after opening; "Missed something?" runs a deeper pass)
-- **Edit**: draw, move, resize and delete boxes (mouse, touch, pen or keyboard), black out a page, turn pages,
-  remove pages, undo and redo everything, page thumbnails.
-- **Export** a new PDF made of images only, then **verify** it: opens correctly, right page count and sizes, no text
-  layer, no metadata, no scripts, attachments, forms or links.
-- **Send it**: share the redacted copy to WhatsApp, Gmail or email. Phones use their own share menu with the file
-  attached; computers save the file and open the app.
-- **Remember my boxes** (optional, off by default): keeps box positions on this device for 7 days. Never the PDF.
-- **Try it without your own file**: the home page has a sample payslip and bank statement with invented details.
-- The brand name and headline live in [`src/brand.ts`](src/brand.ts).
+| | |
+| --- | --- |
+| **Opens** | PDFs up to 50 MB and 100 pages (password-protected too), Word files (.docx), and photos (JPG, PNG, WebP, HEIC). All converted on your device. |
+| **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), money details (cards, IBAN, bank, demat and folio numbers, UPI IDs), names, dates of birth, addresses, phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
+| **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
+| **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. |
+| **Proves it** | Re-opens the new file and runs six checks. If any check fails, you don't get a file. You get the reason. |
+| **Shares** | Straight to WhatsApp, Gmail or email from your phone's share menu. |
 
-## Privacy, and how to check it yourself
+Want to try it without your own documents? The home page has a sample payslip and bank statement full of made-up
+details.
 
-- There is no server that receives files, no account and no analytics.
-- A strict Content Security Policy (`connect-src 'self'`) makes the browser block any request to another site.
-- Every helper (PDF engine, fonts, OCR, barcode reader) is served from Redacty's own site, never a CDN.
-- Automated tests record every network request while fake sensitive PDFs are processed, and fail on any third-party
-  request or upload. Another test turns the network off and redacts a file end to end.
-- Check it yourself: open DevTools, Network tab, and redact a file. Or load the page, switch off Wi-Fi, and use it.
-
-The in-app privacy page ("How privacy works") lists every claim with a way to verify it.
+<table>
+  <tr>
+    <td width="68%"><img src="docs/screenshots/verification-report.png" alt="The verification report: six of six checks passed next to a preview of the redacted payslip"></td>
+    <td width="16%"><img src="docs/screenshots/phone-editor.png" alt="The editor on a phone with suggestions highlighted"></td>
+    <td width="16%"><img src="docs/screenshots/phone-review.png" alt="Reviewing suggestions one at a time on a phone"></td>
+  </tr>
+</table>
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  F[Your PDF file] -->|File API, in memory| L[PDF.js: open and render]
-  L --> T[Text and positions]
-  L --> I[Page pictures]
+  F[Your file] -->|File API, in memory| L[PDF.js in a worker]
+  L --> T[Text + positions]
+  L --> I[Page images]
   T --> D[Pattern rules + checksums]
-  I --> Q[QR/barcode reader]
-  I -->|automatically| O[OCR]
+  I --> Q[QR / barcode reader]
+  I --> O[OCR, on device]
   D & Q & O --> S[Suggestions you review]
   S --> B[Boxes, stored as page fractions]
-  B --> X[Export: render page to pixels, paint boxes, JPEG]
-  X --> N[New PDF of images only]
-  N --> V[Re-open and verify]
+  B --> X[Render page to pixels, burn boxes, JPEG]
+  X --> N[Brand-new PDF of images only]
+  N --> V[Re-open and run 6 checks]
   V --> DL[Download]
 ```
 
-More detail: [docs/architecture.md](docs/architecture.md).
+There is no backend. The whole app is static files. Your document lives in the browser tab's memory and is gone when
+you close it.
 
-## Limits, honestly
+## Engineering highlights
 
-- Suggestions come from patterns. They can miss things (unusual names, unlabelled addresses, handwriting) and can
-  flag harmless things. Always review every page.
-- OCR can misread blurry text, small print and handwriting. It runs by itself on scans and pictures, and says so
-  when it's done; check those pages yourself.
-- The exported file has no selectable text (on purpose) and is usually larger than the original.
+The interesting problems, and how they were solved. Each links to the code.
 
-## Run it locally (Windows, macOS or Linux)
+- **Redaction you can't undo.** Export never copies the original PDF. It renders each page to a canvas, paints the
+  boxes, and builds a [brand-new document](src/export/build.ts) from the images. Text, fonts, metadata, annotations,
+  forms, scripts and attachments have nothing to ride along on.
+- **The app checks its own work.** After building the file, it [re-opens the output like a stranger would](src/export/verify.ts)
+  and checks six things: it opens, page count, page sizes, zero text, no document details, no hidden content. It
+  decodes escaped PDF names (`/J#53` is `/JS`) so nothing can hide behind them. A failed check blocks the download.
+- **No half-covered pixels.** Boxes are [rounded outward to whole pixels plus a margin](src/export/burn.ts), then every
+  box pixel is read back to confirm it's black. Anti-aliased edges can't leak a faint digit.
+- **Boxes can't drift.** Boxes are stored as fractions of the unrotated page, and every conversion between screen,
+  PDF points, OCR pixels and export pixels lives in [one unit-tested file](src/geometry/coords.ts). Zoom, rotation and
+  phone orientation can't shift a box off its target.
+- **Fewer false alarms.** IDs are checked, not just pattern-matched: [Verhoeff for Aadhaar, Luhn for cards, mod-97 for
+  IBAN, GSTIN's own checksum](src/detect/validators.ts). The [rules](src/detect/rules.ts) also fix what OCR typically
+  garbles, like `O` read for `0` inside an IFSC code.
+- **A 32 KB name model.** Indian names don't follow a pattern. A [tiny logistic-regression model](src/detect/nameModel.ts),
+  [trained only on public name lists](scripts/name-model/train.py), backs up a bundled name list. It ships as numbers,
+  runs offline, and adds nothing noticeable to load time.
+- **Privacy enforced by the browser, not by a promise.** A strict [Content Security Policy](vite.config.ts)
+  (`connect-src 'self'`) makes the browser itself block requests to any other site. Every dependency (PDF.js,
+  Tesseract, zxing) is self-hosted, never pulled from a CDN.
+- **Privacy proved by tests.** [Browser tests](tests/e2e/privacy.spec.ts) record every network request while fake
+  sensitive PDFs are processed and fail on any third-party call. Another test cuts the network and redacts a file end
+  to end. A [hostile fixture](tests/e2e/security.spec.ts) plants seven kinds of hidden text (white, invisible,
+  off-page, tiny, under a box, orphaned, in metadata) and checks none survives, using a second PDF engine (poppler).
+- **Measured detection.** A [scorecard](tests/unit/scorecard.test.ts) runs the detector over a synthetic corpus of
+  Indian documents with planted details and decoys. Current baseline: 94% recall, 100% precision. CI fails if it
+  gets worse.
+- **Built for cheap phones.** Export runs one page at a time inside a [memory budget](src/export/exportPipeline.ts)
+  sized to the device, and stays under iOS Safari's silent canvas limit. Heavy parts (editor, OCR, PDF writer) load
+  lazily, so the start screen is about 75 KB gzipped.
 
-Requires Node.js 22.22.2 or newer (or 24.15+). Older 22.x releases fail to install some test tools.
+More detail, including the threat model: [architecture](docs/architecture.md) and [spec](docs/phase-1-spec.md).
+New to the code? Start with the [code tour](docs/code-tour.md).
+
+## Tech stack
+
+| Area | Tools |
+| --- | --- |
+| App | React 19, TypeScript (strict), Vite, Tailwind CSS 4 |
+| PDF | PDF.js (read and render), pdf-lib (write), docx-preview (Word) |
+| Detection | Hand-written rules and checksums, Tesseract.js (OCR), zxing-wasm (QR and barcodes), a small custom name model |
+| Testing | Vitest + jsdom, Playwright, axe-core (accessibility), poppler (independent PDF check) |
+| Delivery | GitHub Actions CI, Cloudflare Workers (static files only) |
+
+## Project structure
+
+```text
+src/
+  pdf/        open, validate and render files; Word and photo conversion
+  detect/     rules, checksums, name model, address and PIN data, OCR and barcode scans
+  ocr/        Tesseract worker, deskewing tilted scans
+  geometry/   every coordinate conversion, in one place
+  export/     burn boxes, build the new PDF, verify it
+  state/      reducers with undo, document lifecycle, scans
+  ui/         React components
+tests/
+  unit/       Vitest: rules, checksums, geometry, export, reducers, scorecard
+  e2e/        Playwright: privacy, security, editing, mobile, accessibility
+  fixtures/   30 synthetic documents, all fake data
+scripts/      asset copying, fixture generators, name-model training
+docs/         architecture, spec, reports, review history, screenshots
+```
+
+## Run it locally
+
+You need Node.js 22.22.2+ or 24.15+.
 
 ```bash
-npm install          # also copies PDF.js, OCR and barcode assets into public/
-npm run dev          # open the URL it prints, e.g. http://localhost:5173
+git clone https://github.com/firebird1195/redacty.git
+cd redacty
+npm install      # also copies the PDF.js, OCR and barcode files into public/
+npm run dev      # open the URL it prints
 ```
 
 ## Tests
 
 ```bash
-npm test                         # unit + integration tests (Vitest)
-npx playwright install chromium  # once
-npm run test:e2e                 # builds, then runs browser tests (Playwright)
-npm run fixtures                 # regenerate the synthetic test PDFs (fake data only)
-python3 scripts/make-photo-fixtures.py  # photo fixtures (needs Pillow, pillow-heif)
-python3 scripts/make-docx-fixture.py    # Word fixture (needs python-docx)
+npm test                          # 269 unit and integration tests (Vitest)
+npx playwright install chromium   # once
+npm run test:e2e                  # builds, then runs 120 browser tests (Playwright)
+npm run score                     # detection scorecard
 ```
 
-Manual end-to-end checklist: [docs/test-checklist.md](docs/test-checklist.md).
+CI runs lint, type checks, both suites and the scorecard on every push. A manual end-to-end checklist lives in
+[docs/test-checklist.md](docs/test-checklist.md).
 
 ## Deploy
 
-Any static host works: the build is plain files in `dist/`. Cloudflare Pages is recommended because it sends the
+The build is plain files in `dist/`, so any static host works. Cloudflare is recommended because it serves the
 security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
+
+## Limits, honestly
+
+- Suggestions come from patterns. They miss things (unusual names, handwriting) and sometimes flag harmless things.
+  Review every page.
+- OCR misreads blurry text and small print. The app tells you when it read a page from an image, so check those
+  pages yourself.
+- The exported file has no selectable text. That's the point, but it's also a trade-off. Files are usually larger
+  than the original.
 
 ## Docs
 
-- [Product spec and threat model](docs/phase-1-spec.md)
-- [Architecture](docs/architecture.md)
-- [Build reports](docs/) (phases 2 to 7)
-- [Case study](docs/case-study.md) and [launch kit](docs/launch-kit.md)
-- [Testing on your phone](docs/phone-testing.md)
-- [Review brief for outside reviewers](REVIEW-BRIEF.md)
-- [UI redesign plan](docs/ui-redesign-plan.md) and [screenshots](docs/screenshots/) (`node scripts/screenshots.mjs` retakes them)
+- [Product spec and threat model](docs/phase-1-spec.md) · [Architecture](docs/architecture.md) · [Code tour](docs/code-tour.md)
+- [Case study](docs/case-study.md) · [Build reports](docs/) (phases 2 to 7) · [UI redesign plan](docs/ui-redesign-plan.md)
+- [Outside review brief](docs/review/REVIEW-BRIEF.md) and [what changed after each review round](docs/review/REVIEW-LOG.md)
+- [Testing on your phone](docs/phone-testing.md) · [Usability test plan](docs/usability-test-plan.md)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+## About the author
+
+<img src="docs/assets/author.jpg" alt="Photo of the author" width="96" align="left" style="border-radius:50%; margin-right:16px">
+
+Curious by default. I take technology apart to see why it works, then ask what the person using it actually needs.
+I'm an aspiring product manager, and I want to spend my career on the best products in the world.
+
+[Connect on LinkedIn](https://in.linkedin.com/in/tejaspande24)
+
+<br clear="left">
 
 ## License
 
-MIT
+[MIT](LICENSE)
