@@ -9,17 +9,20 @@ import { Icon } from '../Icon';
 import type { VerificationCheck } from '../../types/export';
 import { ShareBar } from './ShareBar';
 import { useFocusTrap } from '../useFocusTrap';
+import { Wordmark } from '../brand/Wordmark';
 
 interface Props {
   result: ExportResult;
   onBack: () => void;
+  /** The logo: home, like everywhere else. Says whether the file was saved, so the editor can ask first if it wasn't. */
+  onHome: (saved: boolean) => void;
 }
 
 /**
  * Final preview. It renders the OUTPUT file, not the editor overlay, so the
  * user sees exactly what the recipient will see.
  */
-export function OutputPreview({ result, onBack }: Props) {
+export function OutputPreview({ result, onBack, onHome }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   // On phones the report is behind an icon, so the preview of the actual file
@@ -126,6 +129,16 @@ export function OutputPreview({ result, onBack }: Props) {
           <Icon name="chevronLeft" className="size-5 ed:hidden" />
           <span className="max-ed:sr-only">Back to editing</span>
         </button>
+        {/* The logo goes home, as in the editor. Computers only: phones keep one compact row. */}
+        <button
+          type="button"
+          onClick={() => onHome(saved)}
+          aria-label="Redacty home page"
+          data-testid="output-home"
+          className="mr-1 hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink ed:order-first ed:block"
+        >
+          <Wordmark />
+        </button>
         <div className="mr-auto min-w-0 max-ed:flex-1 ed:order-first">
           {passed && <p className="tw-label text-gold max-ed:hidden">{saved ? 'Saved' : 'Case closed'}</p>}
           {passed ? (
@@ -141,17 +154,15 @@ export function OutputPreview({ result, onBack }: Props) {
             {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
           </p>
           {/* What just happened: the save, or the last share. */}
-          <p role="status" data-testid="share-status" className="mt-1 text-[14px] text-ink empty:hidden max-ed:text-[13px]">
+          <p role="status" data-testid="share-status" className={`mt-1 text-[14px] text-ink empty:hidden max-ed:text-[13px] ${shareHint ? '' : 'ed:mt-0'}`}>
             {shareHint ? (
               <span key={shareKey} className="fade-in inline-block">
                 {shareHint}
               </span>
             ) : (
               saved && (
-                <span className="fade-in inline-block">
-                  Saved to your downloads<span className="max-ed:hidden"> as <span className="font-semibold">{result.fileName}</span>. Can&apos;t find it? Open your
-                  browser&apos;s downloads list (Ctrl+J, or ⌘⇧J on a Mac)</span>.
-                </span>
+                // Shown on phones only: on a computer the "Saved" label above says it already.
+                <span className="fade-in inline-block ed:sr-only">Saved to your downloads.</span>
               )
             )}
           </p>

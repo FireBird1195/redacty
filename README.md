@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="272 unit and 127 browser tests" src="https://img.shields.io/badge/tests-272%20unit%20%2B%20127%20browser-1f6b66">
+  <img alt="272 unit and 128 browser tests" src="https://img.shields.io/badge/tests-272%20unit%20%2B%20128%20browser-1f6b66">
   <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
@@ -170,7 +170,7 @@ npm run dev      # open the URL it prints
 ```bash
 npm test                          # 271 unit and integration tests (Vitest)
 npx playwright install chromium   # once
-npm run test:e2e                  # builds, then runs 127 browser tests (Playwright)
+npm run test:e2e                  # builds, then runs 128 browser tests (Playwright)
 npm run score                     # detection scorecard
 ```
 

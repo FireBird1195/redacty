@@ -111,6 +111,28 @@ test('with no work yet, the logo goes straight to the home page', async ({ page 
   await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
 });
 
+test('the finished-file page has the logo to go home, and no long downloads note', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
+  await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
+  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+
+  // The header says "Saved" once, without the downloads-list how-to.
+  const preview = page.getByRole('dialog', { name: 'Redacted PDF preview' });
+  await expect(preview.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(preview.getByText(/Can't find it/)).toHaveCount(0);
+  // (Screen readers still hear "Saved to your downloads"; it takes no space.)
+  expect((await preview.getByText('Saved to your downloads.').boundingBox())?.height ?? 0).toBeLessThanOrEqual(1);
+
+  // The file is already in the downloads, so the logo goes straight home.
+  await page.getByTestId('output-home').click();
+  await expect(page.getByRole('heading', { name: "Share what's needed. Nothing more." })).toBeVisible();
+});
+
 test('clicking text or the logo leaves no blinking cursor; boxes you can type in still show one', async ({ page }) => {
   await page.goto('/');
   const caret = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).caretColor);

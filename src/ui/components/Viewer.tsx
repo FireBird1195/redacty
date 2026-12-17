@@ -1009,7 +1009,21 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           }}
         />
       )}
-      {exportResult && <OutputPreview result={exportResult} onBack={() => setExportResult(null)} />}
+      {exportResult && (
+        <OutputPreview
+          result={exportResult}
+          onBack={() => setExportResult(null)}
+          // Saved: the work is in their downloads, so straight home. Not saved:
+          // back to the editor, which asks before throwing the boxes away.
+          onHome={(saved) => {
+            if (saved) onClose();
+            else {
+              setExportResult(null);
+              requestClose();
+            }
+          }}
+        />
+      )}
       {confirm === 'clearAll' && (
         <ConfirmDialog
           title={`Remove all ${boxCount} ${boxCount === 1 ? 'box' : 'boxes'}?`}
