@@ -6,14 +6,18 @@ export type DetectionCategory =
   | 'pan'
   | 'aadhaar'
   | 'phone_in'
+  | 'phone'
   | 'credit_card'
   | 'ssn_us'
   | 'dob'
   | 'name'
+  | 'company'
   | 'barcode'
   | 'image'
   | 'demat'
   | 'account_id'
+  | 'medical_id'
+  | 'national_id'
   | 'masked_id'
   | 'gstin'
   | 'passport'
@@ -64,15 +68,19 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   pan: 'PAN',
   aadhaar: 'Aadhaar number',
   phone_in: 'Indian phone number',
+  phone: 'Phone number',
   email: 'Email address',
   credit_card: 'Card number',
   ssn_us: 'US Social Security number',
   dob: 'Date of birth',
   name: 'Name',
+  company: 'Company or organisation',
   barcode: 'QR code or barcode',
   image: 'Photo or image',
   demat: 'Demat account, DP or client ID',
-  account_id: 'Account, folio or ID number',
+  account_id: 'Account, policy or member number',
+  medical_id: 'Medical record or patient number',
+  national_id: 'ID number (SSN, NI, tax ID...)',
   masked_id: 'Partly hidden ID',
   gstin: 'GSTIN',
   passport: 'Passport number',
@@ -90,6 +98,7 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
 /** Display order: Indian identifiers first, as agreed in Phase 1. */
 export const CATEGORY_ORDER: DetectionCategory[] = [
   'name',
+  'company',
   'dob',
   'address',
   'pan',
@@ -98,10 +107,12 @@ export const CATEGORY_ORDER: DetectionCategory[] = [
   'voter_id',
   'driving_licence',
   'phone_in',
+  'phone',
   'email',
   'upi',
   'demat',
   'account_id',
+  'medical_id',
   'ifsc',
   'credit_card',
   'iban',
@@ -109,6 +120,7 @@ export const CATEGORY_ORDER: DetectionCategory[] = [
   'abha',
   'vehicle',
   'ssn_us',
+  'national_id',
   'masked_id',
   'long_number',
   'barcode',

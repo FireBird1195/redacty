@@ -101,3 +101,37 @@ export function ibanValid(input: string): boolean {
 
 /** At least this many digits, so labels followed by words ("Account Type") are skipped. */
 export const hasDigits = (s: string, n: number) => (s.match(/\d/g)?.length ?? 0) >= n;
+
+/** US bank routing (ABA) number: 9 digits, weights 3, 7, 1 repeating, sum divisible by 10. */
+export function abaValid(input: string): boolean {
+  const d = digitsOnly(input);
+  if (d.length !== 9 || /^0{9}$/.test(d)) return false;
+  const w = [3, 7, 1, 3, 7, 1, 3, 7, 1];
+  return [...d].reduce((s, c, i) => s + Number(c) * w[i], 0) % 10 === 0;
+}
+
+/** NHS number (England, Wales, Isle of Man): 10 digits, mod 11 check digit (weights 10 down to 2). */
+export function nhsValid(input: string): boolean {
+  const d = digitsOnly(input);
+  if (d.length !== 10 || /^(\d)\1{9}$/.test(d)) return false;
+  const sum = [...d.slice(0, 9)].reduce((s, c, i) => s + Number(c) * (10 - i), 0);
+  const check = 11 - (sum % 11);
+  if (check === 10) return false;
+  return (check === 11 ? 0 : check) === Number(d[9]);
+}
+
+/** Canadian Social Insurance Number: 9 digits, Luhn check, never starting with 0 or 8. */
+export function sinValid(input: string): boolean {
+  const d = digitsOnly(input);
+  if (d.length !== 9 || /^[08]/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    let n = Number(d[i]);
+    if (i % 2 === 1) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+  }
+  return sum % 10 === 0;
+}

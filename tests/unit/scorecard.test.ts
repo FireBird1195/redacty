@@ -4,7 +4,7 @@
  * tests/scorecard/baseline.json, and this test fails if any of them drops,
  * so a change can't quietly make detection worse.
  *
- * Recall: how many planted details are fully covered by suggestions.
+ * Recall: how many planted details are fully covered by suggestions (every letter and digit).
  * Precision: how many suggestions cover something that was planted (the rest are false alarms).
  *
  * After a change that improves things, save the new numbers:
@@ -49,7 +49,8 @@ function score(): Score {
       byDoc.set(type, d);
       // Covered means every character is inside some suggestion.
       let ok = true;
-      for (let i = p.start; i < p.end; i++) if (!/\s/.test(doc.text[i]) && !found.some((f) => f.start <= i && i < f.end)) ok = false;
+      // Letters and digits only: "Ltd." boxed without its full stop still hides the name.
+      for (let i = p.start; i < p.end; i++) if (/[\p{L}\p{N}]/u.test(doc.text[i]) && !found.some((f) => f.start <= i && i < f.end)) ok = false;
       if (ok) {
         covered++;
         k.hit++;

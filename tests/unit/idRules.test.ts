@@ -21,6 +21,8 @@ describe('demat and investment IDs (like a CAS statement)', () => {
   it('finds DP IDs and client IDs next to their labels, not the labels', () => {
     const text = 'NSDL Demat Account SBICAP SECURITIES LIMITED\nDP ID:IN300000 Client ID:12345678\nDP ID:12000000 Client ID:87654321';
     expect(found(text)).toEqual([
+      // The broker is a company, now suggested too; "NSDL Demat Account" is a heading, not part of it.
+      ['company', 'SBICAP SECURITIES LIMITED'],
       ['demat', 'IN300000'],
       ['demat', '12345678'],
       ['demat', '12000000'],

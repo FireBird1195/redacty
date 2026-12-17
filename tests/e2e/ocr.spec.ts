@@ -92,9 +92,10 @@ test('a coloured panel with the page text over it: each detail is suggested once
   for (const text of ['REGISTERED EMAIL', 'REGISTERED MOBILE', 'NOT REGISTERED', 'Not Registered']) {
     await expect(panel.locator('[data-testid=suggestion]', { hasText: text })).toHaveCount(0);
   }
-  for (const value of [FAKE.name, FAKE.email, '9876543210', '10234567', 'SBIN0001234', '30123456789']) {
+  // The broker and the bank are company names, suggested too.
+  for (const value of [FAKE.name, FAKE.email, '9876543210', '10234567', 'SBIN0001234', '30123456789', 'EXAMPLE SECURITIES LIMITED', 'STATE BANK OF INDIA']) {
     await expect(panel.locator('[data-testid=suggestion]', { hasText: value })).toHaveCount(1);
   }
   // One outline per detail on the page.
-  await expect(page.getByTestId('suggestion-outline')).toHaveCount(6);
+  await expect(page.getByTestId('suggestion-outline')).toHaveCount(8);
 });

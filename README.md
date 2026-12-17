@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="271 unit and 127 browser tests" src="https://img.shields.io/badge/tests-271%20unit%20%2B%20127%20browser-1f6b66">
+  <img alt="272 unit and 127 browser tests" src="https://img.shields.io/badge/tests-272%20unit%20%2B%20127%20browser-1f6b66">
   <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
@@ -49,7 +49,7 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 | | |
 | --- | --- |
 | **Opens** | PDFs up to 50 MB and 100 pages (password-protected too), Word files (.docx), and photos (JPG, PNG, WebP, HEIC). All converted on your device. |
-| **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), money details (cards, IBAN, bank, demat and folio numbers, UPI IDs), names, dates of birth, addresses, phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
+| **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), international IDs (US SSN, ITIN and EIN, UK National Insurance, NHS numbers, Canadian SIN, Medicare MBI), money details (cards, IBAN, US routing and UK sort codes, bank, demat, policy and folio numbers, UPI IDs), person names (Indian and global name lists), company names, medical record numbers, dates of birth, Indian, US and UK addresses, Indian and international phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
 | **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
 | **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. |
 | **Proves it** | Re-opens the new file and runs six checks. If any check fails, you don't get a file. You get the reason. |

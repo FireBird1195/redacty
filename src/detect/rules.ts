@@ -10,9 +10,15 @@
  */
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
 import { findAddresses } from './addresses';
+import { findCompanies, looksLikeCompany } from './companies';
+import { findGlobalNames } from './globalNames';
 import { findIndianNames } from './indianNames';
+import { findIntlAddresses, findStreetAddresses } from './intlAddresses';
+import { GLOBAL_GIVEN, GLOBAL_SURNAMES } from './globalNameList';
+import { GIVEN_NAMES as INDIAN_GIVEN, SURNAMES as INDIAN_SURNAMES } from './indianNameList';
+import { nameScore } from './nameModel';
 import { isRealPin } from './pincodes';
-import { aadhaarValid, gstinValid, hasDigits, ibanValid, luhnValid, PAN_HOLDER_TYPES } from './validators';
+import { aadhaarValid, abaValid, gstinValid, hasDigits, ibanValid, luhnValid, nhsValid, PAN_HOLDER_TYPES, sinValid } from './validators';
 
 /**
  * OCR confuses letters and digits that look alike. Where the format says a
@@ -82,9 +88,9 @@ export interface Rule {
 const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
 // Also in capitals ("14 AUG 1995"), as on bank statements and passports.
 const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
-const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?[ -](?:${MONTHS})\\.?,?[ -]\\d{4}|(?:${MONTHS})\\.? \\d{1,2},? \\d{4}|\\d{4}-\\d{2}-\\d{2}`;
+const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?(?: of)?[ /-](?:${MONTHS})\\.?,?[ /-]\\d{4}|(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4}|\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
-const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR|[A-Z][A-Za-z]{1,3})[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|[Bb]orn(?: on)?|जन्म ?(?:तिथि|की ?तारीख))`;
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR|[A-Z][A-Za-z]{1,3})[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|BIRTH ?DATE|[Bb]irthday|BIRTHDAY|B'?day|[Bb]orn(?: on)?|BORN|जन्म ?(?:तिथि|की ?तारीख))`;
 
 /** True if the day exists in that month and year (30 April, 29 February only in leap years). */
 function realDay(y: number, m: number, d: number): boolean {
@@ -106,7 +112,7 @@ export function plausibleDate(s: string): boolean {
     const year = numeric[3].length === 2 ? (yy >= 30 ? 1900 + yy : 2000 + yy) : yy;
     return inRange(year) && (realDay(year, b, a) || realDay(year, a, b));
   }
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
   if (iso) return inRange(Number(iso[1])) && realDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const year = /(\d{4})$/.exec(s);
   if (!year || !inRange(Number(year[1]))) return false;
@@ -123,19 +129,82 @@ const NOT_NAME_WORDS = new Set(
 const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|पिता का नाम|नाम|[SDWC]/[Oo]|[Nn]ominee|NOMINEE|[Hh]usband'?s [Nn]ame|(?:[Ss]ole|SOLE|[Ff]irst|FIRST|[Ss]econd|SECOND|[Jj]oint|JOINT|[Aa]ccount|ACCOUNT) (?:[Hh]older|HOLDER)`;
 // A word, or an initial like "A." — so a full stop ends the name instead of
 // pulling in the next sentence.
-const NAME_WORD = `[A-Z](?:\\.|[A-Za-z'-]*)`;
+// Letters with accents too: "Boström", "Tomé", "TOÑO".
+const LETTER = "A-Za-zÀ-ÖØ-öø-ɏ";
+const UPPER = 'A-ZÀ-ÖØ-Þ';
+const NAME_WORD = `[${UPPER}](?:\\.|[${LETTER}'’-]*)`;
 // In two-column forms the next label follows the name on the same line
 // ("Employee name Asha Testuser Employee ID ..."), so a name stops before
 // a word that is usually a label.
 const LABEL_WORDS = 'employee id department designation date pan aadhaar email mobile phone dob code no number gender address account bank uan ifsc pay emp grade location joining branch customer client member policy folio ref reference nominee relation status statement period type'.split(' ');
 const ci = (w: string) => w.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+/** Case-insensitive label from plain words: "medical record" also matches "MEDICAL RECORD", "Medical Record". */
+const lab = (...phrases: string[]) => phrases.map((ph) => ph.split(' ').map(ci).join('[ \\t]?')).join('|');
+/** The same, but the word must be followed by No, Number, ID or # ("Hospital No", "Visit ID"): on its own it is too common. */
+const labNo = (...phrases: string[]) => `(?:${lab(...phrases)})[ \\t]?(?:[Nn]o\\.?|NO\\.?|[Nn]umber|NUMBER|#|ID|Id)`;
 const NOT_A_LABEL = `(?!(?:${LABEL_WORDS.map(ci).join('|')})(?![A-Za-z]))`;
 // A title before the name ("Mr. Rohan Mehta", "Smt Asha Devi") is skipped:
 // it isn't private, and the name after it is what gets boxed.
 const TITLE = `(?:(?:Mr|Mrs|Ms|Miss|Mx|Dr|Shri|Smt|Sri|Kum|Prof|MR|MRS|MS|MISS|DR|SHRI|SMT|SRI|KUM|PROF)\\.?[ \\t]+)?`;
-const NAME_VALUE = `${NAME_WORD}(?: ${NOT_A_LABEL}${NAME_WORD}){1,4}(?![A-Za-z0-9-])`;
+const NAME_VALUE = `${NAME_WORD}(?: ${NOT_A_LABEL}${NAME_WORD}){1,4}(?![${LETTER}0-9-])`;
+
+
+/** Words that end a "name" captured after a label: it was a company, a role or a heading. */
+function validName(m: string, single = false): ValidationLevel | null {
+  const words = m.replace(/,/g, ' ').trim().split(/\s+/);
+  if (!single && words.length < 2) return null;
+  // Chat and letters: "Customer: Hi, I'm ...", "Agent: Hello Camille".
+  if (words.some((w) => CHAT_WORDS.has(w.toLowerCase().replace(/[^a-z']/g, '')))) return null;
+  if (words.some((w) => NOT_NAME_WORDS.has(w.toLowerCase().replace(/[^a-z]/g, '')))) return null;
+  if (words.every((w) => ROLE_WORDS.has(w.toLowerCase().replace(/[^a-z]/g, '')))) return null;
+  if (looksLikeCompany(m)) return null;
+  return 'format-only';
+}
+
+const CHAT_WORDS = new Set("hi hello hey oh yes no ok okay thanks thank sure please i i'm im you we my our your this that it the a an good great welcome sorry goodbye bye dear".split(' '));
+
+/** Job titles, departments and headings that follow a sign-off in place of a name. */
+const ROLE_WORDS = new Set(
+  'officer agent representative assistant associate executive specialist analyst advisor adviser consultant engineer accountant clerk coordinator supervisor lead group company bank inc ltd llc human resources hr team department dept office customer service services support care claims billing accounts finance legal management the manager director officer head admin administration sales marketing operations recruitment hiring talent acquisition payroll desk committee board secretary principal registrar desk warden doctor physician nurse staff management unit enclosed enclosure encl attachments attachment annexure cc sincerely regards yours faithfully thanks name'.split(' '),
+);
+
+/** The line under a sign-off is a name if it isn't a role or department, and has a name in it. */
+function signedName(m: string): boolean {
+  if (validName(m, true) === null) return false;
+  const words = m.toLowerCase().replace(/[^\p{L}\s'-]/gu, '').split(/\s+/);
+  // "Loan Officer", "Customer Service Team": a role signs, not a person.
+  if (words.some((w) => ROLE_WORDS.has(w))) return false;
+  // Two or more words in a signature's place are a name ("Mattia Fioravanti-Battelli").
+  // One word must be a known first name ("Thanks,\nDaniel").
+  if (words.length >= 2) return true;
+  return words.some((w) => GLOBAL_GIVEN.has(w) || GLOBAL_SURNAMES.has(w) || INDIAN_GIVEN.has(w) || INDIAN_SURNAMES.has(w) || nameScore(w) >= 0.9);
+}
 
 const SEP = '[ -]?';
+// "<thing> name": the name of a chemical, a bank, a brand, not of a person.
+const THING_NAME_WORDS = lab(
+  'chemical', 'product', 'brand', 'strategy', 'bank', 'company', 'firm', 'business', 'school', 'college', 'university', 'hospital', 'clinic', 'project', 'plan', 'scheme',
+  'fund', 'drug', 'medicine', 'index', 'file', 'domain', 'event', 'program', 'programme', 'course', 'device', 'model', 'item', 'trade', 'street', 'village', 'city', 'town',
+  'building', 'society', 'branch', 'organisation', 'organization', 'facility', 'test', 'lab', 'laboratory', 'service', 'vessel', 'ship', 'port', 'insurer', 'employer',
+  'farm', 'shop', 'store', 'hotel', 'restaurant', 'app', 'application', 'software', 'network', 'host', 'server', 'database', 'table', 'column', 'field', 'variable',
+  'policy', 'account type', 'scheme', 'security', 'asset', 'instrument', 'portfolio', 'trading firm', 'law firm', 'institution', 'agency', 'vendor', 'supplier', 'carrier',
+);
+
+// Labels for a person's name in forms, medical papers, contracts and letters ("Patient:", "Policyholder:", "By:").
+const PERSON_LABELS = lab(
+  'patient', 'member', 'insured', 'policyholder', 'policy holder', 'life assured', 'proposer', 'beneficiary', 'subscriber', 'guarantor', 'borrower', 'co-borrower',
+  'applicant', 'tenant', 'landlord', 'lessee', 'lessor', 'owner', 'buyer', 'seller', 'witness', 'consultant', 'contractor', 'employee', 'payee',
+  'attending', 'attending physician', 'attending doctor', 'physician', 'doctor', 'surgeon', 'consultant doctor', 'treating doctor', 'referring MD', 'referring physician', 'referring doctor', 'referred by', 'ordering provider', 'provider',
+  'prepared by', 'signed by', 'approved by', 'reviewed by', 'verified by', 'authorised signatory', 'authorized signatory', 'contact person', 'emergency contact', 'next of kin',
+  'legal name', 'attn', 'attention', 'insured person', 'claimant', 'deceased', 'spouse', 'father', 'mother', 'guardian', 'parent', 'student', 'author', 'recipient', 'sender',
+  'consignee', 'shipper', 'signature', 'signed', 'user', 'agent', 'customer', 'client', 'account holder', 'cardholder', 'card holder', 'prescriber', 'prescribing doctor',
+  'interviewer', 'interviewee', 'candidate', 'nominee', 'executor', 'trustee', 'settlor', 'donor', 'heir', 'partner', 'director', 'shareholder', 'proprietor', 'notary',
+);
+// "Gonzalez, Carlos" on forms that ask for the surname first.
+const SURNAME_FIRST = `${NAME_WORD},[ \\t]+${NAME_WORD}(?: ${NAME_WORD})?(?![A-Za-z0-9-])`;
+// Openings and closings around a name in letters and emails.
+const SALUTATION_GENERIC = new Set('it sir madam sirs madams colleague colleagues customer customers team all member members patient policyholder valued hiring manager doctor friend friends parent parents applicant candidate client partner partners concerned whom everyone folks there hr support recruiter recruiters reader'.split(' '));
+const CLOSING = '(?:[Bb]est(?: [Rr]egards| [Ww]ishes)?|[Kk]ind [Rr]egards|[Ww]arm [Rr]egards|[Rr]egards|[Ss]incerely|[Yy]ours (?:[Ss]incerely|[Ff]aithfully|[Tt]ruly)|[Tt]hanks(?: and [Rr]egards| & [Rr]egards)?|[Tt]hank [Yy]ou|[Cc]heers|[Rr]espectfully|[Ww]ith [Tt]hanks)';
 
 /** Words printed on ID cards and forms that are not people's names. */
 const CARD_WORDS = new Set(
@@ -153,7 +222,7 @@ const R = '(?![A-Za-z0-9])';
  */
 function labelled(labels: string, value: string): RegExp {
   return new RegExp(
-    `(?<![A-Za-z])(?:${labels})(?![A-Za-z])\\.?[ \t]*(?:[Nn]o\\.?|NO\\.?|[Nn]umber|NUMBER|#)?[ \t]*[:.#-]?[ \t]*\n?[ \t]*(${value})${R}`,
+    `(?<![A-Za-z])(?:${labels})(?![A-Za-z])\\.?[ \t]*(?:(?:is|was|of)[ \t]+)?(?:[Nn]o\\.?|NO\\.?|[Nn]umber|NUMBER|#|ID|Id|[Cc]ode|CODE)?[ \t]*(?:\\([A-Za-z /]{2,12}\\))?[ \t]*[:.#-]?[ \t]*\n?[ \t]*(${value})${R}`,
     'gd',
   );
 }
@@ -181,9 +250,13 @@ const ACCOUNT_LABELS = [
   '[Cc]onsumer',
   '[Cc]ertificate',
   '[Ss]ubscriber ?ID',
-  '[Pp]atient ?ID',
-  'MRN',
-  'UHID',
+  // Insurance: member, group and claim numbers.
+  '[Gg]roup ?(?:[Nn]o|NO|[Nn]umber|#|ID)',
+  'GROUP ?(?:NO|NUMBER|#|ID)',
+  '[Cc]laim',
+  'CLAIM',
+  '[Cc]ontract',
+  '[Cc]ard ?(?:[Nn]o|[Nn]umber)',
   // Payslip and pension numbers. These need "No"/"A/c" after them, because a
   // bare "PF" on a payslip is followed by an amount, not a number.
   'E?PF (?:[Nn]o|NO|A/[Cc]|[Aa]ccount|[Nn]umber)',
@@ -194,6 +267,28 @@ const ACCOUNT_LABELS = [
   '[Ee]nrol(?:l)?ment',
 ].join('|');
 const ID_VALUE = '[A-Za-z0-9][A-Za-z0-9/-]{2,24}[A-Za-z0-9]';
+// A number written in groups: "0012 3456 7890", "4410-0293-84".
+const GROUPED_DIGITS = '\\d{2,6}(?:[ -]\\d{2,6}){1,4}';
+const ANY_ID = `${GROUPED_DIGITS}|${ID_VALUE}`;
+
+
+// Medical record and patient numbers.
+const MEDICAL_LABELS = [
+  'MRN',
+  'M\\.R\\.N\\.?',
+  'UHID',
+  'MR ?No',
+  lab('medical record', 'med rec', 'med record', 'medical rec', 'NHS', 'CHI', 'medicare', 'medicaid', 'medicare beneficiary', 'MBI', 'health insurance claim', 'accession'),
+  labNo('hospital', 'hosp', 'patient', 'pt', 'chart', 'admission', 'encounter', 'visit', 'specimen', 'sample', 'lab', 'case', 'health', 'IP', 'IPD', 'OP', 'OPD', 'inpatient', 'outpatient', 'ABHA', 'bed head ticket'),
+].join('|');
+
+// National and tax ID numbers that have no fixed shape of their own here.
+const NATIONAL_ID_LABELS = `${lab('national id', 'national identity', 'govt id', 'government id', 'tax id', 'tax identification', 'taxpayer id', 'TIN', 'ITIN', 'EIN', 'FEIN', 'employer identification', 'NRIC', 'CNIC', 'NIN', 'emirates id', 'iqama', 'alien registration', 'A-number', 'USCIS')}|${labNo('identity card', 'id card', 'identification', 'ID', 'visa', 'permit', 'green card', 'resident id', 'residence permit')}`;
+const SSN_LABELS = `${lab('SSN', 'SSN/TIN', 'SSN / TIN', 'social security', 'soc sec', 'SS')}`;
+const SIN_LABELS = lab('SIN', 'social insurance');
+const DL_LABELS = `${lab("driver's licence", "driver's license", 'drivers licence', 'drivers license', 'driver licence', 'driver license', 'driving licence', 'driving license', 'DL', 'D/L', 'licence', 'license')}`;
+const PHONE_LABELS = lab('phone', 'telephone', 'tel', 'mobile', 'mob', 'cell', 'cellphone', 'fax', 'landline', 'contact', 'contact no', 'ph', 'whatsapp', 'direct', 'office', 'home phone', 'work phone');
+const COMPANY_LABELS = lab('company', 'company name', 'business name', 'employer', 'employer name', 'insurer', 'insurance company', 'insurance carrier', 'carrier', 'primary insurance', 'secondary insurance', 'insurance', 'TPA', 'TPA / insurer', 'bank', 'bank name', 'organisation', 'organization', 'firm', 'payer', 'vendor', 'lender', 'hospital name', 'clinic name', 'school', 'university', 'college', 'name of employer', 'name of bank', 'name of company');
 
 const DP_LABELS = 'DP ?ID|D\\.P\\. ?ID|[Dd]epository [Pp]articipant ?ID';
 const CLIENT_LABELS = '[Cc]lient ?(?:ID|Id|[Cc]ode)|CLIENT ?ID|BO ?ID|[Bb]eneficiary (?:[Oo]wner )?ID|[Dd]emat (?:[Aa]ccount|A/[Cc])';
@@ -257,7 +352,7 @@ export const RULES: Rule[] = [
     // Optional +91 / 0091 / 0 prefix, then a 10-digit mobile starting 6-9,
     // with any single spaces or hyphens between digits: 9876543210,
     // 98765 43210, 98765-43210, 987 654 3210.
-    pattern: /(?<![\d+])(?:(?:\+|00)?91[ -]?|0)?[6-9](?:[ -]?\d){9}(?![\d-])/g,
+    pattern: /(?<![\d+])(?<!\+\d{1,3}[ -])(?:(?:\+|00)?91[ -]?|0)?[6-9](?:[ -]?\d){9}(?![\d-])/g,
     validate: (m) => {
       const d = m.replace(/\D/g, '').replace(/^(0091|91|0)(?=[6-9]\d{9}$)/, '');
       return d.length === 10 && !/^(\d)\1{9}$/.test(d) ? 'format-only' : null;
@@ -286,11 +381,15 @@ export const RULES: Rule[] = [
     // A capitalised name right after a "Name" label, e.g. "Employee name: Asha
     // Testuser" or a bilingual card label "नाम / Name" with the name below it.
     // A short junk line between label and value (OCR reads card borders as "|") is allowed.
-    pattern: new RegExp(`(?<![A-Za-z])(?:${NAME_LABEL})(?![A-Za-z])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*${TITLE}(${NAME_VALUE})`, 'gd'),
+    // Not the name of a thing ("Chemical name:", "Bank Name:", "Brand Name |"),
+    // not a template's "[Your Name]", not markup (name="Inflation Swap").
+    pattern: new RegExp(`(?<![A-Za-z])(?<!(?:${THING_NAME_WORDS})[ \\t]?)(?:${NAME_LABEL})(?![A-Za-z])(?![ \\t]*[\\]=])(?![^\\n]{0,20}\\])[^\\n:]{0,20}?:?[ \\t]*(?:\\n[^A-Za-z\\n]{0,4})?\\n?[ \\t]*${TITLE}(${NAME_VALUE})`, 'gd'),
     group: 1,
     validate: (m) => {
       const words = m.toLowerCase().split(/\s+/);
       if (words.some((w) => NOT_NAME_WORDS.has(w.replace(/[^a-z]/g, '')))) return null;
+      // "Business name: Initech LLC" is a company; the company rules report it.
+      if (looksLikeCompany(m)) return null;
       return 'format-only';
     },
     priority: 8,
@@ -464,6 +563,308 @@ export const RULES: Rule[] = [
     group: 1,
     validate: () => 'format-only',
     priority: 13.1,
+  },
+  // ------------------------------------------------------------------
+  // Beyond India: the kinds of detail other "smart redact" tools look for
+  // (names, companies, SSNs and other IDs, birth dates, addresses, phones,
+  // account and policy numbers, medical record numbers), in US, UK and
+  // international documents.
+  {
+    category: 'company',
+    // Names ending in Ltd, Inc, LLC, GmbH... or in an organisation word
+    // (Bank, Hospital, Insurance) after a distinctive name (companies.ts).
+    // Ahead of the name rules, so "Kiran Kumar Motors" is a company, not a person.
+    pattern: /(?!)/g,
+    find: (text) => findCompanies(text).filter((h) => h.legal),
+    validate: () => 'format-only',
+    priority: 8.12,
+    evidence: 'Ends in Ltd, Inc or similar',
+  },
+  {
+    category: 'company',
+    pattern: /(?!)/g,
+    find: (text) => findCompanies(text).filter((h) => !h.legal),
+    validate: () => 'format-only',
+    priority: 8.13,
+    evidence: 'Organisation name',
+  },
+  {
+    category: 'company',
+    // "Employer: Globex", "Insurer: Star Health", "Bank name: Tidewater FCU".
+    pattern: new RegExp(`(?<![A-Za-z])(?:${COMPANY_LABELS})(?![A-Za-z])[ \\t]*(?:\\([^)\\n]{1,20}\\))?[ \\t]*:[ \\t]*([A-Z0-9][A-Za-z0-9&.,'’ -]{1,70}?)(?=[ \\t]*(?:\\t|\\n|$|\\(|;| {2}))`, 'gd'),
+    group: 1,
+    // A name, not an amount ("Insurance: USD 3,000"), a number or an email.
+    validate: (m) => (/[A-Za-z]{2}/.test(m) && m.split(/\s+/).length <= 9 && !/@|\d.*\d|[$£€₹]|\b(?:USD|INR|EUR|GBP|Rs|N\/?A|None|Nil|Self)\b/i.test(m) ? 'format-only' : null),
+    priority: 8.11,
+    evidence: 'Next to a company label',
+  },
+  {
+    category: 'name',
+    // A name after a role label: "Patient: Emily Carter", "Policyholder: Rohan Mehta",
+    // "Attending physician: Dr. Laura Mitchell", "Last name, First name: Gonzalez, Carlos".
+    pattern: new RegExp(`(?<![A-Za-z])(?:${PERSON_LABELS})(?![A-Za-z])(?:[ \\t]+(?:[Nn]ame|NAME))?[ \\t]*(?:\\([^)\\n]{1,20}\\))?[ \\t]*[:-][ \\t]*${TITLE}(${SURNAME_FIRST}|${NAME_WORD}(?: ${NAME_WORD}){1,4}(?![A-Za-z0-9-]))`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m),
+    // Just after the "Name:" rule, which keeps the names it already finds.
+    priority: 8.01,
+    evidence: 'Next to a role label',
+  },
+  {
+    category: 'name',
+    // "Last name, First name: Gonzalez, Carlos" and "Name (Last, First): ..."
+    pattern: new RegExp(`(?<![A-Za-z])(?:[Ll]ast [Nn]ame|LAST NAME|[Ss]urname|SURNAME)[^\\n:]{0,30}:[ \\t]*(${SURNAME_FIRST})`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m),
+    priority: 7.8,
+  },
+  {
+    category: 'name',
+    // A title before a name, anywhere: "Mr. Rohan Mehta", "Dr Laura Mitchell", "Dr. Carter".
+    // "Dr" after a capitalised word is a street ("Lakeview Dr."), so it is skipped there.
+    pattern: new RegExp(`(?:(?<![A-Za-z])(?:Mr|Mrs|Ms|Mx|Miss|Prof|Shri|Smt|Kum|MR|MRS|MS|PROF|SHRI|SMT)|(?<![A-Z][A-Za-z]*[ \\t])(?<![A-Za-z])(?:Dr|DR))\\.?[ \\t]+(${NAME_WORD}(?: ${NAME_WORD}){0,3})(?![A-Za-z0-9-])`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m, true),
+    priority: 8.05,
+    evidence: 'After Mr, Ms, Dr...',
+  },
+  {
+    category: 'name',
+    // "Dear Priya," / "Dear Mr. Whitaker:" / "Hi Daniel,"
+    pattern: new RegExp(`(?<![A-Za-z])(?:Dear|DEAR|Hi|Hello|Hey)[ \\t]+${TITLE}(${NAME_WORD}(?: ${NAME_WORD}){0,3})[ \\t]*(?=[,:!\\n])`, 'gd'),
+    group: 1,
+    validate: (m) => (m.toLowerCase().split(/\s+/).every((w) => SALUTATION_GENERIC.has(w.replace(/[^a-z]/g, ''))) ? null : validName(m, true)),
+    priority: 8.06,
+    evidence: 'After "Dear"',
+  },
+  {
+    category: 'name',
+    // The name under a sign-off: "Kind regards,\nKevin Whitaker" / "Thanks,\nDaniel".
+    pattern: new RegExp(`(?<![A-Za-z])${CLOSING}[ \\t]*[,.!]?[ \\t]*\\n(?:[ \\t]*\\n)?[ \\t]*${TITLE}(${NAME_WORD}(?: ${NAME_WORD}){0,3})[ \\t]*(?=\\n|$)`, 'gd'),
+    group: 1,
+    validate: (m) => (signedName(m) ? 'format-only' : null),
+    priority: 8.07,
+    evidence: 'Signed at the end',
+  },
+  {
+    category: 'name',
+    // Sworn statements and applications: "I, John Doe, hereby certify..."
+    pattern: new RegExp(`(?<=^|\\n|[.:][ \\t])[ \\t]*I,[ \\t]+${TITLE}(${NAME_WORD}(?: ${NAME_WORD}){1,3}),`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m),
+    priority: 8.04,
+    evidence: 'Signs as "I, ..."',
+  },
+  {
+    category: 'name',
+    // Contract parties: "between Bianca Sanguineti, a resident of ...", "and John Doe, an individual".
+    pattern: new RegExp(`(?<![A-Za-z])(?:between|and|by|to)[ \\t]+${TITLE}(${NAME_WORD}(?: ${NAME_WORD}){1,3}),?[ \\t]+(?:an?|the)[ \\t]+(?:individual|resident|person|adult|minor|citizen|natural person|married|single|national|employee|tenant|borrower|guarantor)(?![A-Za-z])`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m),
+    priority: 8.045,
+    evidence: 'A party to an agreement',
+  },
+  {
+    category: 'name',
+    // Email headers: "From: Emily Carter <emily@...>", "To: ...", "Cc: ...".
+    pattern: /(?<=^|\n)[ \t]*(?:From|To|Cc|CC|Bcc|Sender|Reply-To)[ \t]*:[ \t]*((?:[A-Z][A-Za-z'’.-]*)(?: [A-Z][A-Za-z'’.-]*){1,3})(?=[ \t]*(?:<|\(|\n|,|;|$))/dg,
+    group: 1,
+    validate: (m) => validName(m),
+    priority: 8.08,
+    evidence: 'Email sender or recipient',
+  },
+  {
+    category: 'name',
+    // A name anywhere, written first name first, made of common first names
+    // and surnames from the US census list (globalNames.ts).
+    pattern: /(?!)/g,
+    find: (text) => findGlobalNames(text),
+    validate: () => 'format-only',
+    priority: 8.25,
+    evidence: 'Common first name and surname',
+  },
+  {
+    category: 'address',
+    // A US or UK address with no label, found by its state and ZIP code or
+    // its postcode (intlAddresses.ts).
+    pattern: /(?!)/g,
+    find: (text) => findIntlAddresses(text),
+    validate: () => 'format-only',
+    priority: 8.09,
+    evidence: 'ZIP code or postcode',
+  },
+  {
+    category: 'address',
+    // A house number and street with no ZIP code: "1428 Elm Street, Apt 4B".
+    pattern: /(?!)/g,
+    find: (text) => findStreetAddresses(text),
+    validate: () => 'format-only',
+    // After the PIN code and ZIP code rules, whose matches run further ("..., Pune 411001").
+    priority: 8.105,
+    evidence: 'House number and street',
+  },
+  {
+    category: 'ssn_us',
+    // "SSN: 123 45 6789", "Social Security Number 123456789", "SSN/TIN: 912-78-1234".
+    pattern: labelled(SSN_LABELS, '\\d{3}[ -]?\\d{2}[ -]?\\d{4}'),
+    group: 1,
+    validate: (m) => (/^(?:000|666)/.test(m.replace(/\D/g, '')) ? null : 'format-only'),
+    priority: 0.7,
+  },
+  {
+    category: 'national_id',
+    // US ITIN: like an SSN, but starts with 9 and has 50-65, 70-88, 90-92 or 94-99 in the middle.
+    pattern: /(?<![\d-])9\d{2}-(?:5\d|6[0-5]|7\d|8[0-8]|9[0-2]|9[4-9])-\d{4}(?![\d-])/g,
+    validate: () => 'format-only',
+    priority: 5.9,
+    evidence: 'US ITIN format',
+  },
+  {
+    category: 'national_id',
+    // US EIN (employer tax ID): 2-7 digits with a hyphen, first two from the IRS's list.
+    pattern: /(?<![\d-])(?:0[1-6]|1[0-6]|2[0-7]|3[0-9]|4[0-8]|5[0-9]|6[0-8]|7[1-7]|8[0-8]|9[0-58-9])-\d{7}(?![\d-])/g,
+    validate: () => 'format-only',
+    priority: 6.1,
+    evidence: 'US EIN format',
+  },
+  {
+    category: 'national_id',
+    // UK National Insurance number: QQ 12 34 56 C.
+    pattern: /(?<![A-Za-z0-9])(?!BG|GB|NK|KN|TN|NT|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D](?![A-Za-z0-9])/g,
+    validate: () => 'format-only',
+    priority: 6.2,
+    evidence: 'UK National Insurance format',
+  },
+  {
+    category: 'national_id',
+    // Canadian Social Insurance Number, next to its label, with its check digit.
+    pattern: labelled(SIN_LABELS, '\\d{3}[ -]?\\d{3}[ -]?\\d{3}'),
+    group: 1,
+    validate: (m) => (sinValid(m) ? 'format-and-checksum' : null),
+    priority: 0.71,
+    evidence: 'Canadian SIN',
+  },
+  {
+    category: 'national_id',
+    // Other national and tax IDs, next to their label.
+    pattern: labelled(NATIONAL_ID_LABELS, ANY_ID),
+    group: 1,
+    validate: (m) => (hasDigits(m, 4) && !isSpecificId(m) ? 'format-only' : null),
+    priority: 0.92,
+  },
+  {
+    category: 'driving_licence',
+    // Any country's licence number, next to its label ("Driver's License No: D123-4567-8901").
+    pattern: labelled(DL_LABELS, `${ANY_ID}|[A-Z0-9]{1,4}[ -]\\d{3,8}(?:[ -]\\d{2,8}){0,3}`),
+    group: 1,
+    validate: (m) => (hasDigits(m, 5) ? 'format-only' : null),
+    priority: 0.93,
+  },
+  {
+    category: 'passport',
+    // Any country's passport number, next to its label.
+    pattern: labelled(lab('passport'), '[A-Z0-9]{6,9}'),
+    group: 1,
+    validate: (m) => (hasDigits(m, 5) ? 'format-only' : null),
+    priority: 0.94,
+  },
+  {
+    category: 'medical_id',
+    // Medical record, patient, hospital, NHS and Medicare numbers, next to their label.
+    // Ahead of account numbers, so "Patient ID" isn't reported as an account.
+    pattern: labelled(MEDICAL_LABELS, ANY_ID),
+    group: 1,
+    validate: (m) => (hasDigits(m, 3) && !isSpecificId(m) ? 'format-only' : null),
+    priority: 0.88,
+  },
+  {
+    category: 'medical_id',
+    // NHS number written 3-3-4 with spaces, with its mod 11 check digit.
+    pattern: /(?<![\d-])\d{3} \d{3} \d{4}(?![\d-])/g,
+    validate: (m) => (nhsValid(m) ? 'format-and-checksum' : null),
+    priority: 5.5,
+    evidence: 'NHS number',
+  },
+  {
+    category: 'medical_id',
+    // US Medicare Beneficiary Identifier: 11 characters in a fixed letter/digit pattern.
+    pattern: /(?<![A-Za-z0-9])[1-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9]\d-?[AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9]\d-?[AC-HJKMNP-RT-Y]{2}\d{2}(?![A-Za-z0-9])/g,
+    validate: () => 'format-only',
+    priority: 2.7,
+    evidence: 'Medicare MBI format',
+  },
+  {
+    category: 'account_id',
+    // US bank routing number next to its label, with its check digit.
+    pattern: labelled(lab('routing', 'ABA', 'ABA routing', 'routing transit', 'RTN', 'transit'), '\\d{9}'),
+    group: 1,
+    validate: (m) => (abaValid(m) ? 'format-and-checksum' : null),
+    priority: 0.86,
+    evidence: 'Bank routing number',
+  },
+  {
+    category: 'account_id',
+    // UK sort code next to its label.
+    pattern: labelled(lab('sort code', 'sort'), '\\d{2}[- ]?\\d{2}[- ]?\\d{2}'),
+    group: 1,
+    validate: () => 'format-only',
+    priority: 0.87,
+    evidence: 'Bank sort code',
+  },
+  {
+    category: 'account_id',
+    // Account, policy and member numbers written in groups ("Account Number: 0012 3456 7890").
+    pattern: labelled(ACCOUNT_LABELS, GROUPED_DIGITS),
+    group: 1,
+    validate: (m) => (hasDigits(m, 6) && !isSpecificId(m) ? 'format-only' : null),
+    priority: 0.89,
+  },
+  {
+    category: 'phone',
+    // US and Canadian numbers: (217) 555-0143, 217-555-0143, 217.555.0143, +1 217 555 0143, 1-800-555-0199.
+    pattern: /(?<![\d+-])(?:(?:\+1|1)[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[.-]|(?<=\+1 |\+1-|1-)[2-9]\d{2}[ -])[2-9]\d{2}[ .-]\d{4}(?![\d-])/g,
+    validate: (m) => (/^(\d)\1+$/.test(m.replace(/\D/g, '').slice(-10)) ? null : 'format-only'),
+    // Ahead of Indian mobiles: "1-860-278-9389" also reads as a mobile from its 8.
+    priority: 4.9,
+  },
+  {
+    category: 'phone',
+    // International numbers with a country code: +44 20 7946 0958, +971 50 123 4567, +1 (585) 494-9341.
+    pattern: /(?<![\w+])\+(?!91[ -]?[6-9]\d{4}[ -]?\d{5}(?!\d))[1-9]\d{0,2}[ .-]?(?:\(\d{1,4}\)[ .-]?)?\d{1,5}(?:[ .-]?\d{2,5}){1,4}(?![\d-])/g,
+    validate: (m) => {
+      const n = m.replace(/\D/g, '').length;
+      return n >= 8 && n <= 15 ? 'format-only' : null;
+    },
+    // Ahead of Indian mobiles: "+44 7923 212039" ends in what looks like one.
+    priority: 4.95,
+  },
+  {
+    category: 'phone',
+    // National numbers with a trunk 0: UK 020 7946 0958 / 07700 900123, Indian
+    // landlines 020-25678901 / (022) 2345 6789 / 080 4123 4567.
+    pattern: /(?<![\d+-])(?:\(0\d{2,4}\)|0\d{2,4})[ -]?\d{3,4}[ -]?\d{3,4}(?![\d-])/g,
+    validate: (m) => {
+      const n = m.replace(/\D/g, '').length;
+      return (n === 10 || n === 11) && /[ ()-]/.test(m) ? 'format-only' : null;
+    },
+    priority: 5.3,
+  },
+  {
+    category: 'phone',
+    // Any number after a phone label ("Tel:", "Fax", "Contact No."), whatever its format.
+    pattern: new RegExp(`(?<![A-Za-z])(?:${PHONE_LABELS})(?![A-Za-z])\\.?[ \\t]*(?:[Nn]o\\.?|[Nn]umber|#)?[ \\t]*[:.-]?[ \\t]*(\\+?\\(?\\d[\\d ().-]{5,18}\\d)(?![\\d-])`, 'gd'),
+    group: 1,
+    validate: (m) => {
+      const n = m.replace(/\D/g, '').length;
+      return n >= 7 && n <= 15 && !/^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(m) ? 'format-only' : null;
+    },
+    priority: 5.4,
+  },
+  {
+    category: 'email',
+    // Written out to dodge spam filters: "jane [at] example [dot] com".
+    pattern: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+ ?(?:\[at\]|\(at\)| at ) ?[A-Za-z0-9-]+(?: ?(?:\[dot\]|\(dot\)| dot ) ?[A-Za-z0-9-]+)+(?![A-Za-z0-9])/g,
+    validate: (m) => (/\[at\]|\(at\)/.test(m) || / at [a-z0-9-]+ dot /i.test(m) ? 'format-only' : null),
+    priority: 4.2,
   },
   {
     category: 'masked_id',

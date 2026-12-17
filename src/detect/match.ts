@@ -57,6 +57,18 @@ export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatc
       if (validation) all.push({ start, end, text: value, rule, validation });
     }
   }
+  // A name or company inside an address ("8370 Thomas Mall, Kelseymouth",
+  // "c/o Ward Ltd, 9386 Campbell Way") is part of the address: keep the
+  // whole address instead of letting the name cut it short.
+  const addresses = all.filter((m) => m.rule.category === 'address');
+  // The same for a shorter address reading inside a longer one ("Address:
+  // 123 Main Street, Anytown, USA" holds "123 Main Street, Anytown").
+  // Only a labelled address takes in a shorter address: two unlabelled
+  // readings ("411038" and a batch number "411001" below it) stay apart.
+  const inAddress = (m: RawMatch) =>
+    (m.rule.category === 'name' || m.rule.category === 'company' || m.rule.category === 'address') &&
+    addresses.some((a) => a !== m && (m.rule.category !== 'address' || a.rule.group !== undefined) && a.start <= m.start && m.end <= a.end && a.end - a.start > m.end - m.start);
+  for (let i = all.length - 1; i >= 0; i--) if (inAddress(all[i])) all.splice(i, 1);
   all.sort((a, b) => a.rule.priority - b.rule.priority || a.start - b.start);
   const kept: RawMatch[] = [];
   for (const m of all) {

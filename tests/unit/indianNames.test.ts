@@ -40,7 +40,8 @@ describe('Indian names without a label', () => {
     expect(hits('Met Arjun Chellamuthu today')).toEqual([['Arjun Chellamuthu', true]]);
     expect(hits('Met Bhumika Sharma today')).toEqual([['Bhumika Sharma', true]]);
     expect(hits('Met Rohan Mehta today')).toEqual([['Rohan Mehta', false]]);
-    const m = findMatches('Signed: Arjun Chellamuthu');
+    // ("Signed: ..." is now found by its label, so the name stands alone here.)
+    const m = findMatches('Then Arjun Chellamuthu spoke');
     expect(m.map((x) => [x.text, x.rule.evidence])).toEqual([['Arjun Chellamuthu', 'Looks like an Indian name']]);
   });
 

@@ -12,7 +12,7 @@
 import { luhnValid, verhoeffValid } from '../../src/detect/validators';
 import heldout from './heldout-names.json';
 
-export type Kind = 'name' | 'pan' | 'aadhaar' | 'phone_in' | 'email' | 'account_id' | 'ifsc' | 'upi' | 'dob' | 'credit_card' | 'address' | 'passport' | 'voter_id' | 'driving_licence';
+export type Kind = 'company' | 'name' | 'pan' | 'aadhaar' | 'phone_in' | 'email' | 'account_id' | 'ifsc' | 'upi' | 'dob' | 'credit_card' | 'address' | 'passport' | 'voter_id' | 'driving_licence';
 
 export interface Planted {
   kind: Kind;
@@ -49,12 +49,21 @@ const NEW_LAST = heldout.surnames.map(cap);
 const PLACES = ['Hinjewadi Phase', 'Navi Mumbai', 'Andheri East', 'Pimpri Chinchwad', 'Salt Lake', 'Banjara Hills', 'Koramangala', 'Vile Parle', 'Jubilee Hills', 'Bajaj Finserv', 'Tata Motors', 'Godrej Properties', 'Bandra Kurla', 'Malviya Nagar', 'Ghatkopar West', 'Thane West', 'Whitefield', 'Powai Lake', 'Sadashiv Peth', 'Rajajinagar'];
 const SHOPS = ['Kiran Kumar Motors', 'Sharma Tea Stall', 'Lakshmi Textiles', 'Gandhi Nagar', 'Patel Road', 'Asha Kiran Hospital', 'Nehru Place'];
 
+// Which of the shop and place names above are businesses. Since Redacty
+// suggests company names too, these are things to find, not decoys.
+const BUSINESSES = new Set(['Kiran Kumar Motors', 'Sharma Tea Stall', 'Lakshmi Textiles', 'Asha Kiran Hospital', 'Bajaj Finserv', 'Tata Motors', 'Godrej Properties']);
+const isBusiness = (s: string) => BUSINESSES.has(s) || BUSINESSES.has(s.replace(/\b\w+/g, (w) => w[0] + w.slice(1).toLowerCase())) || / (?:Pvt\.? Ltd\.?|Couriers|Interiors|Sports Club|Co-operative Bank)$/.test(s);
+
 class Builder {
   text = '';
   planted: Planted[] = [];
   add(s: string) {
     this.text += s;
     return this;
+  }
+  /** A business name is planted as a company; a place ("Patel Road") is just text. */
+  org(value: string) {
+    return isBusiness(value) ? this.plant('company', value) : this.add(value);
   }
   plant(kind: Kind, value: string) {
     this.planted.push({ kind, start: this.text.length, end: this.text.length + value.length });
@@ -97,7 +106,8 @@ function makeGen(seed: number) {
 function payslip(g: ReturnType<typeof makeGen>, i: number): Doc {
   const n = g.name();
   const b = new Builder()
-    .add('Kettle Systems Pvt. Ltd.\nPayslip for November 2026\n')
+    .org('Kettle Systems Pvt. Ltd.')
+    .add('\nPayslip for November 2026\n')
     .add('Employee name: ').plant('name', n)
     .add('\tEmployee ID: ').plant('account_id', `KS-${g.digits(5)}`)
     .add('\nDate of birth: ').plant('dob', g.dob())
@@ -114,7 +124,8 @@ function statement(g: ReturnType<typeof makeGen>, i: number): Doc {
   const payee = g.name().toUpperCase();
   const handle = payee.split(' ')[0].toLowerCase();
   const b = new Builder()
-    .add('Bharosa Co-operative Bank\nAccount statement: 1 January to 31 March 2026\n')
+    .org('Bharosa Co-operative Bank')
+    .add('\nAccount statement: 1 January to 31 March 2026\n')
     .add('Customer name: ').plant('name', holder)
     .add('\tAccount no: ').plant('account_id', g.digits(12))
     .add('\nMobile: ').plant('phone_in', g.phone())
@@ -125,7 +136,9 @@ function statement(g: ReturnType<typeof makeGen>, i: number): Doc {
     .plant('name', payee)
     .add(`\t2,000.00\n05/01\tUPI/CR/${g.digits(6)}/`)
     .plant('upi', `${handle}${g.digits(2)}@okaxis`)
-    .add(`\t500.00\n09/01\tPOS/${g.pick(SHOPS).toUpperCase()}\t20.00\n31/03\tINTEREST CREDITED\t0.67\nCheque no ${g.digits(6)}\n`);
+    .add('\t500.00\n09/01\tPOS/')
+    .org(g.pick(SHOPS).toUpperCase())
+    .add(`\t20.00\n31/03\tINTEREST CREDITED\t0.67\nCheque no ${g.digits(6)}\n`);
   return { id: `statement-${i}`, text: b.text, planted: b.planted };
 }
 
@@ -142,7 +155,7 @@ function agreement(g: ReturnType<typeof makeGen>, i: number): Doc {
     .add(' (Aadhaar ')
     .plant('aadhaar', g.aadhaar())
     .add('), hereinafter the Tenant.\nThe flat is near ')
-    .add(g.pick(SHOPS))
+    .org(g.pick(SHOPS))
     .add(`. Rent is Rs 18,500 per month, due by the 5th. Deposit Rs 50,000.\nThe Tenant can be reached on `)
     .plant('phone_in', g.phone())
     .add('.\nWitness: ')
@@ -154,7 +167,8 @@ function agreement(g: ReturnType<typeof makeGen>, i: number): Doc {
 function offer(g: ReturnType<typeof makeGen>, i: number): Doc {
   const n = g.name();
   const b = new Builder()
-    .add(`${g.pick(SHOPS)} Pvt Ltd\nRef: HR/2026/${g.digits(3)}\nDate: 2 December 2026\n\nDear `)
+    .org(`${g.pick(SHOPS)} Pvt Ltd`)
+    .add(`\nRef: HR/2026/${g.digits(3)}\nDate: 2 December 2026\n\nDear `)
     .plant('name', n)
     .add(',\nWe are pleased to offer you the role of Senior Associate at a CTC of 18,40,000 per year. Please reply to ')
     .plant('email', `${n.split(' ')[0].toLowerCase()}@example.org`)
@@ -205,7 +219,9 @@ function minutes(g: ReturnType<typeof makeGen>, i: number): Doc {
     `${known()} ${g.pick(NEW_LAST)}`,
   ];
   const b = new Builder()
-    .add(`MINUTES OF THE SOCIETY MEETING\nVenue: Clubhouse, ${g.pick(PLACES)}, ${g.pick(CITY)}\nPresent: `)
+    .add('MINUTES OF THE SOCIETY MEETING\nVenue: Clubhouse, ')
+    .org(g.pick(PLACES))
+    .add(`, ${g.pick(CITY)}\nPresent: `)
     .plant('name', people[0])
     .add(', ')
     .plant('name', people[1])
@@ -213,8 +229,17 @@ function minutes(g: ReturnType<typeof makeGen>, i: number): Doc {
     .plant('name', people[2])
     .add(`.\nThe meeting was chaired by `)
     .plant('name', people[3])
-    .add(`. The Annual Maintenance Charges were approved. Parking near ${g.pick(PLACES)} and ${g.pick(PLACES)} was discussed.\n`)
-    .add(`The next meeting is at ${g.pick(PLACES)} Sports Club on Monday. Quotes from ${g.pick(PLACES)} Interiors and ${g.pick(SHOPS)} were noted.\n`);
+    .add('. The Annual Maintenance Charges were approved. Parking near ')
+    .org(g.pick(PLACES))
+    .add(' and ')
+    .org(g.pick(PLACES))
+    .add(' was discussed.\nThe next meeting is at ')
+    .org(`${g.pick(PLACES)} Sports Club`)
+    .add(' on Monday. Quotes from ')
+    .org(`${g.pick(PLACES)} Interiors`)
+    .add(' and ')
+    .org(g.pick(SHOPS))
+    .add(' were noted.\n');
   return { id: `minutes-${i}`, text: b.text, planted: b.planted };
 }
 
@@ -253,7 +278,8 @@ function letter(g: ReturnType<typeof makeGen>, i: number): Doc {
     `${house}, ${building},\nNear ${street}, ${pin}`,
   ];
   const b = new Builder()
-    .add(`${g.pick(SHOPS)} Couriers\nConsignment note\nDate: 4 December 2026\nOrder no ${decoyPin}\nTo,\n`)
+    .org(`${g.pick(SHOPS)} Couriers`)
+    .add(`\nConsignment note\nDate: 4 December 2026\nOrder no ${decoyPin}\nTo,\n`)
     .plant('name', g.name())
     .add('\n')
     .plant('address', blocks[i % 3])
