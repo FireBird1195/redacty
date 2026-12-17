@@ -1,0 +1,44 @@
+{
+  "dev": {
+    "recall": 0.9987,
+    "precision": 1,
+    "recallByKind": {
+      "person": 0.9941,
+      "company": 1,
+      "id": 1,
+      "dob": 1,
+      "address": 1,
+      "contact": 1,
+      "account": 1,
+      "medical": 1
+    }
+  },
+  "heldout": {
+    "recall": 1,
+    "precision": 0.9804,
+    "recallByKind": {
+      "person": 1,
+      "company": 1,
+      "id": 1,
+      "dob": 1,
+      "address": 1,
+      "contact": 1,
+      "account": 1,
+      "medical": 1
+    }
+  },
+  "blind": {
+    "recall": 0.8636,
+    "precision": 0.9762,
+    "recallByKind": {
+      "person": 0.9909,
+      "company": 1,
+      "id": 0.75,
+      "dob": 1,
+      "address": 0.8,
+      "contact": 1,
+      "account": 0.525,
+      "medical": 0.3333
+    }
+  }
+}
