@@ -1,7 +1,8 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Icon } from '../Icon';
 import { gesture } from '../gesture';
-import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedRect, type Point } from '../../geometry/coords';
+import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedPoint, toUnrotatedRect, type Point } from '../../geometry/coords';
+import { nearestWord, selectionRects, wordAt, type SelectableWord } from '../../geometry/textSelect';
 import { adjustRect, type Handle } from '../../geometry/adjust';
 import type { PageInfo } from '../../types/pdf';
 import type { NormalizedRect, RedactionRect } from '../../types/redaction';
@@ -18,6 +19,10 @@ interface Props {
   /** Image areas whose text hasn't been read, shown so users know to check them. */
   imageRegions?: NormalizedRect[];
   onAdd: (rect: NormalizedRect) => void;
+  /** Select mode: the page's words, for redacting text by dragging across it. */
+  loadWords?: () => Promise<SelectableWord[]>;
+  /** Several boxes at once (a text selection), as one undo step. */
+  onAddMany?: (rects: NormalizedRect[]) => void;
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
   /** Tapping a dashed suggestion on the page redacts it. */
@@ -45,13 +50,32 @@ const MIN_BOX_CSS_PX = 4;
  * usual, and a drag that starts sideways (across a line of text) draws a box.
  * Once a drag has started sideways it can go down too, to cover a block.
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onAddMany, loadWords, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
   // Move/resize in progress: which box, which handle, where it started.
   const drag = useRef<{ id: string; handle: Handle; from: Point; rect: NormalizedRect; pointerId: number } | null>(null);
   const [dragRect, setDragRect] = useState<{ id: string; rect: NormalizedRect } | null>(null);
+
+  // Select mode: dragging across text redacts it, like selecting text to copy.
+  const [words, setWords] = useState<SelectableWord[] | null>(null);
+  const textDrag = useRef<{ anchor: number; pointerId: number; x: number; y: number; moved: boolean } | null>(null);
+  const [textSel, setTextSel] = useState<NormalizedRect[] | null>(null);
+  const [overText, setOverText] = useState(false);
+  useEffect(() => {
+    if (drawMode || !loadWords) return;
+    let live = true;
+    loadWords().then(
+      (w) => live && setWords(w),
+      () => live && setWords([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [drawMode, loadWords]);
+  /** The pointer in stored (unrotated) page space, where the words are. */
+  const storedPoint = (e: PointerEvent<HTMLElement>) => toUnrotatedPoint(pointFrom(e), page.rotation);
   function beginDrag(e: PointerEvent<HTMLElement>, id: string, handle: Handle, displayed: NormalizedRect) {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -105,7 +129,8 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   }
 
   function handleDown(e: PointerEvent<HTMLDivElement>) {
-    if (!drawMode || e.button !== 0 || e.target !== layer.current || gesture.pinching) return;
+    if (!drawMode) return beginTextSelect(e);
+    if (e.button !== 0 || e.target !== layer.current || gesture.pinching) return;
     e.preventDefault();
     // Keep receiving moves even if the finger/mouse leaves the page mid-drag.
     try {
@@ -118,6 +143,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   }
 
   function handleMove(e: PointerEvent<HTMLDivElement>) {
+    if (!drawMode) return moveTextSelect(e);
     if (!start.current) return;
     // A second finger came down: this is a pinch, not a box.
     if (gesture.pinching) return handleCancel();
@@ -125,6 +151,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   }
 
   function handleUp(e: PointerEvent<HTMLDivElement>) {
+    if (!drawMode) return endTextSelect(e);
     if (!start.current) return;
     if (gesture.pinching) return handleCancel();
     const displayed = rectFromPoints(start.current, pointFrom(e));
@@ -142,18 +169,77 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   function handleCancel() {
     start.current = null;
     setDraft(null);
+    textDrag.current = null;
+    setTextSel(null);
+  }
+
+  function beginTextSelect(e: PointerEvent<HTMLDivElement>) {
+    // A drag may start on a suggestion's outline too (it sits on top of text).
+    const onSuggestion = (e.target as HTMLElement).dataset.testid === 'suggestion-outline';
+    if (e.button !== 0 || (e.target !== layer.current && !onSuggestion) || !words?.length || gesture.pinching) return;
+    // On a touch screen a finger on text still scrolls the page; only a mouse or pen selects.
+    if (e.pointerType === 'touch') return;
+    const anchor = wordAt(words, storedPoint(e));
+    if (anchor === null) return;
+    if (!onSuggestion) e.preventDefault();
+    textDrag.current = { anchor, pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    setTextSel(null);
+  }
+
+  /** Words from where the drag started to where it is now, or null for a press that hasn't moved off its word. */
+  function textRange(e: PointerEvent<HTMLDivElement>): NormalizedRect[] | null {
+    const t = textDrag.current;
+    if (!t || !words) return null;
+    const focus = nearestWord(words, storedPoint(e));
+    if (focus === null) return null;
+    return selectionRects(words, t.anchor, focus);
+  }
+
+  function moveTextSelect(e: PointerEvent<HTMLDivElement>) {
+    const t = textDrag.current;
+    if (!t) {
+      // Show a text cursor over words, so people can tell they can select them.
+      if (words?.length && e.pointerType !== 'touch') setOverText(e.target === layer.current && wordAt(words, storedPoint(e)) !== null);
+      return;
+    }
+    if (t.pointerId !== e.pointerId) return;
+    if (gesture.pinching) return handleCancel();
+    // A hand wobbles a little during a click; that isn't a selection yet.
+    if (!t.moved && Math.hypot(e.clientX - t.x, e.clientY - t.y) < MIN_BOX_CSS_PX) return;
+    if (!t.moved) {
+      // Captured only now, so a plain click on a suggestion still reaches it.
+      try {
+        layer.current!.setPointerCapture(e.pointerId);
+      } catch {
+        /* selecting still works without capture */
+      }
+    }
+    t.moved = true;
+    setTextSel(textRange(e));
+  }
+
+  function endTextSelect(e: PointerEvent<HTMLDivElement>) {
+    const t = textDrag.current;
+    if (!t || t.pointerId !== e.pointerId) return;
+    // Only a real drag redacts: a plain click on text does what a click on the page always did.
+    const rects = t.moved ? textRange(e) : null;
+    handleCancel();
+    if (!rects?.length) return;
+    onSelect(null);
+    onAddMany?.(rects.map(clampRect));
   }
 
   return (
     <div
       ref={layer}
       data-testid={`redaction-layer-${page.index + 1}`}
-      className={['absolute inset-0 z-10 select-none', drawMode ? 'cursor-crosshair' : ''].join(' ')}
+      className={['absolute inset-0 z-10 select-none', drawMode ? 'cursor-crosshair' : overText || textSel ? 'cursor-text' : ''].join(' ')}
       style={{ touchAction: drawMode ? 'pan-y' : 'auto' }}
       onPointerDown={handleDown}
       onPointerMove={handleMove}
       onPointerUp={handleUp}
       onPointerCancel={handleCancel}
+      onPointerLeave={() => setOverText(false)}
       onClick={(e) => {
         if (!drawMode && e.target === layer.current) onSelect(null);
       }}
@@ -183,7 +269,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               title={`${CATEGORY_LABELS[c.category]}: tap to redact`}
               aria-label={`Redact suggested ${CATEGORY_LABELS[c.category]} on page ${page.index + 1}`}
               // Tapping a suggestion is the user's explicit choice to redact it.
-              onPointerDown={(e) => e.stopPropagation()}
+              // In Select mode a press can also start selecting the text under it.
+              onPointerDown={(e) => {
+                if (drawMode) e.stopPropagation();
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 onAcceptSuggestion?.(c);
@@ -284,6 +373,17 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               </button>
             )}
           </div>
+        );
+      })}
+      {textSel?.map((r, i) => {
+        const d = toDisplayedRect(r, page.rotation);
+        return (
+          <div
+            key={`sel-${i}`}
+            data-testid="text-selection"
+            className="pointer-events-none absolute border border-stamp bg-black/35"
+            style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
+          />
         );
       })}
       {draft && (() => {
