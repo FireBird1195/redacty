@@ -15,6 +15,8 @@ import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
 import { RedactionLayer } from './RedactionLayer';
+import { extractPageText } from '../../pdf/text';
+import { pageWords, type SelectableWord } from '../../geometry/textSelect';
 import { DrawHint } from './DrawHint';
 import { markHintLearned } from '../drawHintSeen';
 import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
@@ -128,6 +130,9 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   // Automatic suggestions. A suggestion counts as accepted while any box made
   // from it exists, so undo/redo and deleting boxes keep the panel in sync.
   const scan = useScan(proxy);
+  // Select mode redacts text dragged across. Each page's words are read once,
+  // the first time that page is shown in Select mode, and kept for this file.
+  const wordsOf = useMemo(() => wordLoaders(proxy), [proxy]);
   const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   // The finding the user just jumped to pulses so it's easy to spot.
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -657,7 +662,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
         ].join(' ')}
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
-          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Click boxes to select, move and resize them" icon="pointer">
+          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Drag across text to redact it, or click a box to move or resize it" icon="pointer">
             Select
           </SegmentButton>
           <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw">
@@ -856,6 +861,11 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
                             markHintLearned();
                             edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } });
                           }}
+                          loadWords={wordsOf(page.index)}
+                          onAddMany={(rects) => {
+                            markHintLearned();
+                            edit({ type: 'addMany', rects: rects.map((rect) => ({ id: newId(), page: page.index, rect, source: 'manual' })) });
+                          }}
                           onSelect={(id) => edit({ type: 'select', id })}
                           onDelete={(id) => edit({ type: 'delete', id })}
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
@@ -1050,6 +1060,20 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
       )}
     </div>
   );
+}
+
+/** One stable loader per page, each reading that page's words at most once. */
+function wordLoaders(proxy: OpenedPdf['proxy']) {
+  const loaders = new Map<number, () => Promise<SelectableWord[]>>();
+  return (index: number) => {
+    let load = loaders.get(index);
+    if (!load) {
+      let words: Promise<SelectableWord[]> | null = null;
+      load = () => (words ??= extractPageText(proxy, index).then((t) => pageWords(t.runs, t.view)));
+      loaders.set(index, load);
+    }
+    return load;
+  };
 }
 
 function ToolbarButton(props: { icon: IconName; label: string; disabled?: boolean; onClick: () => void; small?: boolean }) {
