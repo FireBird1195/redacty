@@ -8,5 +8,8 @@
     "directory": "./dist",
     // Wrong addresses get dist/404.html, with a real 404 status.
     "not_found_handling": "404-page"
-  }
+  },
+  // Lets Cloudflare build a preview site for each pull request. Empty on
+  // purpose: a preview is the same static files, with nothing extra.
+  "previews": {}
 }
