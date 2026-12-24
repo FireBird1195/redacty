@@ -7,8 +7,8 @@
     "postinstall": "node scripts/copy-runtime-assets.mjs",
     "predev": "node scripts/copy-runtime-assets.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/copy-runtime-assets.mjs",
-    "build": "tsc -b && vite build",
+    "prebuild": "node scripts/wait-for-tests.mjs && node scripts/copy-runtime-assets.mjs",
+    "build": "tsc -b && vite build && vite build --ssr src/prerender.tsx --outDir node_modules/.tmp/prerender && node scripts/prerender.mjs",
     "preview": "vite preview",
     "lint": "oxlint",
     "typecheck": "tsc -b",
@@ -17,6 +17,7 @@
     "test:e2e": "npm run build && playwright test",
     "fixtures": "node scripts/make-fixtures.ts",
     "sample": "node scripts/make-sample.ts",
+    "og-image": "node scripts/make-og-image.mjs",
     "score": "vitest run tests/unit/scorecard.test.ts --silent=false",
     "score:smart": "vitest run tests/unit/smartScorecard.test.ts --silent=false"
   },

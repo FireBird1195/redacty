@@ -272,3 +272,51 @@ export function UseIcon({ name, className = '' }: { name: 'loan' | 'home' | 'job
     </svg>
   );
 }
+
+/** The 404 page: a sheet where every single line has been blacked out. */
+export function BlackedOutDrawing({ className = '' }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 240 250" className={className}>
+      <g transform="rotate(3 120 125)">
+        <rect x="35" y="20" width="170" height="212" rx="4" fill="#fff" stroke={INK} strokeWidth="2.5" />
+        {[
+          [36, 74, 14],
+          [64, 138, 10],
+          [82, 122, 10],
+          [100, 132, 10],
+          [118, 96, 10],
+          [144, 138, 10],
+          [162, 116, 10],
+          [180, 130, 10],
+          [198, 62, 10],
+        ].map(([y, w, h]) => (
+          <rect key={y} x="51" y={y} width={w} height={h} fill="#000" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+/** The crash screen: a sheet torn in two, with its one black box split down the middle. */
+export function TornDrawing({ className = '' }: { className?: string }) {
+  const lines = [64, 80, 144, 160, 176, 192];
+  return (
+    <svg aria-hidden viewBox="0 0 240 250" className={className}>
+      <g transform="translate(-9 4) rotate(-5 80 125)">
+        <path d="M35 20H120L112 46L124 72L111 98L125 124L112 150L124 176L112 204L120 232H35z" fill="#fff" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+        <rect x="51" y="36" width="46" height="9" rx="1" fill={INK} />
+        {lines.map((y) => (
+          <rect key={y} x="51" y={y} width="52" height="6" rx="1" fill={LINE} />
+        ))}
+        <path d="M51 104H114L125 124L122 128H51z" fill="#000" />
+      </g>
+      <g transform="translate(11 -2) rotate(6 160 125)">
+        <path d="M120 20H205V232H120L112 204L124 176L112 150L125 124L111 98L124 72L112 46z" fill="#fff" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+        {lines.map((y, i) => (
+          <rect key={y} x="133" y={y} width={i % 2 ? 40 : 56} height="6" rx="1" fill={LINE} />
+        ))}
+        <path d="M114 104H178V128H122L125 124z" fill="#000" />
+      </g>
+    </svg>
+  );
+}

@@ -1,12 +1,22 @@
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { CrashGuard } from './ui/components/CrashGuard';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// The built page already holds the start screen as plain HTML (see
+// scripts/prerender.mjs). This swaps in the working one, in one go, so there
+// is never a moment where the buttons on screen are the ones that do nothing.
+const root = createRoot(document.getElementById('root')!);
+flushSync(() =>
+  root.render(
+    <StrictMode>
+      <CrashGuard>
+        <App />
+      </CrashGuard>
+    </StrictMode>,
+  ),
 );
 
 // The start screen shows first; then, while the user picks a file, the editor,
