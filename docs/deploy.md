@@ -28,6 +28,22 @@ same way (https://developers.cloudflare.com/workers/static-assets/headers/). Use
 deploy command `npx wrangler deploy`, variable `NODE_VERSION` = `24`, and leave Cloudflare Access off (it would
 put a sign-in in front of the public site). Checked with `npx wrangler deploy --dry-run`: 248 files, no bindings.
 
+### Deploys wait for the tests
+
+In Cloudflare's **Workers** build of `main`, `npm run build` first runs `scripts/wait-for-tests.mjs`. It waits until
+GitHub's tests have passed for that exact commit, then builds. If they fail or don't finish in 15 minutes, the build
+stops and the live site stays as it was. Once a re-run passes, press **Retry build** in Cloudflare. A deploy therefore
+takes about 8 minutes instead of 1. Two things to know:
+
+- It works only if the build command is `npm run build`. It does nothing on Pages.
+- CI reports the result by pointing `refs/ci/passed` or `refs/ci/failed` at the commit.
+
+### Wrong addresses, search and link previews
+
+`wrangler.jsonc` sends wrong addresses to `dist/404.html`. The build also writes the start screen into `index.html` as
+plain HTML, plus `robots.txt` and `sitemap.xml`. If the site moves to its own domain, change `url` in `src/brand.ts`
+and rebuild. After changing the look or headline, run `npm run og-image` to redraw the link preview picture.
+
 After deploying, check:
 
 - https://securityheaders.com with your URL: expect CSP (with `frame-ancestors`), HSTS, X-Content-Type-Options, Referrer-Policy and more.

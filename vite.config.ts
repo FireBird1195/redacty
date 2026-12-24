@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
+import { BRAND } from './src/brand.ts';
 
 /**
  * Content Security Policy: the browser-enforced version of "your file never
@@ -76,7 +77,23 @@ export const HEADERS_FILE = `/*
   Cache-Control: public, max-age=31536000, immutable
 `;
 
-export default defineConfig({
+/** Puts the site's full address where search engines and link previews need it. */
+function siteAddress(): Plugin {
+  return {
+    name: 'redacty-site-address',
+    transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', BRAND.url),
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\n\nSitemap: ${BRAND.url}sitemap.xml\n` });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sitemap.xml',
+        source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${BRAND.url}</loc></url>\n</urlset>\n`,
+      });
+    },
+  };
+}
+
+export default defineConfig(({ isSsrBuild }) => ({
   // Relative base so the same build works at a domain root or a sub-path
   // (e.g. username.github.io/redacty/) without reconfiguration.
   base: './',
@@ -87,12 +104,14 @@ export default defineConfig({
   // and tests behave the same.
   server: { headers: ISOLATION_HEADERS },
   preview: { headers: ISOLATION_HEADERS },
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [react(), tailwindcss(), siteAddress(), contentSecurityPolicy()],
   build: {
+    // The second, build-time-only pass (src/prerender.tsx) needs no public files.
+    copyPublicDir: !isSsrBuild,
     // Keep the source maps out of production; they are not needed by users.
     sourcemap: false,
     // Never inline fonts as data: URLs; the security policy only allows
     // fonts from our own site.
     assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
   },
-});
+}));

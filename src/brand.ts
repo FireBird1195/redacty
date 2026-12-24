@@ -4,6 +4,8 @@
  */
 export const BRAND = {
   name: 'Redacty',
+  /** The public address, with the slash. Search engines and link previews need the full address. */
+  url: 'https://redacty.tejaspande1195.workers.dev/',
   /** Who made it, and how to reach them. Shown in the footer. */
   maker: 'Tejas Pande',
   contactEmail: 'tejaspande1195@gmail.com',

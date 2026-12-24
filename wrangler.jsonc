@@ -5,6 +5,8 @@
   "name": "redacty",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    // Wrong addresses get dist/404.html, with a real 404 status.
+    "not_found_handling": "404-page"
   }
 }

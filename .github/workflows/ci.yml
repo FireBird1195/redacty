@@ -25,3 +25,18 @@ jobs:
       - run: npm run test:e2e -- --trace off
         env:
           CI: '1'
+
+  # Tells Cloudflare's build of main whether this commit may go live
+  # (scripts/wait-for-tests.mjs waits for it).
+  report:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: git push --force origin "HEAD:refs/ci/$RESULT"
+        env:
+          RESULT: ${{ needs.test.result == 'success' && 'passed' || 'failed' }}
