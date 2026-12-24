@@ -20,6 +20,12 @@ export interface OpenPdfOptions {
   fileName: string;
   password?: string;
   maxPages?: number;
+  /**
+   * Overrides the 50 MB limit, which is for files people open. A finished
+   * export is reopened with no limit here: it is all page images, so it can be
+   * far bigger than the original, and the export's own memory budget caps it.
+   */
+  maxBytes?: number;
   signal?: AbortSignal;
   /** Work out the file's fingerprint (opt-in). Only "Remember my boxes" needs it. */
   fingerprint?: boolean;
@@ -52,7 +58,7 @@ function toLoadError(err: unknown): LoadError {
  * the bytes come from the user's File, and PDF.js reads them in a worker.
  */
 export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions): Promise<OpenedPdf> {
-  validatePdfBytes(bytes);
+  validatePdfBytes(bytes, options.maxBytes);
   if (options.signal?.aborted) throw new LoadError('cancelled');
 
   // PDF.js transfers the buffer to its worker (which empties ours), so we

@@ -3,7 +3,7 @@
  * running out of memory, and limit the damage a hostile PDF can do.
  * Values agreed in the Phase 1 spec, section 12.
  */
-export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB, for files people open (not finished exports)
 export const MAX_PAGES = 100;
 
 /**

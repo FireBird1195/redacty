@@ -4,6 +4,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
+import { downloadOutput, exportAndPreview } from './exportHelpers.ts';
 import { expectPageRendered, openFixture } from './helpers.ts';
 
 test('export says what the new file loses and lets you rename it', async ({ page }) => {
@@ -112,4 +113,22 @@ test('an export too big for the device stops cleanly with advice, and makes no f
   await expect(dialog).toContainText('too big to export on this device', { timeout: 30_000 });
   await expect(dialog).toContainText('96 MB by page 2');
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
+});
+
+test('a finished file over 50 MB still exports, previews and downloads', async ({ page }) => {
+  // The 50 MB limit is for files people open. Page images are padded to 60 MB
+  // here, on a device with room for them.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+      real.call(this, (blob) => cb(blob && type === 'image/jpeg' ? new Blob([blob, new Uint8Array(60 * 1024 * 1024)], { type }) : blob), type, quality);
+    };
+  });
+  await openFixture(page, '01-one-page-text.pdf');
+  await expectPageRendered(page, 1);
+  await exportAndPreview(page);
+  await expect(page.getByTestId('preview-page-1').getByTestId('page-1')).toHaveAttribute('data-status', 'done', { timeout: 15_000 });
+  const { bytes } = await downloadOutput(page);
+  expect(bytes.length).toBeGreaterThan(60 * 1024 * 1024);
 });
