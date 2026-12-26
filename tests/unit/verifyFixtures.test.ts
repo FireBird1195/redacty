@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openPdf } from '../../src/pdf/load';
 import { verifyOutput } from '../../src/export/verify';
+import { addImagePage, createOutputDocument, saveOutput } from '../../src/export/build';
+import { MAX_FILE_BYTES } from '../../src/lib/limits';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
 
@@ -66,5 +68,25 @@ describe('cancelling during the final check', () => {
     for (const n of [1, 2, 3, 4, 5, 50, total - 1, total]) {
       await expect(verifyOutput(bytes, pages, sourcePages, cancelAfter(n).signal), `Cancel at look ${n}`).rejects.toMatchObject({ name: 'AbortError' });
     }
+  });
+});
+
+describe('a finished file bigger than the 50 MB limit for opened files', () => {
+  it('is still checked and passes', async () => {
+    // One page whose image is padded past the limit.
+    const jpeg = fixture('25-card-photo-sideways.jpg');
+    const big = new Uint8Array(MAX_FILE_BYTES + 1024 * 1024);
+    big.set(jpeg);
+    const out = await createOutputDocument();
+    await addImagePage(out, big, 595, 842);
+    const bytes = await saveOutput(out);
+    expect(bytes.length).toBeGreaterThan(MAX_FILE_BYTES);
+
+    const result = await verifyOutput(bytes, [{ index: 0, rotation: 0 }], [{ index: 0, widthPt: 595, heightPt: 842, rotation: 0 }]);
+    expect(result.checks.filter((c) => !c.passed)).toEqual([]);
+    expect(result.passed).toBe(true);
+
+    // The limit still holds for files people open.
+    await expect(openPdf(bytes, { fileName: 'big.pdf' })).rejects.toMatchObject({ kind: 'too-large' });
   });
 });

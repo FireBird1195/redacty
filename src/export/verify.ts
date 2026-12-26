@@ -50,7 +50,7 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
   };
   let opened;
   try {
-    opened = await openPdf(bytes, { fileName: 'output.pdf', signal });
+    opened = await openPdf(bytes, { fileName: 'output.pdf', signal, maxBytes: Infinity });
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: true });
   } catch (err) {
     stopIfCancelled(); // a cancel is a cancel, not a failed check

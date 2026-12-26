@@ -40,7 +40,7 @@ export function OutputPreview({ result, onBack, onHome }: Props) {
   useEffect(() => {
     let live = true;
     let opened: OpenedPdf | null = null;
-    openPdf(result.bytes, { fileName: result.fileName }).then(
+    openPdf(result.bytes, { fileName: result.fileName, maxBytes: Infinity }).then(
       (d) => {
         opened = d;
         if (live) setDoc(d);
