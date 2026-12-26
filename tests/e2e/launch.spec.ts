@@ -80,7 +80,9 @@ test('if the editor cannot load, a crash screen shows and starting again works',
   await scan(page, 'The crash screen');
 
   await page.unroute(/assets\/Viewer.*\.js/);
-  await crash.getByRole('button', { name: 'Start again' }).click();
+  // The button reloads the page. Wait for that to finish: the start screen is
+  // in the page's HTML, so it shows before the app can take a file.
+  await Promise.all([page.waitForEvent('load'), crash.getByRole('button', { name: 'Start again' }).click()]);
   await expect(crash).toHaveCount(0);
   await page.getByTestId('file-input').setInputFiles(fixturePath('05-fake-pii.pdf'));
   await expect(page.getByTestId('page-1')).toHaveAttribute('data-status', 'done', { timeout: 15_000 });
