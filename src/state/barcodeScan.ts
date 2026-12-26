@@ -1,9 +1,4 @@
-import { useEffect, useState } from 'react';
-import { findBarcodesOnPage } from '../detect/barcodes';
-import { backgroundTurn } from './backgroundGate';
-import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { DetectionCandidate } from '../types/detection';
-import type { PageInfo } from '../types/pdf';
 
 /**
  * done: every page checked. partial: some pages couldn't be checked (named in
@@ -40,27 +35,4 @@ export async function scanEveryPage(
   if (opts.cancelled?.()) return null;
   if (failedPages.length === 0) return { status: 'done', found };
   return { status: failedPages.length === total ? 'error' : 'partial', found, failedPages };
-}
-
-/**
- * Looks for QR codes and barcodes after the text check finishes, so text
- * suggestions show up first. Each page is rendered and read on this device.
- */
-export function useBarcodeScan(proxy: PDFDocumentProxy, pages: PageInfo[], start: boolean): BarcodeScanState {
-  const [state, setState] = useState<BarcodeScanState>({ status: 'waiting' });
-  useEffect(() => {
-    if (!start) return;
-    let cancelled = false;
-    void scanEveryPage(pages.length, (i) => findBarcodesOnPage(proxy, pages[i]), {
-      cancelled: () => cancelled,
-      waitTurn: backgroundTurn,
-      onProgress: (done, found) => setState({ status: 'scanning', done, total: pages.length, found }),
-    }).then((result) => {
-      if (result) setState(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [proxy, pages, start]);
-  return state;
 }

@@ -19,6 +19,8 @@ interface Props {
   onGo: (page: number) => void;
   /** Lay the pages out side by side, scrolling sideways. */
   row?: boolean;
+  /** Inside another list that scrolls (the previews panel), so no scrolling of its own. */
+  inline?: boolean;
 }
 
 /**
@@ -26,10 +28,11 @@ interface Props {
  * you can see at a glance which pages are done; removed pages are faded.
  * Thumbnails render lazily like full pages, so 100 pages stay cheap.
  */
-export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = false }: Props) {
+export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = false, inline = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} className={row ? 'relative h-full overflow-x-auto px-3 py-2' : 'relative h-full overflow-y-auto p-3'} data-testid={row ? 'thumbnail-row' : 'thumbnails'}>
+    <div ref={root} className={row ? 'relative h-full overflow-x-auto px-3 py-2' : inline ? 'relative py-1' : 'relative h-full overflow-y-auto p-3'} data-testid={row ? 'thumbnail-row' : 'thumbnails'}>
       <ol className={row ? 'flex w-max flex-row items-end gap-2' : 'flex flex-col items-center gap-3'}>
         {pages.map((page) => {
           const size = displayedSizePt(page);
@@ -55,7 +58,7 @@ export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = 
                     cssWidth={size.width * scale}
                     cssHeight={size.height * scale}
                     scale={scale}
-                    scrollRoot={root}
+                    scrollRoot={inline ? screen : root}
                     thumbnail
                   >
                     {boxes

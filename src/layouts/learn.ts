@@ -6,7 +6,7 @@
  * corrects what was learned from it.
  */
 import { bestMatch, findMarks, fromAnchor, moveNear } from './match';
-import type { Anchor, Example, Layout, LayoutPage, Mark, Match, PageWords, Spot } from './types';
+import type { Anchor, Example, Layout, LayoutPage, Mark, Match, Spot } from './types';
 import { bounds, canBeLabel, covers, gapBetween, midY, overlap, right, sameWord, toArea, toRows, type Area, type Rows, type W } from './words';
 
 /** Enough to recognise a page; more only makes matching slower. */
@@ -44,6 +44,7 @@ function improve(match: Match, ex: Example): Layout {
   const old = match.layout;
   const files = old.files + 1;
   const pages: Record<number, LayoutPage> = { ...old.pages };
+  const touches = (a: Area, b: Area) => overlap(a, b) > 0.3 * Math.min(a.w * a.h, b.w * b.h);
   ex.pages.forEach((page, i) => {
     const before = old.pages[i];
     if (!before) {
@@ -58,7 +59,9 @@ function improve(match: Match, ex: Example): Layout {
       const placed = match.placed.find((p) => p.page === i && p.spotId === s.id);
       if (!placed) return s; // empty in this file: says nothing either way
       const areas = placed.rects.map((r) => toArea(r, page));
-      const now = read.spots.find((n) => !usedNow.has(n) && areas.some((a) => overlap(a, n) > 0.3 * Math.min(a.w * a.h, n.w * n.h)));
+      const now = read.spots.find((n) => !usedNow.has(n) && areas.some((a) => touches(a, n)));
+      const undecided = ex.open?.some((o) => o.page === i && areas.some((a) => touches(a, toArea(o.rect, page))));
+      if (!now && undecided) return s;
       if (!now) return placed.sure ? { ...s, misses: s.misses + 1 } : s;
       usedNow.add(now);
       return {
@@ -125,7 +128,7 @@ function readPage(ex: Example, index: number): ReadPage {
     const areas = f.rects.map((r) => toArea(r, page));
     for (const w of rows.words) if (areas.some((a) => covers(a, w))) personal.add(w);
   }
-  const spots = joinRows(boxes, rows, boxed).map((area, n) => makeSpot(`${ex.id}-${index}-${n}`, area, rows, boxed, personal, page));
+  const spots = joinRows(boxes, rows, boxed).map((area, n) => makeSpot(`${ex.id}-${index}-${n}`, area, rows, boxed, personal));
   return { rows, personal, spots };
 }
 
@@ -154,7 +157,7 @@ function joinRows(boxes: { area: Area; group?: string }[], rows: Rows, boxed: Se
   return out.map((o) => o.area);
 }
 
-function makeSpot(id: string, area: Area, rows: Rows, boxed: Set<W>, personal: Set<W>, _page: PageWords): Spot {
+function makeSpot(id: string, area: Area, rows: Rows, boxed: Set<W>, personal: Set<W>): Spot {
   const inside = rows.rows.map((r) => r.filter((w) => covers(area, w))).filter((r) => r.length > 0);
   const base = { id, ...area, misses: 0 };
   if (inside.length === 0) return { ...base, lines: 0, row0: area.h / 2, below: true, block: true, anchors: anchorsFor(area, area.y + area.h / 2, rows, personal) };

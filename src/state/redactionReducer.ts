@@ -45,6 +45,8 @@ export type RedactionAction =
   | { type: 'addMany'; rects: RedactionRect[] }
   | { type: 'update'; id: string; rect: NormalizedRect }
   | { type: 'delete'; id: string }
+  /** Takes back a batch of boxes ("Undo for all files"), as one step. */
+  | { type: 'removeMany'; ids: string[] }
   | { type: 'clearPage'; page: number }
   | { type: 'clearAll' }
   | { type: 'turnPage'; page: number; by: 90 | -90 }
@@ -98,6 +100,11 @@ export function redactionReducer(state: RedactionState, action: RedactionAction)
     case 'delete': {
       if (!boxes.some((r) => r.id === action.id)) return state;
       return withBoxes(state, boxes.filter((r) => r.id !== action.id));
+    }
+    case 'removeMany': {
+      const gone = new Set(action.ids);
+      const next = boxes.filter((r) => !gone.has(r.id));
+      return next.length === boxes.length ? state : withBoxes(state, next);
     }
     case 'clearPage': {
       const next = boxes.filter((r) => r.page !== action.page);

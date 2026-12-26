@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backgroundTurn, holdBackground } from '../../src/state/backgroundGate';
-import { scanEveryPage } from '../../src/state/useBarcodeScan';
+import { scanEveryPage } from '../../src/state/barcodeScan';
 
 describe('background checks step aside while the person waits on an export', () => {
   it('a page scan waits while held, and goes on once released', async () => {

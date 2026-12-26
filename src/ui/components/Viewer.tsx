@@ -1,15 +1,15 @@
 /**
- * The editor: pages, boxes, suggestions and export, wired together.
+ * The editor for the file on screen: pages, boxes, suggestions and export.
  *
- * Owns the undo history (redactionReducer) and zoom (viewerReducer), runs the
- * text, barcode and OCR scans, and turns accepted suggestions into boxes. The
- * heavy lifting lives elsewhere: detect/ finds things, geometry/ converts
- * coordinates, export/ builds and checks the file. This file is the glue.
+ * The boxes, undo history and suggestions belong to the set of files (Batch),
+ * so they are still there when the person comes back to this file. This
+ * component owns what is only about looking at it: zoom, the page in view,
+ * open panels, and the export of this one file.
  */
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { newId } from '../../lib/newId';
-import { isOpeningExternalApp } from '../../lib/leaveGuard';
-import type { OpenedPdf } from '../../pdf/load';
+import { fingerprintOf, type OpenedPdf } from '../../pdf/load';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
@@ -19,30 +19,19 @@ import { extractPageText } from '../../pdf/text';
 import { pageWords, type SelectableWord } from '../../geometry/textSelect';
 import { DrawHint } from './DrawHint';
 import { markHintLearned } from '../drawHintSeen';
-import { SuggestionsPanel, type CandidateStatus, type OcrState } from './SuggestionsPanel';
-import { ocrDetect, type OcrTarget } from '../../detect/ocrScan';
-import { prepareReader } from '../../ocr/ocr';
-import { useScan } from '../../state/useScan';
-import { useBarcodeScan } from '../../state/useBarcodeScan';
+import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
+import type { Batch } from '../../batch/Batch';
+import type { BatchFile } from '../../batch/types';
+import { acceptedIds, readableImages } from '../../batch/combine';
+import { shownPages } from '../../batch/same';
 import { holdBackground } from '../../state/backgroundGate';
-import { imageCandidates, imagesToRead } from '../../detect/imageCandidates';
-import type { NormalizedRect } from '../../types/redaction';
-import { oneSuggestionPerSpot, withoutDuplicates } from '../../detect/dedupe';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
 import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
 import type { DetectionCandidate } from '../../types/detection';
-import {
-  boxesOnPage,
-  canRedo,
-  canUndo,
-  effectiveRotation,
-  initialRedactionState,
-  NO_EDIT,
-  redactionReducer,
-} from '../../state/redactionReducer';
+import { boxesOnPage, canRedo, canUndo, NO_EDIT, type RedactionAction } from '../../state/redactionReducer';
 import { RememberSetting } from './RememberSetting';
-import { loadWork, purgeExpired, rememberEnabled, saveWork, type SavedWork } from '../../state/rememberBoxes';
+import { loadWork, purgeExpired, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
 import { ReviewCarousel } from './ReviewCarousel';
 import { gesture } from '../gesture';
@@ -52,19 +41,50 @@ import { Icon, type IconName } from '../Icon';
 import { Wordmark } from '../brand/Wordmark';
 
 interface Props {
+  batch: Batch;
+  file: BatchFile;
   doc: OpenedPdf;
-  /** The file was a photo or Word file, made into a PDF on this device. */
-  convertedFrom?: 'photo' | 'word';
-  onClose: () => void;
+  /** "Remember my boxes" is on. */
+  remember: boolean;
+  onRemember: (on: boolean) => void;
+  /** Asks first if there is work to lose. */
+  onClose: (saved?: boolean) => void;
   onPrivacy: () => void;
+  /** Redact everything suggested here (with several files, it may ask about the rest). */
+  onRedactAll: () => void;
+  /** The file was just unlocked: its pages come into focus. */
+  reveal: boolean;
+  /** Only with several files. */
+  files?: FilesControls;
+  /** The Saved Layouts tool. */
+  layouts: ReactNode;
 }
 
-type Confirm = 'clearAll' | 'close' | null;
+/** What the editor needs to know about the other files. */
+export interface FilesControls {
+  open: boolean;
+  onToggle: () => void;
+  /** Where this file's pages go, in the previews panel. */
+  slot: HTMLElement | null;
+  /** The arrows and messages over the pages. */
+  stage: ReactNode;
+  /** Phones: opens the row of files. */
+  pill: ReactNode;
+  /** The download menu; "This file" opens this editor's own export. */
+  download: (thisFile: () => void) => ReactNode;
+  /** The name suggested for this file's redacted copy. */
+  outputName: string;
+  /** What comes after downloading this one. */
+  next: { label: string; onNext: () => void };
+}
+
 type Sheet = 'findings' | 'review' | 'pages' | null;
 
 /** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
 const MAX_FIT_WIDTH = 880;
 const SIDE_PADDING = 16;
+/** Room beside the page for the arrows to the other files. */
+const ARROW_PADDING = 72;
 
 /**
  * Scrollable, zoomable column of pages.
@@ -73,14 +93,19 @@ const SIDE_PADDING = 16;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
+export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, files, layouts }: Props) {
   const { info, proxy } = doc;
-  const [viewer, dispatch] = useReducer(viewerReducer, { ...initialViewerState, pageCount: info.pageCount });
+  const [viewer, dispatch] = useReducer(viewerReducer, null, () => {
+    const { page, zoom } = batch.viewOf(file.id);
+    return { ...initialViewerState, pageCount: info.pageCount, currentPage: page, zoom };
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const scrollingToPage = useRef(false);
-  const [redactions, edit] = useReducer(redactionReducer, initialRedactionState);
+  const { redactions, reading } = file;
+  const { scan, barcodes, ocr } = reading;
+  const edit = (action: RedactionAction) => batch.edit(file.id, action);
   // Everyone starts in draw mode. Phones never leave it (there is no Select
   // switch there): a swipe up or down still scrolls, a sideways drag draws,
   // and a tap on a box selects it. Larger screens can switch to Select.
@@ -89,13 +114,14 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   // "Remember my boxes" (opt-in): offer to bring back earlier work on this file.
-  const [remember, setRemember] = useState(() => rememberEnabled());
   const [savedWork, setSavedWork] = useState<SavedWork | null>(() => {
     purgeExpired();
-    return rememberEnabled() && info.fingerprint ? loadWork(info.fingerprint, info.pageCount) : null;
+    // Coming back to a file in the set: its boxes are still here.
+    if (redactions.past.length > 0) return null;
+    return remember && info.fingerprint ? loadWork(info.fingerprint, info.pageCount) : null;
   });
   // The fingerprint is only worked out when Remember is on. If it's switched
   // on after opening, work it out from the open file now.
@@ -105,7 +131,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     let live = true;
     void doc.proxy
       .getData()
-      .then((bytes) => import('../../pdf/load').then((m) => m.fingerprintOf(bytes)))
+      .then(fingerprintOf)
       .then((fp) => live && setFingerprint(fp));
     return () => {
       live = false;
@@ -120,142 +146,26 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
   // own rotation. Boxes are stored unrotated, so turning never moves them
   // relative to the content underneath.
   const pageEdits = redactions.present.pages;
-  const pages = useMemo(
-    () => info.pages.map((p) => ({ ...p, rotation: effectiveRotation(p.rotation, pageEdits[p.index] ?? NO_EDIT) })),
-    [info.pages, pageEdits],
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => shownPages(file), [info.pages, pageEdits]);
   const isRemoved = (i: number) => (pageEdits[i] ?? NO_EDIT).removed;
   const keptPages = pages.filter((p) => !isRemoved(p.index));
 
-  // Automatic suggestions. A suggestion counts as accepted while any box made
-  // from it exists, so undo/redo and deleting boxes keep the panel in sync.
-  const scan = useScan(proxy);
   // Select mode redacts text dragged across. Each page's words are read once,
   // the first time that page is shown in Select mode, and kept for this file.
   const wordsOf = useMemo(() => wordLoaders(proxy), [proxy]);
-  const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   // The finding the user just jumped to pulses so it's easy to spot.
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const highlightTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(highlightTimer.current), []);
-  const acceptedIds = new Set(redactions.present.boxes.flatMap((b) => (b.detectionId ? [b.detectionId] : [])));
+  // A suggestion counts as accepted while any box made from it exists, so
+  // undo/redo and deleting boxes keep the panel in sync.
+  const accepted = acceptedIds(file);
   const statusOf = (c: DetectionCandidate): CandidateStatus =>
-    acceptedIds.has(c.id) ? 'accepted' : rejected.has(c.id) ? 'rejected' : 'pending';
-  const [ocr, setOcr] = useState<OcrState>({ status: 'idle' });
-  const [ocrCandidates, setOcrCandidates] = useState<DetectionCandidate[]>([]);
-  const barcodes = useBarcodeScan(proxy, info.pages, scan.status === 'done');
-  const barcodeCandidates = barcodes.status === 'waiting' ? [] : barcodes.found;
-  const candidates =
-    scan.status === 'done'
-      ? oneSuggestionPerSpot([
-          ...scan.result.candidates,
-          ...barcodeCandidates,
-          ...ocrCandidates,
-          ...(barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error'
-            ? imageCandidates(scan.result.pageText, scan.result.imageRegions, barcodeCandidates, scan.result.textOverImage)
-            : []),
-        ])
-      : [];
-  const readableImages = (pageIndex: number): NormalizedRect[] =>
-    scan.status === 'done' ? imagesToRead(scan.result.imageRegions, scan.result.textOverImage, pageIndex) : [];
+    accepted.has(c.id) ? 'accepted' : file.rejected.has(c.id) ? 'rejected' : 'pending';
+  const candidates = batch.suggestions(file).list;
   const uncheckedImages = (pageIndex: number) =>
-    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text' ? readableImages(pageIndex) : [];
-
-  // Latest finds, for de-duplicating results that arrive after an await.
-  const known = useRef<DetectionCandidate[]>([]);
-  useEffect(() => {
-    known.current = candidates;
-  });
-
-  /**
-   * Reads text inside images. Runs by itself once the quick text check is done
-   * (only for pages that are scans or have images). `deep` is the "Missed
-   * something?" pass: every page, read as a picture, in the engine's sparse
-   * mode that suits cards and forms. Anything already listed is skipped.
-   */
-  // Closing the file stops any reading still in progress (between pages).
-  const ocrAbort = useRef<AbortController | null>(null);
-  useEffect(() => () => ocrAbort.current?.abort(), []);
-
-  async function runOcr(deep = false) {
-    if (scan.status !== 'done') return;
-    const targets: OcrTarget[] = [];
-    scan.result.pageText.forEach((status, i) => {
-      // Pages as turned by the person, so turning a sideways scan upright helps the reader.
-      if (deep || status !== 'has-text') targets.push({ page: pages[i] });
-      else {
-        const regions = readableImages(i);
-        if (regions.length) targets.push({ page: pages[i], regions });
-      }
-    });
-    if (targets.length === 0) return;
-    const areas = targets.reduce((n, t) => n + (t.regions?.length ?? 1), 0);
-    ocrAbort.current?.abort();
-    const controller = new AbortController();
-    ocrAbort.current = controller;
-    try {
-      const total = targets.length;
-      setOcr({ status: 'running', done: 0, total, loadingEngine: true, deep });
-      await prepareReader((loaded, size) => {
-        if (!controller.signal.aborted) setOcr({ status: 'running', done: 0, total, loadingEngine: true, deep, download: { loaded, total: size } });
-      });
-      // Each page's finds are shown as soon as it's read, so the person can
-      // start reviewing while the rest is read. The estimate of time left is
-      // only shown once a page has actually been timed.
-      const started = performance.now();
-      let added = 0;
-      let latest = { done: 0, within: 0 };
-      const estimate = () => {
-        const progressed = latest.done + latest.within;
-        if (progressed < 0.5) return undefined;
-        const elapsed = (performance.now() - started) / 1000;
-        return Math.max(1, Math.round((elapsed / progressed) * (total - progressed)));
-      };
-      const show = () =>
-        setOcr({ status: 'running', done: latest.done, total, loadingEngine: false, deep, within: latest.within, secondsLeft: estimate(), foundSoFar: added });
-      await ocrDetect(proxy, targets, {
-        deep,
-        signal: controller.signal,
-        onProgress: (done, _total, within = 0) => {
-          if (controller.signal.aborted) return;
-          latest = { done, within };
-          show();
-        },
-        onPage: (pageFound) => {
-          if (controller.signal.aborted) return;
-          // Whole-image suggestions are left out of the comparison: the details
-          // found inside an image are what replaces them.
-          const fresh = withoutDuplicates(pageFound, known.current.filter((c) => c.category !== 'image'));
-          if (fresh.length === 0) return;
-          added += fresh.length;
-          known.current = [...known.current, ...fresh];
-          setOcrCandidates((prev) => [...prev, ...fresh]);
-          show();
-        },
-      });
-      if (controller.signal.aborted) return; // a newer pass took over; it reports its own result
-      setOcr({ status: 'done', found: added, areas, deep });
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const message = err instanceof Error ? err.message : 'unknown error';
-      // A reader that never downloaded can't load offline; say that plainly.
-      const offline = !navigator.onLine || /fetch|network|import/i.test(message);
-      setOcr({ status: 'error', message, offline, deep });
-    }
-  }
-
-  // The first image pass starts on its own, after the text check and the QR
-  // code check, so the person doesn't have to ask (and doesn't box by hand
-  // what the reader would have found).
-  const autoOcrStarted = useRef(false);
-  const barcodesSettled = barcodes.status === 'done' || barcodes.status === 'partial' || barcodes.status === 'error';
-  useEffect(() => {
-    if (autoOcrStarted.current || scan.status !== 'done' || !barcodesSettled) return;
-    autoOcrStarted.current = true;
-    void runOcr();
-    // runOcr reads the latest scan through its closure; it should only fire once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan.status, barcodesSettled]);
+    scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text' ? readableImages(reading, pageIndex) : [];
 
   const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
 
@@ -329,20 +239,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     }
   }, [redactions]);
 
-  function accept(list: DetectionCandidate[]) {
-    // One undo step for the whole batch.
-    edit({
-      type: 'addMany',
-      rects: list.flatMap((c) =>
-        c.rects.map((rect) => ({ id: newId(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })),
-      ),
-    });
-    setRejected((prev) => {
-      const next = new Set(prev);
-      list.forEach((c) => next.delete(c.id));
-      return next;
-    });
-  }
+  const accept = (list: DetectionCandidate[]) => batch.accept(file.id, list);
+  const reject = (c: DetectionCandidate) => batch.reject(file.id, c);
 
   /** Scrolls to a finding (its outline, or its box once marked) and outlines it for a moment. */
   function showFinding(c: DetectionCandidate) {
@@ -362,25 +260,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     });
   }
 
-  // Closing throws away boxes that only live in memory, so ask first.
-  // With "Remember my boxes" on they are already saved, so no need.
-  const hasWork =
-    redactions.present.boxes.length > 0 || Object.values(redactions.present.pages).some((p) => p.turn !== 0 || p.removed);
   const toolStrip = useScrollHint();
-  const mustConfirmClose = hasWork && !remember;
-  function requestClose() {
-    if (mustConfirmClose) setConfirm('close');
-    else onClose();
-  }
-  // Reloading or closing the tab would lose the same work.
-  useEffect(() => {
-    if (!mustConfirmClose) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      if (!isOpeningExternalApp()) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [mustConfirmClose]);
 
   // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
   // Delete/Backspace removes the selected box, Escape deselects.
@@ -406,6 +286,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // `edit` always goes to the same file: each file gets its own editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [redactions.selectedId]);
 
   useEffect(() => {
@@ -513,6 +395,18 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     return () => io.disconnect();
   }, [info.pageCount, laidOut]);
 
+  // Coming back to a file: at the page and zoom it was left at.
+  const cameBackTo = useRef(viewer.currentPage);
+  useEffect(() => {
+    if (laidOut && cameBackTo.current > 0) goTo(cameBackTo.current);
+    cameBackTo.current = 0;
+    // Once, when the pages first have a size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laidOut]);
+  useEffect(() => {
+    if (laidOut && cameBackTo.current === 0) batch.keepView(file.id, { page: viewer.currentPage, zoom: viewer.zoom });
+  }, [batch, file.id, laidOut, viewer.currentPage, viewer.zoom]);
+
   function goTo(page: number) {
     const target = Math.max(0, Math.min(info.pageCount - 1, page));
     dispatch({ type: 'goto', page: target });
@@ -521,7 +415,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
     window.setTimeout(() => (scrollingToPage.current = false), 150);
   }
 
-  const columnWidth = Math.max(0, Math.min(availableWidth - SIDE_PADDING * 2, MAX_FIT_WIDTH));
+  const sidePadding = files && availableWidth > 720 ? ARROW_PADDING : SIDE_PADDING;
+  const columnWidth = Math.max(0, Math.min(availableWidth - sidePadding * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
   // "Review (0)" read like "nothing found", so say what the number means.
   const reviewLabel =
@@ -535,6 +430,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
       boxes={redactions.present.boxes}
       removed={isRemoved}
       current={viewer.currentPage}
+      inline={!!files}
       onGo={(p) => {
         goTo(p);
         setSheet(null);
@@ -557,11 +453,11 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
             (the same question as Close), so a stray click can't lose boxes. */}
         <button
           type="button"
-          onClick={requestClose}
+          onClick={() => onClose()}
           aria-label="Redacty home page"
           data-tip="Home"
           data-tip-align="start"
-          className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block"
+          className={`hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink ${files?.open ? '' : 'lg:block'}`}
         >
           <Wordmark />
         </button>
@@ -586,10 +482,12 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           </button>
         </span>
         <span className="hidden shrink-0 ed:contents">
-          <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
-            <Icon name="download" className="size-[18px]" />
-            Export redacted PDF
-          </button>
+          {!files && (
+            <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
+              <Icon name="download" className="size-[18px]" />
+              Export redacted PDF
+            </button>
+          )}
         </span>
         {/* Phones: Review and Export (download) top right. */}
         <span className="flex shrink-0 items-center gap-1 ed:hidden">
@@ -622,6 +520,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           </button>
           <button
             type="button"
+            hidden={!!files}
             onClick={() => setExportOpen(true)}
             className="relative inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
           >
@@ -639,8 +538,9 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
             )}
           </button>
         </span>
+        {files?.download(() => setExportOpen(true))}
         <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
-        <button type="button" onClick={requestClose} aria-label="Close" data-tip="Close this file" data-tip-align="end" className={`${btn.icon} shrink-0`}>
+        <button type="button" onClick={() => onClose()} aria-label="Close" data-tip="Close this file" data-tip-align="end" className={`${btn.icon} shrink-0`}>
           <Icon name="close" className="size-5" />
         </button>
       </div>
@@ -673,8 +573,9 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
         <div role="group" aria-label="Boxes" className="flex items-center gap-0.5">
           <ToolDivider className="hidden ed:block" />
           <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
-          <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirm('clearAll')} />
+          <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirmClear(true)} />
         </div>
+        {layouts}
         <ToolDivider className="ed:hidden" />
         <div role="group" aria-label="History" className="hidden items-center ed:flex">
           <ToolDivider />
@@ -683,7 +584,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
         </div>
         <ToolDivider className="hidden ed:block" />
         <div role="group" aria-label={`Page ${viewer.currentPage + 1} tools`} className="flex items-center gap-0.5">
-          <span className="hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase lg:inline">Page {viewer.currentPage + 1}</span>
+          <span className={`hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase ${files ? '2xl:inline' : 'lg:inline'}`}>Page {viewer.currentPage + 1}</span>
           <ToolButton
             icon="rotateLeft"
             short="Rotate left"
@@ -740,7 +641,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           )}
           </span>
         </div>
-        <span className="ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only" aria-live="polite" data-testid="box-count">
+        <span className={`ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only ${files ? 'max-xl:sr-only' : ''}`} aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
         </span>
         <div className="hidden items-center ed:flex" role="group" aria-label="Zoom">
@@ -759,9 +660,15 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
         </div>
         <span className="hidden ed:contents">
           <ToolDivider />
-          <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
-            Pages
-          </PanelToggle>
+          {files ? (
+            <PanelToggle pressed={files.open} onClick={files.onToggle}>
+              Files
+            </PanelToggle>
+          ) : (
+            <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
+              Pages
+            </PanelToggle>
+          )}
           <PanelToggle pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
             {reviewLabel}
           </PanelToggle>
@@ -776,17 +683,20 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           onOut={() => dispatch({ type: 'zoomOut' })}
         />
         {/* Page thumbnails: a side column on larger screens. Phones open them
-            from the page picker at the bottom. */}
+            from the page picker at the bottom. With several files, the pages
+            are listed under this file in the previews panel instead. */}
+        {files?.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
         <aside
           aria-label="Page thumbnails"
-          className={['hidden border-rule bg-paper', thumbsOpen ? 'ed:flex ed:w-40 ed:shrink-0 ed:flex-col ed:border-r' : ''].join(' ')}
+          className={['hidden border-rule bg-paper', thumbsOpen && !files ? 'ed:flex ed:w-40 ed:shrink-0 ed:flex-col ed:border-r' : ''].join(' ')}
         >
-          <div className="min-h-0 flex-1">{thumbnails}</div>
+          <div className="min-h-0 flex-1">{!files && thumbnails}</div>
         </aside>
 
+        <div className="relative flex min-h-0 min-w-0 flex-1">
         <div
           ref={scroller}
-          className="relative min-h-0 flex-1 overflow-auto bg-desk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
+          className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-desk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
           data-testid="page-scroller"
           // Reachable by keyboard so the arrow keys scroll the pages.
           tabIndex={0}
@@ -800,7 +710,7 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           }}
         >
           {columnWidth > 0 && (
-            <div ref={column} className="flex w-max min-w-full flex-col items-center gap-6 py-6" style={{ paddingInline: SIDE_PADDING }}>
+            <div ref={column} className={`flex w-max min-w-full flex-col items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
               {savedWork && (
                 <div
                   role="region"
@@ -900,6 +810,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
             </div>
           )}
         </div>
+        {files?.stage}
+        </div>
 
         {/* Review: a side column on larger screens, full screen on phones. */}
         <aside
@@ -917,29 +829,28 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
             barcodes={barcodes}
             candidates={candidates}
             ocr={ocr}
-            onRunOcr={() => void runOcr(ocr.status === 'error' && ocr.deep)}
-            onDeepScan={() => void runOcr(true)}
+            onRunOcr={() => batch.readImagesNow(ocr.status === 'error' && !!ocr.deep)}
+            onDeepScan={() => batch.readImagesNow(true)}
             statusOf={statusOf}
             onAccept={accept}
-            onReject={(c) => setRejected((prev) => new Set(prev).add(c.id))}
-            onRestore={(c) =>
-              setRejected((prev) => {
-                const next = new Set(prev);
-                next.delete(c.id);
-                return next;
-              })
-            }
+            onAcceptAll={onRedactAll}
+            severalFiles={!!files}
+            onReject={reject}
+            onRestore={(c) => batch.unreject(file.id, c)}
             onShow={showFinding}
           />
-          <RememberSetting enabled={remember} onChange={setRemember} />
+          <RememberSetting enabled={remember} onChange={onRemember} />
         </aside>
       </div>
 
       {/* Phones: the page picker sits just above the tools, like a scanner app.
           Tapping it slides up the pages: type a number to jump, tap a page to
           go there, or remove the page you're on. */}
-      {info.pageCount > 1 && sheet !== 'review' && (
-        <div className="ed-dark flex h-11 shrink-0 items-center justify-between border-t border-black/40 bg-night px-1 max-ed:order-2 ed:hidden">
+      {(info.pageCount > 1 || files) && sheet !== 'review' && (
+        <div className="ed-dark flex h-11 shrink-0 items-center justify-between gap-1 border-t border-black/40 bg-night px-1 max-ed:order-2 ed:hidden">
+          {files?.pill}
+          {info.pageCount > 1 && (
+          <>
           <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
           <button
             type="button"
@@ -959,6 +870,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
             disabled={viewer.currentPage >= info.pageCount - 1}
             onClick={() => goTo(viewer.currentPage + 1)}
           />
+          </>
+          )}
         </div>
       )}
       {sheet === 'review' && (
@@ -966,8 +879,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
           items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
           onFocus={revealFinding}
           onRedact={(c) => accept([c])}
-          onSkip={(c) => setRejected((prev) => new Set(prev).add(c.id))}
-          onRedactAll={() => accept(candidates.filter((c) => statusOf(c) === 'pending'))}
+          onSkip={reject}
+          onRedactAll={onRedactAll}
           onShowList={() => {
             setHighlightId(null);
             setSheet('findings');
@@ -1002,8 +915,8 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
 
       {exportOpen && (
         <ExportDialog
-          fileName={info.fileName}
-          convertedFrom={convertedFrom}
+          defaultName={files?.outputName}
+          convertedFrom={file.convertedFrom}
           pageCount={keptPages.length}
           boxCount={boxCount}
           pendingSuggestions={pendingCount}
@@ -1023,38 +936,29 @@ export function Viewer({ doc, convertedFrom, onClose, onPrivacy }: Props) {
         <OutputPreview
           result={exportResult}
           onBack={() => setExportResult(null)}
-          // Saved: the work is in their downloads, so straight home. Not saved:
-          // back to the editor, which asks before throwing the boxes away.
+          onSaved={() => {
+            batch.markSaved(file.id);
+            batch.finishCurrent();
+          }}
+          next={files?.next}
+          // Saved: the work is in their downloads, so straight home (unless
+          // other files still have work in them). Not saved: back to the
+          // editor, which asks before throwing the boxes away.
           onHome={(saved) => {
-            if (saved) onClose();
-            else {
-              setExportResult(null);
-              requestClose();
-            }
+            if (!saved) setExportResult(null);
+            onClose(saved);
           }}
         />
       )}
-      {confirm === 'clearAll' && (
+      {confirmClear && (
         <ConfirmDialog
           title={`Remove all ${boxCount} ${boxCount === 1 ? 'box' : 'boxes'}?`}
           body="Every box on every page will be removed. You can bring them back with Undo."
           confirmLabel="Remove all boxes"
-          onCancel={() => setConfirm(null)}
+          onCancel={() => setConfirmClear(false)}
           onConfirm={() => {
             edit({ type: 'clearAll' });
-            setConfirm(null);
-          }}
-        />
-      )}
-      {confirm === 'close' && (
-        <ConfirmDialog
-          title="Close without exporting?"
-          body={`Your ${boxCount === 1 ? 'box' : `${boxCount} boxes`} and page changes will be lost. Nothing has been saved or uploaded.`}
-          confirmLabel="Discard and close"
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => {
-            setConfirm(null);
-            onClose();
+            setConfirmClear(false);
           }}
         />
       )}
@@ -1305,7 +1209,7 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
 }
 
 /** An icon tool: hover label on desktop, a short text label under it on phones. */
-function ToolButton(props: { icon: IconName; label: string; tip?: string; short?: string; disabled?: boolean; onClick: () => void }) {
+export function ToolButton(props: { icon: IconName; label: string; tip?: string; short?: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"

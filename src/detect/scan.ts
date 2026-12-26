@@ -7,6 +7,8 @@ import { findImageRegions } from '../pdf/images';
 import type { NormalizedRect } from '../types/redaction';
 import { pdfRectToNormalized } from '../geometry/coords';
 import type { TextRun } from '../pdf/text';
+import { pageWords, type SelectableWord } from '../geometry/textSelect';
+import { LAYOUT_PAGES } from '../lib/limits';
 
 /**
  * Scans every page, one at a time, entirely in this browser tab.
@@ -20,6 +22,7 @@ export async function scanDocument(
   const pageText: PageTextStatus[] = [];
   const imageRegions: NormalizedRect[][] = [];
   const textOverImage: boolean[][] = [];
+  const words: SelectableWord[][] = [];
   for (let i = 0; i < doc.numPages; i++) {
     if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
     let text: { runs: TextRun[]; view: [number, number, number, number] } | null = null;
@@ -33,6 +36,7 @@ export async function scanDocument(
     } catch {
       pageText.push('error');
     }
+    if (i < LAYOUT_PAGES) words.push(text ? pageWords(text.runs, text.view) : []);
     let regions: NormalizedRect[] = [];
     try {
       regions = await findImageRegions(doc, i);
@@ -42,8 +46,9 @@ export async function scanDocument(
     imageRegions.push(regions);
     textOverImage.push(regions.map((r) => (text ? hasTextOver(r, text.runs, text.view) : false)));
     options.onProgress?.(i + 1, doc.numPages);
+    if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
   }
-  return { candidates, pageText, imageRegions, textOverImage };
+  return { candidates, pageText, imageRegions, textOverImage, words };
 }
 
 /**

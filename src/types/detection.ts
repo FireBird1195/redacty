@@ -1,3 +1,4 @@
+import type { SelectableWord } from '../geometry/textSelect';
 import type { PageIndex } from './pdf';
 import type { NormalizedRect } from './redaction';
 
@@ -29,7 +30,9 @@ export type DetectionCategory =
   | 'iban'
   | 'abha'
   | 'address'
-  | 'long_number';
+  | 'long_number'
+  /** The same spot as in an earlier file (src/layouts). */
+  | 'layout';
 
 /**
  * How much evidence we have. Never "verified": a matching format or checksum
@@ -62,6 +65,8 @@ export interface ScanResult {
   imageRegions: NormalizedRect[][];
   /** Per page and image: true when page text is written over the image (a background, not a photo). */
   textOverImage?: boolean[][];
+  /** The words on the first pages, for finding the same spots as in other files. */
+  words?: SelectableWord[][];
 }
 
 export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
@@ -93,10 +98,12 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   abha: 'ABHA health ID',
   address: 'Address',
   long_number: 'Other long number',
+  layout: 'Same spot as before',
 };
 
 /** Display order: Indian identifiers first, as agreed in Phase 1. */
 export const CATEGORY_ORDER: DetectionCategory[] = [
+  'layout',
   'name',
   'company',
   'dob',

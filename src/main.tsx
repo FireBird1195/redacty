@@ -23,7 +23,7 @@ flushSync(() =>
 // PDF engine and PDF writer download in the background from our own site.
 // This keeps Redacty working if the connection drops after the page loads.
 const warmUp = () => {
-  void import('./ui/components/Viewer');
+  void import('./ui/files/Workspace');
   void import('./pdf/load');
   // Start the PDF engine's background worker too, so its file is fetched now.
   void import('./pdf/pdfjs').then((m) => m.getSharedWorker());

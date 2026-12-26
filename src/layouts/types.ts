@@ -82,6 +82,8 @@ export interface Example {
   id: string;
   pages: PageWords[];
   boxes: { page: number; rect: NormalizedRect; group?: string }[];
+  /** Suggestions still waiting for a decision: leaving them is not a "no". */
+  open?: { page: number; rect: NormalizedRect }[];
   /** Everything automatic checks found, redacted or not: never kept as a label. */
   found: { page: number; category: string; rects: NormalizedRect[]; redacted: boolean }[];
 }

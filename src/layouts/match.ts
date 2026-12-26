@@ -14,7 +14,7 @@ import type { Anchor, Layout, LayoutPage, Match, PageWords, Placed, Spot } from 
 /** Below this share of familiar words, the file is a different document. */
 export const SAME_LAYOUT = 0.55;
 /** Fewer fixed words than this say too little to recognise anything. */
-const FEWEST_MARKS = 4;
+export const FEWEST_MARKS = 4;
 /** How far a fixed word may have moved (page heights). */
 const DRIFT_X = 0.04;
 const DRIFT_Y = 0.14;

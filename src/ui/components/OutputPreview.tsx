@@ -16,13 +16,17 @@ interface Props {
   onBack: () => void;
   /** The logo: home, like everywhere else. Says whether the file was saved, so the editor can ask first if it wasn't. */
   onHome: (saved: boolean) => void;
+  /** The file reached their downloads. */
+  onSaved: () => void;
+  /** With several files: what comes next, so the work carries on from here. */
+  next?: { label: string; onNext: () => void };
 }
 
 /**
  * Final preview. It renders the OUTPUT file, not the editor overlay, so the
  * user sees exactly what the recipient will see.
  */
-export function OutputPreview({ result, onBack, onHome }: Props) {
+export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) {
   const [doc, setDoc] = useState<OpenedPdf | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   // On phones the report is behind an icon, so the preview of the actual file
@@ -71,6 +75,7 @@ export function OutputPreview({ result, onBack, onHome }: Props) {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     setSaved(true);
+    onSaved();
   }
 
   // Export means "give me the file": once every check has passed, it goes
@@ -192,9 +197,15 @@ export function OutputPreview({ result, onBack, onHome }: Props) {
           />
         )}
         {passed && (
-          <button type="button" onClick={download} data-testid="download" className={`${btn.gold} h-10 shrink-0 px-5 max-ed:w-10 max-ed:px-0`}>
+          <button type="button" onClick={download} data-testid="download" className={`${next ? btn.secondary : btn.gold} h-10 shrink-0 px-5 max-ed:w-10 max-ed:px-0`}>
             <Icon name="download" className="size-[18px]" />
             <span className="max-ed:sr-only">{saved ? 'Download again' : 'Download'}</span>
+          </button>
+        )}
+        {next && (
+          <button type="button" onClick={next.onNext} data-testid="next-after-download" className={`${btn.gold} h-10 shrink-0 px-5 max-ed:px-3`}>
+            {next.label}
+            <Icon name="chevronRight" className="size-[18px]" />
           </button>
         )}
       </div>
