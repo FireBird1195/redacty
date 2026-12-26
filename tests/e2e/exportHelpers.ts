@@ -10,6 +10,14 @@ export async function exportAndPreview(page: Page, quality: 'Balanced' | 'High r
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 }
 
+/** Exports an open photo, as a photo unless told otherwise. */
+export async function exportPhoto(page: Page, as: 'photo' | 'PDF' = 'photo') {
+  await page.getByRole('button', { name: 'Export redacted photo' }).click();
+  if (as === 'PDF') await page.getByRole('radio', { name: /^PDF/ }).check();
+  await page.getByRole('button', { name: `Create redacted ${as}` }).click();
+  await expect(page.getByRole('heading', { name: /^Your (photo|document) is ready to share\.$/ })).toBeVisible({ timeout: 60_000 });
+}
+
 /** Clicks Download and returns the saved file's bytes. */
 export async function downloadOutput(page: Page): Promise<{ bytes: Buffer; path: string; name: string }> {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);

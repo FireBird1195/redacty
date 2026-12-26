@@ -11,10 +11,13 @@ interface Props {
   onThis: () => void;
   onAll: () => void;
   onFolder: () => void;
+  /** With two or more photos: put them in one PDF. */
+  photos: number;
+  onCombine: () => void;
 }
 
 /** With several files, Download asks which: the one on screen, or all of them. */
-export function DownloadMenu({ files, thisName, onThis, onAll, onFolder }: Props) {
+export function DownloadMenu({ files, thisName, onThis, onAll, onFolder, photos, onCombine }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -87,6 +90,7 @@ export function DownloadMenu({ files, thisName, onThis, onAll, onFolder }: Props
             ready.length === 0 ? 'None are redacted yet' : `${ready.length} ${ready.length === 1 ? 'file' : 'files'}, ${sizeLabel(bytes)}${zip ? ', in one zip' : ''}`,
             onAll,
           )}
+          {photos > 1 && item('pages', 'Photos in one PDF', `${photos} photos, on A4 or Letter pages`, onCombine)}
           {canSaveToFolder() && item('folder', 'Save all to a folder', 'You pick the folder on this device', onFolder)}
         </div>
       )}

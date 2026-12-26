@@ -177,18 +177,18 @@ export class Batch {
   private async open(file: BatchFile, signal: AbortSignal, password?: string): Promise<OpenedPdf> {
     const ready = this.converted.get(file.id);
     let bytes: Uint8Array;
-    let { convertedFrom } = file;
+    let { convertedFrom, photo } = file;
     if (ready) bytes = new Uint8Array(await ready.arrayBuffer());
     else {
       const source = await readSource(file.source, signal);
       bytes = source.bytes;
       if (source.convertedFrom) {
-        convertedFrom = source.convertedFrom;
+        ({ convertedFrom, photo } = source);
         this.converted.set(file.id, new Blob([bytes as BlobPart]));
-        this.patch(file.id, { convertedFrom });
+        this.patch(file.id, { convertedFrom, photo });
       }
     }
-    const options = { fileName: convertedFrom ? pdfNameFor(file.name) : file.name, signal, fingerprint: rememberEnabled() };
+    const options = { fileName: convertedFrom && !photo ? pdfNameFor(file.name) : file.name, signal, fingerprint: rememberEnabled() };
     if (password !== undefined) {
       const doc = await openPdf(bytes, { ...options, password });
       this.passwordOf.set(file.id, password);

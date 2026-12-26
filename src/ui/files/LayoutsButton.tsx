@@ -100,7 +100,7 @@ function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HT
         anchor.current?.focus();
       }}
       style={place.card}
-      className="sheet-in fixed z-40 border-t-[5px] border-gold bg-paper p-4 text-[15px] shadow-[0_16px_44px_rgb(0_0_0/0.45)]"
+      className="sheet-in fixed z-25 border-t-[5px] border-gold bg-paper p-4 text-[15px] shadow-[0_16px_44px_rgb(0_0_0/0.45)]"
     >
       <span aria-hidden style={place.tip} className={`absolute size-3.5 rotate-45 ${place.above ? '-bottom-1.5 bg-paper' : '-top-3 bg-gold'}`} />
       {children}

@@ -47,10 +47,10 @@ export function PhotoChoice({ count, onOne, onSeparate, onClose }: { count: numb
       <Title id="photos-title">One PDF, or separate files?</Title>
       <p className="mt-1.5 text-ink-2">You picked {count} photos.</p>
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <Choice title="One PDF" line={count > MAX_PAGES ? `Up to ${MAX_PAGES} photos fit in one PDF.` : count === 2 ? 'Both photos, a page each.' : `All ${count} photos, a page each.`} onClick={onOne} disabled={count > MAX_PAGES}>
+        <Choice title="One PDF" line={count > MAX_PAGES ? `Up to ${MAX_PAGES} photos fit in one PDF.` : `${count === 2 ? 'Both' : `All ${count}`} together. You pick the page size at the end.`} onClick={onOne} disabled={count > MAX_PAGES}>
           <Photos className="pic-one" />
         </Choice>
-        <Choice title="Separate files" line={tooMany ? `The first ${MAX_FILES}, a file each.` : 'Each photo is its own file.'} onClick={onSeparate}>
+        <Choice title="Separate files" line={tooMany ? `The first ${MAX_FILES}, a file each.` : 'Each comes back as its own photo.'} onClick={onSeparate}>
           <Photos className="pic-many" />
         </Choice>
       </div>
