@@ -6,6 +6,12 @@
 export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB, for files people open (not finished exports)
 export const MAX_PAGES = 100;
 
+/** Files in one set. Only the one on screen stays open; the rest wait on disk. */
+export const MAX_FILES = 50;
+
+/** Saved Layouts look at this many pages of a file: headers and forms, not a long statement's every row. */
+export const LAYOUT_PAGES = 20;
+
 /**
  * Largest canvas we will allocate for on-screen rendering, in pixels.
  * iOS Safari refuses canvases above about 16.7 million pixels; we stay well

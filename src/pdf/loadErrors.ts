@@ -17,11 +17,6 @@ export function describeLoadError(kind: LoadError['kind']): { title: string; det
         title: "This doesn't look like a PDF",
         detail: 'Redacty opens PDFs, Word files (.docx) and photos (JPG, PNG, WebP, HEIC). For other files, save them as PDF first.',
       };
-    case 'mixed-files':
-      return {
-        title: 'Open one PDF, or photos only',
-        detail: 'You can open one PDF at a time, or several photos at once (they become one PDF, a page each).',
-      };
     case 'docx-unreadable':
       return {
         title: "This Word file can't be read",

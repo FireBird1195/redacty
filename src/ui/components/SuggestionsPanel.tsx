@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { listPages } from '../../detect/scan';
-import type { ScanState } from '../../state/useScan';
-import type { BarcodeScanState } from '../../state/useBarcodeScan';
+import type { OcrState, ScanState } from '../../batch/types';
+import type { BarcodeScanState } from '../../state/barcodeScan';
 import { reason } from './findingReason';
 import { imagesToRead } from '../../detect/imageCandidates';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
@@ -33,26 +33,6 @@ const MISSED_URL = contactHref(`${BRAND.name} missed something`, MISSED_BODY);
 /** pending = Found (not decided), accepted = Marked (a box will remove it on export), rejected = Ignored. */
 export type CandidateStatus = 'pending' | 'accepted' | 'rejected';
 
-export type OcrState =
-  | { status: 'idle' }
-  | {
-      status: 'running';
-      done: number;
-      total: number;
-      loadingEngine: boolean;
-      deep?: boolean;
-      /** Bytes of the reader downloaded so far, while it's being fetched. */
-      download?: { loaded: number; total: number };
-      /** How far into the current page (0-1). */
-      within?: number;
-      /** Estimated seconds left, once a page has been timed. */
-      secondsLeft?: number;
-      /** Suggestions added so far in this pass. */
-      foundSoFar?: number;
-    }
-  | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
-
 interface Props {
   scan: ScanState;
   barcodes: BarcodeScanState;
@@ -63,6 +43,9 @@ interface Props {
   onDeepScan: () => void;
   statusOf: (c: DetectionCandidate) => CandidateStatus;
   onAccept: (candidates: DetectionCandidate[]) => void;
+  /** "Redact all": with several files open, it may ask about the others too. */
+  onAcceptAll: () => void;
+  severalFiles: boolean;
   onReject: (c: DetectionCandidate) => void;
   onRestore: (c: DetectionCandidate) => void;
   onShow: (c: DetectionCandidate) => void;
@@ -76,7 +59,7 @@ const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', acc
  * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onReject, onRestore, onShow } = props;
+  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, severalFiles, onReject, onRestore, onShow } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [missedOpen, setMissedOpen] = useState(false);
@@ -134,7 +117,7 @@ export function SuggestionsPanel(props: Props) {
           {scan.status === 'done' && candidates.length > 0 && (
             <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
               <div
-                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
+                className={`h-full rounded-full transition-[width] motion-reduce:transition-none duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
                 style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
               />
             </div>
@@ -171,8 +154,8 @@ export function SuggestionsPanel(props: Props) {
 
           {pending.length > 0 && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
-              {pending.length > 1 && (
-                <button type="button" onClick={() => onAccept(pending)} className={`${btn.secondary} ${btn.small}`}>
+              {(pending.length > 1 || severalFiles) && (
+                <button type="button" onClick={onAcceptAll} className={`${btn.secondary} ${btn.small}`}>
                   Redact all {pending.length}
                 </button>
               )}
@@ -330,7 +313,7 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
         </p>
         <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
           <div
-            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine && !known ? 'scan-sweep w-1/4' : ''}`}
+            className={`h-full rounded-full bg-ink transition-[width] motion-reduce:transition-none duration-500 ease-out ${ocr.loadingEngine && !known ? 'scan-sweep w-1/4' : ''}`}
             style={ocr.loadingEngine && !known ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
           />
         </div>

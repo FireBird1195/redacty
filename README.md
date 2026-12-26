@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="282 unit and 135 browser tests" src="https://img.shields.io/badge/tests-282%20unit%20%2B%20135%20browser-1f6b66">
+  <img alt="316 unit and 147 browser tests" src="https://img.shields.io/badge/tests-316%20unit%20%2B%20147%20browser-1f6b66">
   <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
@@ -48,11 +48,13 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 
 | | |
 | --- | --- |
-| **Opens** | PDFs up to 50 MB and 100 pages (password-protected too), Word files (.docx), and photos (JPG, PNG, WebP, HEIC). All converted on your device. |
+| **Opens** | PDFs up to 50 MB and 100 pages (password-protected too), Word files (.docx), and photos (JPG, PNG, WebP, HEIC). One, or up to 50 together. All converted on your device. |
 | **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), international IDs (US SSN, ITIN and EIN, UK National Insurance, NHS numbers, Canadian SIN, Medicare MBI), money details (cards, IBAN, US routing and UK sort codes, bank, demat, policy and folio numbers, UPI IDs), person names (Indian and global name lists), company names, medical record numbers, dates of birth, Indian, US and UK addresses, Indian and international phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
 | **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
+| **Learns the layout** | Redact one payslip and the same spots are suggested in every similar file. Redact them all in one press, undo it in one press, and save the layout for next month. |
 | **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. |
 | **Proves it** | Re-opens the new file and runs six checks. If any check fails, you don't get a file. You get the reason. |
+| **Downloads together** | A few files come as separate PDFs, more come as one zip, or save them straight into a folder. |
 | **Shares** | Straight to WhatsApp, Gmail or email from your phone's share menu. |
 
 Want to try it without your own documents? The home page has a sample payslip and bank statement full of made-up
@@ -118,6 +120,9 @@ The interesting problems, and how they were solved. Each links to the code.
 - **Measured detection.** A [scorecard](tests/unit/scorecard.test.ts) runs the detector over a synthetic corpus of
   Indian documents with planted details and decoys. Current baseline: 94% recall, 100% precision. CI fails if it
   gets worse.
+- **Same spots, next file.** [Saved Layouts](src/layouts/learn.ts) ties each box to the words beside it, so it finds the
+  field even when rows shift or a name is longer. No training, nothing uploaded. On 20 made-up payslips in three layouts,
+  hiding one of each covered [every private detail in the rest](tests/unit/layoutScorecard.test.ts).
 - **Built for cheap phones.** Export runs one page at a time inside a [memory budget](src/export/exportPipeline.ts)
   sized to the device, and stays under iOS Safari's silent canvas limit. Heavy parts (editor, OCR, PDF writer) load
   lazily, so the start screen is about 75 KB gzipped.
@@ -143,8 +148,10 @@ src/
   detect/     rules, checksums, name model, address and PIN data, OCR and barcode scans
   ocr/        image reader (docTR in a worker, Tesseract fallback), deskewing tilted scans
   geometry/   every coordinate conversion, in one place
+  batch/      many files at once: background reading, redact all, download all
+  layouts/    Saved Layouts: learn where boxes go, find the same spots again
   export/     burn boxes, build the new PDF, verify it
-  state/      reducers with undo, document lifecycle, scans
+  state/      reducers with undo, taking turns in the background
   ui/         React components
 tests/
   unit/       Vitest: rules, checksums, geometry, export, reducers, scorecard
@@ -168,9 +175,9 @@ npm run dev      # open the URL it prints
 ## Tests
 
 ```bash
-npm test                          # 282 unit and integration tests (Vitest)
+npm test                          # 316 unit and integration tests (Vitest)
 npx playwright install chromium   # once
-npm run test:e2e                  # builds, then runs 135 browser tests (Playwright)
+npm run test:e2e                  # builds, then runs 147 browser tests (Playwright)
 npm run score                     # detection scorecard
 ```
 

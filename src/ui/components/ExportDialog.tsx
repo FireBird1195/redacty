@@ -2,11 +2,11 @@ import { useRef, useState } from 'react';
 import { useFocusTrap } from '../useFocusTrap';
 import type { ExportProgress, ExportQuality } from '../../types/export';
 import { btn, link, notice } from '../kit';
-import { nameLooksPrivate, safeOutputName } from '../../export/outputName';
+import { DEFAULT_OUTPUT_NAME, nameLooksPrivate } from '../../export/outputName';
 
 interface Props {
-  /** The original file's name; the suggested output name is made from it. */
-  fileName: string;
+  /** The suggested name, when it has a place in a set ("redacted-03.pdf"). */
+  defaultName?: string;
   /** The file was a photo or Word file: say the copy comes back as a PDF. */
   convertedFrom?: 'photo' | 'word';
   pageCount: number;
@@ -25,9 +25,9 @@ interface Props {
  * Says exactly what export will do, then shows real progress (the bar only
  * moves when a page has been redacted), then any error.
  */
-export function ExportDialog({ fileName, convertedFrom, pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
+export function ExportDialog({ defaultName = DEFAULT_OUTPUT_NAME, convertedFrom, pageCount, boxCount, pendingSuggestions, progress, error, onStart, onCancel, onClose, onReview }: Props) {
   const [quality, setQuality] = useState<ExportQuality>('balanced');
-  const [name, setName] = useState(() => safeOutputName(fileName));
+  const [name, setName] = useState(defaultName);
   const namePrivate = nameLooksPrivate(name);
   const box = useRef<HTMLDivElement>(null);
   const running = progress !== null && !error;
@@ -99,7 +99,7 @@ export function ExportDialog({ fileName, convertedFrom, pageCount, boxCount, pen
             </ol>
             {/* The progress bar is a redaction bar being drawn. */}
             <div className="mt-4 h-3 bg-shade">
-              <div className="h-full bg-redact transition-[width] duration-150" style={{ width: `${fraction * 100}%` }} />
+              <div className="h-full bg-redact transition-[width] motion-reduce:transition-none duration-150" style={{ width: `${fraction * 100}%` }} />
             </div>
             <div className="mt-6 flex justify-end">
               <button type="button" onClick={onCancel} className={btn.secondary}>

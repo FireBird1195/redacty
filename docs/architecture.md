@@ -52,7 +52,9 @@ sequenceDiagram
 | `src/detect` | Text normalisation, rules, checksums, matching to boxes, OCR and barcode scanning, image suggestions |
 | `src/ocr` | Image reader: docTR networks on ONNX Runtime Web in a worker (Tesseract worker as fallback), self-hosted, loaded lazily |
 | `src/export` | Burn boxes, build output, verify output, safe file name |
-| `src/state` | Reducers (viewer, boxes + page edits with undo), document lifecycle, scans, "Remember my boxes" |
+| `src/batch` | The set of open files: background reading, "Redact all files" and its undo, downloading them all |
+| `src/layouts` | Saved Layouts: learning where boxes go, finding the same spots in another file, storing them |
+| `src/state` | Reducers (viewer, boxes + page edits with undo), background turn-taking, barcode scan, "Remember my boxes" |
 | `src/ui` | Components |
 | `scripts` | Asset copy, synthetic fixture generator (fake data only) |
 | `tests/unit`, `tests/e2e` | Vitest and Playwright suites |
@@ -66,7 +68,7 @@ Full version in [phase-1-spec.md](phase-1-spec.md).
   annotations, forms, JavaScript, attachments, outlines, open actions. Fixture 22 plants seven kinds of hidden text and
   the test checks none survives, byte by byte and with poppler.
 - **Leak at box edges**: boxes are snapped outward to whole pixels plus a 1 px margin, then every box pixel is checked.
-- **Leak through the file name**: the original name is never reused; the download is called `redacted-document.pdf` unless the person renames it, and the export dialog warns if a typed name looks like it holds an identifier.
-- **Leak through storage**: nothing stored by default. "Remember my boxes" stores positions only, 7-day expiry, Forget.
+- **Leak through the file name**: the original name is never reused; the download is called `redacted-document.pdf` (`redacted-01.pdf` and so on for several files) unless the person renames it or asks to keep the original names, and the export dialog warns if a typed name looks like it holds an identifier.
+- **Leak through storage**: nothing stored by default. "Remember my boxes" stores positions only, 7-day expiry, Forget. A saved layout stores its name, positions and the form's own label words, never a hidden value; a test checks it.
 - **Malicious PDF**: PDF.js runs in a worker with scripting and XFA off; annotations render as pixels only.
 - **Clickjacking / framing**: `frame-ancestors 'none'` and `X-Frame-Options: DENY` via `_headers` (host-dependent).

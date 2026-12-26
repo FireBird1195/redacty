@@ -35,3 +35,21 @@ export function nameLooksPrivate(name: string): boolean {
   const base = name.replace(/\.pdf$/i, '');
   return [base, base.replace(/_+/g, ' '), base.replace(/[_-]+/g, ' ')].some((v) => findMatches(v).length > 0);
 }
+
+/**
+ * Names for a whole set: "redacted-01.pdf", in the order on screen. With
+ * `keep`, the originals' names, for people who need to match them up (the
+ * dialog warns that names can be private). Two files never get the same name.
+ */
+export function outputNames(files: { number: number; name: string }[], keep = false): string[] {
+  const digits = Math.max(2, String(Math.max(0, ...files.map((f) => f.number))).length);
+  const used = new Set<string>();
+  return files.map((f) => {
+    const base = keep ? tidyFileName(f.name.replace(/\.[^./\\]+$/, '')).replace(/\.pdf$/, '') : '';
+    const first = keep ? `${base}-redacted` : `redacted-${String(f.number).padStart(digits, '0')}`;
+    let name = `${first}.pdf`;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${first}-${n}.pdf`;
+    used.add(name.toLowerCase());
+    return name;
+  });
+}

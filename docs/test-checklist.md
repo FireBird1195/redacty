@@ -183,6 +183,18 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | 10.2 | Same with "Remember my boxes" on | Closes straight away (your boxes are saved on this device) |
 | 10.3 | Add a box, then reload the tab | The browser asks before leaving |
 
+### Several files
+
+| # | Action | Expected |
+|---|---|---|
+| 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit at the middle left and right |
+| 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo for all files" takes it back |
+| 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
+| 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
+| 10.8 | Download > All redacted files | Up to 5 files come as separate PDFs, more as one zip. Files you haven't looked at are counted first |
+| 10.9 | Download > Save all to a folder (Chrome or Edge on a computer) | The browser asks for a folder, then the files are in it. Files already there aren't replaced |
+| 10.10 | Pick 2 photos | "One PDF, or separate files?" |
+
 ## 11. Known limits (not bugs)
 
 - Suggestions can miss things without a pattern or label (unusual names, free-form addresses, handwriting, amounts).

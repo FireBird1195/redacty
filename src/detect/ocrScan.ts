@@ -9,6 +9,7 @@ import type { NormalizedRect } from '../types/redaction';
 import { detectOnPage } from './match';
 import { prepareForOcr } from '../ocr/prepare';
 import { extractPageText } from '../pdf/text';
+import { pageWords, type SelectableWord } from '../geometry/textSelect';
 import { backgroundTurn } from '../state/backgroundGate';
 
 type Viewport = { convertToViewportPoint: (x: number, y: number) => number[] };
@@ -75,8 +76,8 @@ export async function ocrDetect(
     signal?: AbortSignal;
     /** `within`: how far into page `done` (0-1), for a bar that moves while a page is read. */
     onProgress?: (done: number, total: number, within?: number) => void;
-    /** Each page's finds as soon as that page is read, so they can be shown right away. */
-    onPage?: (found: DetectionCandidate[]) => void;
+    /** Each page's finds and words as soon as that page is read, so they can be shown right away. */
+    onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[]) => void;
     deep?: boolean;
   } = {},
 ): Promise<DetectionCandidate[]> {
@@ -155,7 +156,10 @@ export async function ocrDetect(
         pageFound.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
       }
       out.push(...pageFound);
-      if (!opts.signal?.aborted) opts.onPage?.(pageFound);
+      if (!opts.signal?.aborted) {
+        const words = pageWords(runs, view).map((w) => ({ ...w, rect: toUnrotatedRect(w.rect, page.rotation) }));
+        opts.onPage?.(pageFound, page.index, words);
+      }
     } finally {
       canvas.width = 0;
       canvas.height = 0;

@@ -74,6 +74,11 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
             the file) for 7 days, so you can pick up where you left off. Never the file or its text. "Forget all saved
             boxes" deletes them at once.
           </p>
+          <p>
+            If you save a layout, the browser keeps its name, where your boxes were, and a few of the form's own words beside
+            them (like "Employee name" or "PAN"), so {BRAND.name} can find the same spots next time. Never the file, or
+            anything you hid. It stays until you delete it from Saved Layouts.
+          </p>
         </Section>
 
         <Section title="What automatic suggestions can and can't do">

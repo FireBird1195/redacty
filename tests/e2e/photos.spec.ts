@@ -1,5 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
+import { scan } from './a11y-scan.ts';
 import { downloadOutput, exportAndPreview } from './exportHelpers.ts';
 import { expectPageRendered, fixturePath } from './helpers.ts';
 
@@ -52,8 +53,11 @@ test('an iPhone HEIC photo opens (decoder loaded from this site only) and is rea
   }
 });
 
-test('several photos at once become one PDF, a page each, in the order picked', async ({ page }) => {
+test('several photos at once: One PDF makes a page of each, in the order picked', async ({ page }) => {
   await openFiles(page, ['25-card-photo-sideways.jpg', '27-payslip-screenshot.png']);
+  await expect(page.getByRole('dialog', { name: 'One PDF, or separate files?' })).toBeVisible();
+  await scan(page, 'One PDF, or separate files');
+  await page.getByRole('button', { name: /^One PDF/ }).click();
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 2');
   const first = (await page.getByTestId('page-1').boundingBox())!;
@@ -62,7 +66,21 @@ test('several photos at once become one PDF, a page each, in the order picked', 
   expect(second.height).toBeGreaterThan(second.width); // the payslip
 });
 
-test('a PDF and a photo together get a clear message', async ({ page }) => {
-  await openFiles(page, ['01-one-page-text.pdf', '27-payslip-screenshot.png']);
-  await expect(page.getByRole('alert')).toContainText('Open one PDF, or photos only');
+test('several photos at once: Separate files keeps each on its own', async ({ page }) => {
+  await openFiles(page, ['25-card-photo-sideways.jpg', '27-payslip-screenshot.png']);
+  await page.getByRole('button', { name: /^Separate files/ }).click();
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('file-preview')).toHaveCount(2);
+  await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 1');
+});
+
+test('a PDF, a Word file and a photo open together, side by side', async ({ page }) => {
+  await openFiles(page, ['01-one-page-text.pdf', '28-word-letter.docx', '27-payslip-screenshot.png']);
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('file-preview')).toHaveCount(3);
+  for (const name of ['28-word-letter', '27-payslip-screenshot']) {
+    await page.getByRole('button', { name: 'Next file' }).click();
+    await expect(page.locator('[data-testid=files-panel] [aria-current=true]')).toContainText(name);
+    await expectPageRendered(page, 1);
+  }
 });

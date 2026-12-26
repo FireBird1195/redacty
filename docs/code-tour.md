@@ -5,7 +5,7 @@ Redacty works. Give it an hour.
 
 | # | File | Why read it |
 | --- | --- | --- |
-| 1 | [`src/state/useDocument.ts`](../src/state/useDocument.ts) | The document lifecycle as a small state machine, and where the file's bytes live (memory only). |
+| 1 | [`src/batch/Batch.ts`](../src/batch/Batch.ts) | The files being worked on, one or many: opening, reading in the background, redacting them all, and where their bytes live (memory only). |
 | 2 | [`src/pdf/load.ts`](../src/pdf/load.ts) | How a file is checked and opened. [`pdfjs.ts`](../src/pdf/pdfjs.ts) shows the hardened PDF.js setup (worker, no scripting). |
 | 3 | [`src/geometry/coords.ts`](../src/geometry/coords.ts) | The most safety-critical maths in the app: every conversion between screen, page fractions, PDF points and pixels. |
 | 4 | [`src/detect/rules.ts`](../src/detect/rules.ts) | Every detection rule. Pair it with [`validators.ts`](../src/detect/validators.ts) for the checksums. |
@@ -15,6 +15,9 @@ Redacty works. Give it an hour.
 | 8 | [`src/export/exportPipeline.ts`](../src/export/exportPipeline.ts) | Render, burn, encode, build, one page at a time, within a memory budget. |
 | 9 | [`src/export/burn.ts`](../src/export/burn.ts) and [`build.ts`](../src/export/build.ts) | Why boxes round outward, and why the output starts from an empty PDF. |
 | 10 | [`src/export/verify.ts`](../src/export/verify.ts) | The six checks that run on the finished file before anyone can download it. |
+
+For Saved Layouts, read [`learn.ts`](../src/layouts/learn.ts) and [`match.ts`](../src/layouts/match.ts): how a box is
+tied to the words beside it, and how the same spot is found in another file.
 
 Then skim [`src/ui/components/Viewer.tsx`](../src/ui/components/Viewer.tsx). It's the biggest file because it wires
 everything above together, not because it holds much logic.
@@ -27,6 +30,8 @@ everything above together, not because it holds much logic.
 - [`tests/unit/coords.test.ts`](../tests/unit/coords.test.ts): every rotation and zoom combination for box positions.
 - [`tests/unit/scorecard.test.ts`](../tests/unit/scorecard.test.ts): detection recall and precision against a
   synthetic corpus. Fails if either drops.
+- [`tests/unit/layoutScorecard.test.ts`](../tests/unit/layoutScorecard.test.ts): redact one payslip, and check the same
+  details are covered in the rest. Fails below 95%, or if any miss isn't flagged.
 
 ## Conventions
 

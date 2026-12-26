@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scanEveryPage } from '../../src/state/useBarcodeScan';
+import { scanEveryPage } from '../../src/state/barcodeScan';
 import type { DetectionCandidate } from '../../src/types/detection';
 
 const code = (page: number) => ({ id: `qr-${page}`, page }) as unknown as DetectionCandidate;

@@ -55,7 +55,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function Policy() {
   return (
     <>
-      <p className="tw-label text-[11px] text-case-ink-2">Last updated 10 December 2026</p>
+      <p className="tw-label text-[11px] text-case-ink-2">Last updated 26 December 2026</p>
       <p>
         Short version: {BRAND.name} doesn't collect your files or anything about you. It has no accounts, no analytics and no
         advertising.
@@ -71,10 +71,15 @@ function Policy() {
       </Part>
       <Part title="What is stored on your device">
         <p>
-          Nothing, unless you switch on "Remember my boxes". (Closing the cookie message is remembered only until you close
+          Nothing, unless you switch on "Remember my boxes" or save a layout. (Closing the cookie message is remembered only until you close
           the tab, and never sent anywhere.) With "Remember my boxes" on, your browser keeps the positions of your boxes and a
           fingerprint of the file (a code that can't be turned back into the file) for 7 days, so you can pick up where you
           left off. Never the file, its text or any detected values. You can clear it from the same setting.
+        </p>
+        <p>
+          A saved layout holds the name you give it, where your boxes were, and a few of the form's own words beside them (like
+          "Employee name"). Never the file, or anything you hid. It stays until you delete it from Saved Layouts. While several
+          files are open, what {BRAND.name} learns from one to help with the next is kept in memory only.
         </p>
       </Part>
       <Part title="What the website host sees">
@@ -127,6 +132,7 @@ const LIBS: { name: string; use: string; licence: string }[] = [
   { name: 'zxing-wasm', use: 'Reads QR codes and barcodes', licence: 'MIT' },
   { name: 'docx-preview', use: 'Lays out Word files so they can become a PDF', licence: 'Apache-2.0' },
   { name: 'JSZip', use: 'Opens Word files (they are zip files inside)', licence: 'MIT' },
+  { name: 'client-zip', use: 'Puts several redacted files into one zip', licence: 'MIT' },
   { name: 'Name model training lists', use: 'Public lists the tiny name model learned from: indian-names, outkast (Census 2011 surnames), popular-english-words, india-cities-towns, indian-cities-database, india-pincode. Only the learned numbers ship', licence: 'ISC / MIT' },
   { name: 'All India Pincode Directory', use: "India Post's list of PIN codes and post offices (data.gov.in), via the india-pincode package, to tell a real PIN code from any six-digit number. Towns from india-cities-towns and indian-cities-database", licence: 'GODL-India / MIT / ISC' },
   { name: 'libheif (libheif-js)', use: 'Opens iPhone HEIC photos, loaded only when you open one', licence: 'LGPL-3.0' },

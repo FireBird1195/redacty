@@ -1,5 +1,6 @@
 import { Fragment, useRef, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, contactHref } from '../../brand';
+import { MAX_FILES } from '../../lib/limits';
 import { LogoChip } from '../brand/Wordmark';
 import { CookieNote } from './CookieNote';
 import { FAQS } from './faqs';
@@ -82,6 +83,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
                 <span data-testid="accepted-formats" className="text-[14px] leading-snug text-case-ink/70">
                   PDF, Word (.docx), JPG, PNG or HEIC
                 </span>
+                <span className="-mt-3 text-[14px] leading-snug text-case-ink/70">One, or up to {MAX_FILES} together</span>
               </button>
             </div>
             <input
@@ -90,7 +92,7 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
               multiple
               className="sr-only"
-              aria-label="Choose a PDF, Word file or photos"
+              aria-label="Choose PDFs, Word files or photos"
               data-testid="file-input"
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);

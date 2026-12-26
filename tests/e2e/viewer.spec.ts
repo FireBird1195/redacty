@@ -87,10 +87,10 @@ test.describe('errors are clear', () => {
 test('password-protected PDF: wrong then right password', async ({ page }) => {
   await openFixture(page, '11-password-protected.pdf');
   await expect(page.getByText('This PDF is password-protected')).toBeVisible();
-  await page.getByLabel('Password').fill('wrong');
+  await page.getByRole('textbox', { name: 'Password' }).fill('wrong');
   await page.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByText('That password is incorrect')).toBeVisible();
-  await page.getByLabel('Password').fill(FIXTURE_PASSWORD);
+  await page.getByRole('textbox', { name: 'Password' }).fill(FIXTURE_PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await expectPageRendered(page, 1);
 });
