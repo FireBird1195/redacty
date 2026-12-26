@@ -10,7 +10,14 @@ export const FAQS: { q: string; a: string[] }[] = [
     q: 'Which files can I open?',
     a: [
       'PDFs, Word files (.docx) and photos (JPG, PNG, WebP or HEIC from an iPhone). Photos and Word files are turned into a PDF on your device first, so you always get back a redacted PDF.',
-      "Pick several photos at once, like the front and back of a card, and they become one file with a page each. The photo's location and camera details are left out. Word files may look a little different from Word: fonts can change, and comments, tracked changes and hidden text are left out. Old .doc files: save them as .docx or PDF first.",
+      "Pick several photos at once, like the front and back of a card, and you choose: one PDF with a page each, or separate files. The photo's location and camera details are left out. Word files may look a little different from Word: fonts can change, and comments, tracked changes and hidden text are left out. Old .doc files: save them as .docx or PDF first.",
+    ],
+  },
+  {
+    q: 'Can I redact many files at once?',
+    a: [
+      'Yes, up to 50. Pick them all together, redact the first, and Redacty suggests the same spots in the files that look like it. "Redact all files" hides them everywhere, and you can take it back in one press. Then download them together.',
+      'Save the layout, and the same boxes are suggested next time you open that kind of file.',
     ],
   },
   {

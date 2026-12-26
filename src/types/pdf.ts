@@ -37,7 +37,6 @@ export type LoadErrorKind =
   | 'empty-file'
   | 'too-large'
   | 'not-pdf'
-  | 'mixed-files'
   | 'image-unreadable'
   | 'docx-unreadable'
   | 'too-many-pages'

@@ -117,7 +117,7 @@ export function SuggestionsPanel(props: Props) {
           {scan.status === 'done' && candidates.length > 0 && (
             <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
               <div
-                className={`h-full rounded-full transition-[width] duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
+                className={`h-full rounded-full transition-[width] motion-reduce:transition-none duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
                 style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
               />
             </div>
@@ -313,7 +313,7 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
         </p>
         <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
           <div
-            className={`h-full rounded-full bg-ink transition-[width] duration-500 ease-out ${ocr.loadingEngine && !known ? 'scan-sweep w-1/4' : ''}`}
+            className={`h-full rounded-full bg-ink transition-[width] motion-reduce:transition-none duration-500 ease-out ${ocr.loadingEngine && !known ? 'scan-sweep w-1/4' : ''}`}
             style={ocr.loadingEngine && !known ? undefined : { width: `${Math.max(6, fraction * 100)}%` }}
           />
         </div>

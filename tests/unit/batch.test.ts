@@ -1,0 +1,274 @@
+/**
+ * Many files at once: opening, reading in the background, "Redact all files"
+ * and its undo, saved layouts, and what a download would hold. Uses real
+ * made-up payslips; only the parts that need a browser canvas are stood in for.
+ */
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../src/batch/preview', () => ({ drawPreview: async () => ({ url: 'blob:preview', aspect: 0.7, rotation: 0, bytes: 8000 }) }));
+vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: async () => [] }));
+
+import { Batch, isLocked, needsLook } from '../../src/batch/Batch';
+import { combine, coveredShare } from '../../src/batch/combine';
+import { estimateBytes, keptPages, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, wayFor, whatIsReady, writeToFolder } from '../../src/batch/downloads';
+import type { BatchFile, SameSpots } from '../../src/batch/types';
+import { outputNames } from '../../src/export/outputName';
+import { MAX_FILES } from '../../src/lib/limits';
+import type { DetectionCandidate } from '../../src/types/detection';
+import type { NormalizedRect } from '../../src/types/redaction';
+import { makePayslip, type Payslip } from '../scorecard/payslips';
+
+const fixture = (name: string) => new File([readFileSync(`tests/fixtures/${name}`)], name);
+let slips: Payslip[];
+beforeAll(async () => {
+  slips = await Promise.all([0, 1, 2, 3].map((n) => makePayslip('columns', n)));
+});
+const slip = (n: number) => new File([slips[n].bytes as BlobPart], slips[n].name);
+
+const store = new Map<string, string>();
+beforeEach(() => {
+  store.clear();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  });
+});
+
+let batch: Batch;
+afterEach(() => {
+  batch?.stop();
+  vi.unstubAllGlobals();
+});
+const open = (...files: File[]) => {
+  batch = new Batch(files.map((f) => [f]));
+  batch.start();
+  return batch;
+};
+const settled = (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true), { timeout: 15_000, interval: 20 });
+const allRead = () => settled(() => batch.get().files.every((f) => f.problem || f.reading.finished));
+const boxes = (f: BatchFile) => f.redactions.present.boxes;
+const at = (n: number) => batch.get().files[n];
+
+/** Each private value is under the file's black boxes. */
+const uncovered = (n: number, s = slips[n]) =>
+  s.secret.filter((d) => {
+    const r: NormalizedRect = { x: d.left / s.width, y: 1 - d.top / s.height, width: (d.right - d.left) / s.width, height: (d.top - d.bottom) / s.height };
+    return coveredShare(r, boxes(at(n)).map((b) => b.rect)) < 0.98;
+  });
+
+describe('working on many files', () => {
+  it('reads the others in the background and redacts nothing by itself', async () => {
+    open(slip(0), slip(1), fixture('11-password-protected.pdf'), fixture('15-corrupt.pdf'));
+    await allRead();
+    expect(at(1).preview).toBeTruthy();
+    expect(batch.pending(at(1)).length).toBeGreaterThan(0);
+    expect(isLocked(at(2))).toBe(true);
+    expect(at(3).problem).toBe('corrupt');
+    expect(batch.get().files.flatMap(boxes)).toEqual([]);
+  });
+
+  it('redacts every similar file, leaves a different one alone, and takes it all back in one step', async () => {
+    open(slip(0), slip(1), slip(2), fixture('02-multi-page.pdf'));
+    await allRead();
+    // The person's own box, before the bulk press: undo must not touch it.
+    batch.edit(at(0).id, { type: 'add', rect: { id: 'mine', page: 0, rect: { x: 0.7, y: 0.9, width: 0.1, height: 0.02 }, source: 'manual' } });
+    batch.redactAllFiles();
+    for (const n of [1, 2]) {
+      expect(at(n).bulk).toBe('done');
+      // Everything hidden in the first file is hidden here too. Net pay wasn't, so it isn't.
+      expect(uncovered(n).map((d) => d.field)).toEqual(['net']);
+      expect(needsLook(batch, at(n))).toBe(false);
+      expect(boxes(at(n)).length).toBeGreaterThan(3);
+    }
+    expect(at(3).bulk).toBe('different');
+    expect(boxes(at(3))).toEqual([]);
+
+    batch.undoAllFiles();
+    expect(boxes(at(0)).map((b) => b.id)).toEqual(['mine']);
+    expect([1, 2, 3].flatMap((n) => boxes(at(n)))).toEqual([]);
+    expect(batch.get().files.every((f) => f.bulk === 'none')).toBe(true);
+  });
+
+  it('redacts a file that was still being read once it is ready', async () => {
+    open(slip(0), slip(1));
+    await settled(() => at(0).reading.finished);
+    batch.redactAllFiles();
+    await settled(() => at(1).bulk === 'done');
+    expect(boxes(at(1)).length).toBeGreaterThan(3);
+    // Undo while a file is waiting: it must not be redacted afterwards.
+    batch.add([[slip(2)]]);
+    batch.redactAllFiles();
+    batch.undoAllFiles();
+    await allRead();
+    expect(boxes(at(2))).toEqual([]);
+  });
+
+  it('says "Needs a look" while something found in a file is still showing', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    const pan = batch.pending(at(1)).find((c) => c.category === 'pan')!;
+    batch.redactAllFiles();
+    batch.edit(at(1).id, { type: 'removeMany', ids: boxes(at(1)).filter((b) => b.detectionId === pan.id).map((b) => b.id) });
+    expect(needsLook(batch, at(1))).toBe(true);
+  });
+
+  it('leaves out a detail the person kept in the first file', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    const kept = batch.pending(at(0)).find((c) => c.category === 'pan')!;
+    batch.reject(at(0).id, kept);
+    batch.redactAllFiles();
+    const pan = slips[1].secret.find((d) => d.text === 'BCDPI2345R')!;
+    expect(uncovered(1)).toContainEqual(pan);
+    expect(batch.pending(at(1)).some((c) => c.category === 'pan')).toBe(true);
+    // They chose to keep this kind, so it isn't raised in every other file.
+    expect(needsLook(batch, at(1))).toBe(false);
+  });
+
+  it('keeps each file its own work while moving between them', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    batch.accept(at(0).id, batch.pending(at(0)).slice(0, 2));
+    const before = boxes(at(0));
+    expect(batch.neighbour(-1)).toBeUndefined();
+    batch.go(batch.neighbour(1)!.id);
+    await settled(() => batch.get().doc?.info.fileName === slips[1].name);
+    expect(boxes(batch.current)).toEqual([]);
+    expect(batch.get().layoutReady).toBe(true);
+    batch.go(at(0).id);
+    await settled(() => batch.get().doc?.info.fileName === slips[0].name);
+    expect(boxes(batch.current)).toEqual(before);
+  });
+
+  it('tries a password that worked on the other locked files', async () => {
+    const locked = fixture('11-password-protected.pdf');
+    open(locked, slip(0), new File([locked], 'second.pdf'));
+    await settled(() => isLocked(at(0)) && isLocked(at(2)));
+    batch.unlock('nope');
+    await settled(() => at(0).wrongTries === 1);
+    batch.unlock((await import('../../scripts/fixture-values.ts')).FIXTURE_PASSWORD);
+    await settled(() => !!batch.get().doc && !at(2).problem && at(2).reading.finished);
+  });
+
+  it(`holds up to ${MAX_FILES} files and says how many did not fit`, () => {
+    batch = new Batch(Array.from({ length: MAX_FILES - 1 }, () => [slip(0)]));
+    expect(batch.add([[slip(1)], [slip(2)], [slip(3)]])).toBe(2);
+    expect(batch.get().files).toHaveLength(MAX_FILES);
+    expect(at(MAX_FILES - 1).number).toBe(MAX_FILES);
+  });
+
+  it('removes a file and keeps the numbers of the rest', async () => {
+    open(fixture('15-corrupt.pdf'), slip(0), slip(1));
+    await settled(() => at(0).problem === 'corrupt');
+    expect(batch.remove(at(0).id)).toBe(true);
+    await settled(() => batch.get().doc?.info.fileName === slips[0].name);
+    expect(batch.get().files.map((f) => f.number)).toEqual([2, 3]);
+  });
+});
+
+describe('a saved layout', () => {
+  it('holds positions and label words, and none of what was hidden', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    batch.redactAllFiles();
+    expect(batch.save('Acme payslip')?.name).toBe('Acme payslip');
+    const kept = [...store.values()].join('\n');
+    for (const d of slips.flatMap((s) => s.secret)) expect(kept, d.field).not.toContain(d.text);
+    for (const s of slips) expect(kept).not.toContain(s.name);
+    // Not even the single words of a name or address.
+    const words = slips.slice(0, 2).flatMap((s) => s.secret.flatMap((d) => d.text.split(/[\s,]+/))).filter((w) => w.length > 3);
+    const stored = new Set((kept.toLowerCase().match(/[a-z0-9-]+/g) ?? []));
+    expect(words.filter((w) => stored.has(w.toLowerCase()))).toEqual([]);
+  });
+
+  it('fits a similar file next time, and suggests without redacting', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    batch.redactAllFiles();
+    batch.save('Acme payslip');
+    batch.stop();
+
+    open(slip(2), slip(3));
+    await allRead();
+    await settled(() => batch.get().fits?.name === 'Acme payslip');
+    expect(batch.pick(batch.get().fits)).toBe(2);
+    expect(batch.get().files.flatMap(boxes)).toEqual([]);
+    expect(at(1).same?.name).toBe('Acme payslip');
+    batch.redactAllFiles();
+    expect(uncovered(0, slips[2]).map((d) => d.field)).toEqual(['net']);
+    expect(uncovered(1, slips[3]).map((d) => d.field)).toEqual(['net']);
+
+    batch.rename(batch.get().savedLayouts[0].id, 'Salary slip');
+    expect(batch.get().savedLayouts[0].name).toBe('Salary slip');
+    batch.forget(batch.get().savedLayouts[0].id);
+    expect(batch.get().savedLayouts).toEqual([]);
+    expect(batch.get().picked).toBeNull();
+  });
+});
+
+describe('putting suggestions together', () => {
+  const c = (id: string, x: number, width: number, category = 'name'): DetectionCandidate =>
+    ({ id, page: 0, category, matchedText: id, rects: [{ x, y: 0.1, width, height: 0.02 }], validation: 'format-only' }) as DetectionCandidate;
+  const same = (spot: DetectionCandidate, sure = true): SameSpots => ({ candidates: [spot], sure: { [spot.id]: sure }, kinds: [] });
+  const none = () => false;
+
+  it('uses the bigger box when a check found only half a name', () => {
+    const out = combine([c('half', 0.1, 0.1)], same(c('spot', 0.1, 0.3)), none);
+    expect(out.list.map((x) => x.id)).toEqual(['spot']);
+  });
+  it('keeps the check that found all of it, and remembers that the spot matched', () => {
+    const out = combine([c('all', 0.1, 0.3)], same(c('spot', 0.1, 0.3)), none);
+    expect(out.list.map((x) => x.id)).toEqual(['all']);
+    expect(out.same.get('all')).toBe(true);
+  });
+  it('never drops something already decided', () => {
+    const out = combine([c('half', 0.1, 0.1)], same(c('spot', 0.1, 0.3)), (id) => id === 'half');
+    expect(out.list.map((x) => x.id).sort()).toEqual(['half', 'spot']);
+  });
+});
+
+describe('downloading everything', () => {
+  it('sends a few small files one by one, and many or large ones as a zip', () => {
+    expect(wayFor(MOST_SEPARATE, MOST_SEPARATE_BYTES)).toBe('separate');
+    expect(wayFor(MOST_SEPARATE + 1, 1)).toBe('zip');
+    expect(wayFor(2, MOST_SEPARATE_BYTES + 1)).toBe('zip');
+    expect(sizeLabel(300_000)).toBe('less than 1 MB');
+    expect(sizeLabel(9 * 1024 * 1024)).toBe('about 9 MB');
+  });
+
+  it('sorts the files: ready, not looked at, nothing hidden, stuck', async () => {
+    open(slip(0), slip(1), fixture('02-multi-page.pdf'), fixture('15-corrupt.pdf'));
+    await allRead();
+    batch.redactAllFiles();
+    const ready = whatIsReady(batch.get().files);
+    expect(ready.files).toEqual([at(0), at(1)]);
+    expect(ready.unseen).toEqual([at(1)]);
+    expect(ready.empty).toEqual([at(2)]);
+    expect(ready.stuck).toEqual([at(3)]);
+    expect(estimateBytes(ready.files, 'high')).toBeGreaterThan(estimateBytes(ready.files, 'balanced'));
+    batch.edit(at(2).id, { type: 'setRemoved', page: 0, removed: true });
+    expect(keptPages(at(2))).toHaveLength(4);
+  });
+
+  it('never replaces a file already in the folder', async () => {
+    const disk = new Map<string, string>([['redacted-01.pdf', 'old'], ['redacted-01 (2).pdf', 'older']]);
+    const folder = {
+      getFileHandle: async (name: string, o?: { create?: boolean }) => {
+        if (!disk.has(name) && !o?.create) throw Object.assign(new Error(), { name: 'NotFoundError' });
+        return { createWritable: async () => ({ write: async (b: Uint8Array) => void disk.set(name, new TextDecoder().decode(b)), close: async () => {} }) };
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    await writeToFolder(folder, 'redacted-01.pdf', new TextEncoder().encode('new'));
+    expect([...disk]).toEqual([['redacted-01.pdf', 'old'], ['redacted-01 (2).pdf', 'older'], ['redacted-01 (3).pdf', 'new']]);
+  });
+
+  it('names files by their place, or after the originals when asked, never twice the same', () => {
+    const files = [{ number: 1, name: 'a/Pay.pdf' }, { number: 3, name: 'Pay.docx' }];
+    expect(outputNames(files)).toEqual(['redacted-01.pdf', 'redacted-03.pdf']);
+    const kept = outputNames(files, true);
+    expect(new Set(kept).size).toBe(2);
+    for (const n of kept) expect(n).toMatch(/^[^/\\]+-redacted(-2)?\.pdf$/);
+  });
+});

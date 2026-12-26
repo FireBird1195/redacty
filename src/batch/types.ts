@@ -62,7 +62,7 @@ export interface BatchFile {
   wrongTries: number;
   info?: LoadedDocument;
   /** A small picture of page 1, and the way up it was drawn. */
-  preview?: { url: string; aspect: number; rotation: Rotation };
+  preview?: { url: string; aspect: number; rotation: Rotation; bytes: number };
   reading: Reading;
   /** The same spots as in earlier files. */
   same: SameSpots | null;

@@ -261,6 +261,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   }
 
   const toolStrip = useScrollHint();
+  // Someone who has redacted another file already knows how to draw.
+  const started = batch.get().files.some((f) => f !== file && f.redactions.present.boxes.length > 0);
 
   // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
   // Delete/Backspace removes the selected box, Escape deselects.
@@ -562,10 +564,10 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         ].join(' ')}
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
-          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Drag across text to redact it, or click a box to move or resize it" icon="pointer">
+          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Drag across text to redact it, or click a box to move or resize it" icon="pointer" compact={!!files}>
             Select
           </SegmentButton>
-          <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw">
+          <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw" compact={!!files}>
             Draw boxes
           </SegmentButton>
         </div>
@@ -787,7 +789,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                         />
                       </PageView>
                       {/* Shows how to drag a box and tap a suggestion, on the first page, until the person has done either. */}
-                      {page.index === keptPages[0]?.index && <DrawHint scanDone={scan.status === 'done'} />}
+                      {page.index === keptPages[0]?.index && !started && <DrawHint scanDone={scan.status === 'done'} />}
                       {isRemoved(page.index) && (
                         <div
                           data-testid={`removed-${page.index + 1}`}
@@ -995,7 +997,7 @@ function ToolbarButton(props: { icon: IconName; label: string; disabled?: boolea
   );
 }
 
-function SegmentButton(props: { pressed: boolean; onClick: () => void; title: string; icon: IconName; children: React.ReactNode }) {
+function SegmentButton(props: { pressed: boolean; onClick: () => void; title: string; icon: IconName; /** Only the icon on narrower screens, where the previews take some of the room. */ compact?: boolean; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -1004,12 +1006,12 @@ function SegmentButton(props: { pressed: boolean; onClick: () => void; title: st
       data-tip-align="start"
       onClick={props.onClick}
       className={[
-        'inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-medium',
+        'inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-medium whitespace-nowrap',
         props.pressed ? 'bg-ink text-paper' : 'text-ink hover:bg-shade',
       ].join(' ')}
     >
       <Icon name={props.icon} className="size-4" />
-      {props.children}
+      <span className={props.compact ? 'max-xl:sr-only' : ''}>{props.children}</span>
     </button>
   );
 }
@@ -1021,7 +1023,7 @@ function PanelToggle(props: { pressed: boolean; onClick: () => void; children: R
       aria-pressed={props.pressed}
       onClick={props.onClick}
       className={[
-        'h-8 rounded-[var(--radius-ctl)] px-2.5 text-[13px] font-medium',
+        'h-8 rounded-[var(--radius-ctl)] px-2.5 whitespace-nowrap text-[13px] font-medium',
         props.pressed ? 'bg-shade text-ink ring-1 ring-rule ring-inset' : 'text-ink-2 hover:bg-shade',
       ].join(' ')}
     >

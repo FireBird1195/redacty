@@ -47,7 +47,7 @@ export function PhotoChoice({ count, onOne, onSeparate, onClose }: { count: numb
       <Title id="photos-title">One PDF, or separate files?</Title>
       <p className="mt-1.5 text-ink-2">You picked {count} photos.</p>
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <Choice title="One PDF" line={count > MAX_PAGES ? `Up to ${MAX_PAGES} photos fit in one PDF.` : `All ${count} photos, a page each.`} onClick={onOne} disabled={count > MAX_PAGES}>
+        <Choice title="One PDF" line={count > MAX_PAGES ? `Up to ${MAX_PAGES} photos fit in one PDF.` : count === 2 ? 'Both photos, a page each.' : `All ${count} photos, a page each.`} onClick={onOne} disabled={count > MAX_PAGES}>
           <Photos className="pic-one" />
         </Choice>
         <Choice title="Separate files" line={tooMany ? `The first ${MAX_FILES}, a file each.` : 'Each photo is its own file.'} onClick={onSeparate}>
@@ -80,9 +80,9 @@ function Choice({ title, line, onClick, disabled, children }: { title: string; l
 
 function Photos({ className }: { className: string }) {
   return (
-    <span aria-hidden className={`relative block h-[84px] w-[132px] ${className}`}>
+    <span aria-hidden className={`relative block h-[84px] w-[160px] ${className}`}>
       {['bg-teal', 'bg-gold', 'bg-stamp'].map((c) => (
-        <span key={c} className="absolute top-2 left-[42px] block h-[66px] w-12 bg-white p-1 shadow-[0_2px_8px_rgb(0_0_0/0.3)]">
+        <span key={c} className="absolute top-2 left-14 block h-[66px] w-12 bg-white p-1 shadow-[0_2px_8px_rgb(0_0_0/0.3)]">
           <span className={`relative block h-8 overflow-hidden ${c}`}>
             <span className="absolute -bottom-2 left-1 size-5 rotate-45 bg-night/35" />
             <span className="absolute top-1 right-1 size-2 rounded-full bg-cream" />

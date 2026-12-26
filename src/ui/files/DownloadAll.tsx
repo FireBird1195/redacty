@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Batch } from '../../batch/Batch';
-import { downloadAll, estimateBytes, keptPages, pickFolder, saveBlob, sizeLabel, wayFor, whatIsReady, type Outcome } from '../../batch/downloads';
+import { downloadAll, estimateBytes, pickFolder, saveBlob, sizeLabel, wayFor, whatIsReady, type Outcome } from '../../batch/downloads';
 import type { BatchFile, BatchState } from '../../batch/types';
 import { outputNames } from '../../export/outputName';
 import type { ExportQuality } from '../../types/export';
@@ -39,8 +39,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
   useEffect(() => box.current?.focus({ preventScroll: true }), [step]);
 
   const ready = whatIsReady(state.files);
-  const pages = ready.files.reduce((n, f) => n + keptPages(f).length, 0);
-  const bytes = estimateBytes(pages, quality);
+  const bytes = estimateBytes(ready.files, quality);
   const way = toFolder ? 'folder' : wayFor(ready.files.length, bytes);
 
   async function start() {
@@ -170,7 +169,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
             </h2>
             <p className="mt-1.5 text-ink-2">Each one is built, reopened and checked on this device.</p>
             <div aria-hidden className="mt-5 h-3 bg-shade">
-              <div className="h-full bg-redact transition-[width] duration-150" style={{ width: `${((progress.index + progress.within) / progress.total) * 100}%` }} />
+              <div className="h-full bg-redact transition-[width] motion-reduce:transition-none duration-150" style={{ width: `${((progress.index + progress.within) / progress.total) * 100}%` }} />
             </div>
             <div className="mt-6 flex justify-end">
               <button type="button" onClick={() => abort.current?.abort()} className={btn.secondary}>
@@ -183,7 +182,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
         {outcome && (
           <>
             <div className="flex items-start justify-between gap-4">
-              <h2 id="download-all-title" role="status" className="text-[22px] leading-tight font-bold tracking-[-0.012em]">
+              <h2 id="download-all-title" className="text-[22px] leading-tight font-bold tracking-[-0.012em]">
                 {outcome.saved.length === 0 ? 'Nothing was saved' : `${files(outcome.saved.length)} ready to share`}
               </h2>
               {outcome.saved.length > 0 && <span className="stamp stamp-in shrink-0 text-[14px] !text-teal">Passed</span>}

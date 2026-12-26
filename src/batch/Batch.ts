@@ -334,7 +334,9 @@ export class Batch {
     const quick = others.find((f) => (isLocked(f) ? this.hasNewPasswords(f.id) : !f.problem && f.reading.scan.status === 'scanning'));
     if (quick) return quick;
     if (!front.problem && !front.reading.finished) return undefined;
-    return others.find((f) => !f.problem && !f.reading.finished);
+    // Short files first, so one very long file doesn't hold up all the rest.
+    const pages = (f: BatchFile) => f.info?.pageCount ?? 0;
+    return others.filter((f) => !f.problem && !f.reading.finished).sort((a, b) => pages(a) - pages(b))[0];
   }
 
   private async readBehind(file: BatchFile) {
@@ -390,6 +392,11 @@ export class Batch {
   pending(f: BatchFile): DetectionCandidate[] {
     const accepted = acceptedIds(f);
     return this.suggestions(f).list.filter((c) => !accepted.has(c.id) && !f.rejected.has(c.id));
+  }
+
+  /** Kinds of detail the person said to keep, in the files they worked on. */
+  keptKinds(): Set<string> {
+    return new Set(this.state.files.flatMap((f) => (f.touched && f.rejected.size ? this.suggestions(f).list.filter((c) => f.rejected.has(c.id)).map((c) => c.category) : [])));
   }
 
   edit(id: string, action: RedactionAction) {
@@ -594,6 +601,11 @@ function newFile(source: File[], number: number): BatchFile {
 export function needsLook(batch: Batch, f: BatchFile): boolean {
   if (f.bulk !== 'done' || f.looked) return false;
   const r = f.reading;
-  const unread = r.scan.status !== 'done' || r.scan.result.pageText.includes('error') || r.ocr.status === 'error' || r.barcodes.status !== 'done';
-  return unread || (f.info?.pageCount ?? 0) > (r.scan.status === 'done' ? (r.scan.result.words?.length ?? 0) : 0) || batch.pending(f).some((c) => c.category === 'layout');
+  if (r.scan.status !== 'done') return true;
+  const unread = r.scan.result.pageText.includes('error') || r.ocr.status === 'error' || r.barcodes.status !== 'done';
+  if (unread || (f.info?.pageCount ?? 0) > (r.scan.result.words?.length ?? 0)) return true;
+  // A spot we weren't sure of, or a kind of detail that wasn't in the file they
+  // redacted. A kind they chose to keep there isn't worth stopping for.
+  const kept = batch.keptKinds();
+  return batch.pending(f).some((c) => c.category === 'layout' || !kept.has(c.category));
 }

@@ -17,10 +17,18 @@ export const MOST_SEPARATE_BYTES = 50 * MB;
 
 export type Way = 'separate' | 'zip' | 'folder';
 
-/** What a page usually takes up once it is a picture. Only used to say "about 9 MB" and to choose the zip. */
-const PAGE_BYTES: Record<ExportQuality, number> = { balanced: 0.3 * MB, high: 1.1 * MB };
+/**
+ * A page comes out as a picture, so a busy page is bigger than a sparse one.
+ * Its small preview is the same picture, smaller: these are how many times
+ * bigger the finished page was, over text pages, scans and photos. Only used
+ * to say "about 9 MB" and to choose the zip.
+ */
+const TIMES_PREVIEW: Record<ExportQuality, number> = { balanced: 10, high: 29 };
+/** For a page with no preview yet: a full page of text. */
+const USUAL_PREVIEW = 16 * 1024;
 
-export const estimateBytes = (pages: number, quality: ExportQuality) => pages * PAGE_BYTES[quality];
+export const estimateBytes = (files: BatchFile[], quality: ExportQuality) =>
+  files.reduce((n, f) => n + keptPages(f).length * (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality], 0);
 
 export function sizeLabel(bytes: number): string {
   const mb = bytes / MB;

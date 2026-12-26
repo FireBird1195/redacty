@@ -28,6 +28,9 @@ interface Props {
 export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoAll, row = false }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const { files, currentId, sweep } = state;
+  const here = batch.current;
+  // Something has to be hidden, or suggested, before there is anything to repeat.
+  const canRedact = !here.problem && (here.redactions.present.boxes.length > 0 || batch.pending(here).length > 0 || state.learned.length > 0 || !!state.picked);
 
   // Keep the current file in view.
   useEffect(() => {
@@ -56,7 +59,7 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={`flex shrink-0 items-center gap-2 border-manila-edge bg-manila px-3 ${row ? 'h-12 border-t' : 'h-12 border-b'}`}>
-        <button type="button" onClick={onRedactAll} className={`${btn.primary} ${btn.small} h-8 flex-1`} data-testid="redact-all-files">
+        <button type="button" onClick={onRedactAll} disabled={!canRedact} title={canRedact ? undefined : 'Hide something in this file first'} className={`${btn.primary} ${btn.small} h-8 flex-1`} data-testid="redact-all-files">
           Redact all files
         </button>
         {sweep && (
@@ -72,7 +75,6 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
               key={f.id}
               batch={batch}
               f={f}
-              total={files.length}
               current={f.id === currentId}
               sweepAt={sweep?.at ?? 0}
               onGo={onGo}
@@ -97,7 +99,6 @@ const TONE = {
 interface PreviewProps {
   batch: Batch;
   f: BatchFile;
-  total: number;
   current: boolean;
   sweepAt: number;
   onGo: (id: string) => void;
@@ -105,7 +106,7 @@ interface PreviewProps {
   row: boolean;
 }
 
-const Preview = memo(function Preview({ batch, f, total, current, sweepAt, onGo, slotRef, row }: PreviewProps) {
+const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRef, row }: PreviewProps) {
   const status = statusOf(batch, f);
   // The current file opens out: its pages take the place of the picture.
   const opened = current && !row && !f.problem && (f.info?.pageCount ?? 1) > 1;
@@ -116,16 +117,18 @@ const Preview = memo(function Preview({ batch, f, total, current, sweepAt, onGo,
         type="button"
         onClick={() => onGo(f.id)}
         aria-current={current ? 'true' : undefined}
-        aria-label={`File ${f.number}${current ? ' (open)' : ''}: ${f.name}. ${status.text}`}
         className={['group block w-full rounded-[var(--radius-ctl)] p-2 text-left', current ? 'bg-shade ring-2 ring-ink' : 'hover:bg-shade'].join(' ')}
       >
         {!opened && (
-          <span className={`relative mx-auto block ${row ? 'w-[72px]' : 'w-[118px]'}`}>
+          <span aria-hidden className={`relative mx-auto block ${row ? 'w-[72px]' : 'w-[118px]'}`}>
             <PagePicture batch={batch} f={f} sweepAt={sweepAt} reading={status.tone === 'busy'} />
           </span>
         )}
         <span className={`${opened ? '' : 'mt-2'} flex items-baseline gap-1.5 text-[13px]`}>
-          <span className="font-mono text-[12px] text-ink-2 tabular-nums">{f.number}</span>
+          <span className="font-mono text-[12px] text-ink-2 tabular-nums">
+            <span className="sr-only">File </span>
+            {f.number}
+          </span>
           <span className={`min-w-0 flex-1 truncate ${current ? 'font-semibold' : ''}`} title={f.name}>
             {f.name}
           </span>
@@ -139,9 +142,6 @@ const Preview = memo(function Preview({ batch, f, total, current, sweepAt, onGo,
         </span>
       </button>
       {opened && <div ref={slotRef} data-testid="file-pages" className="mt-1 border-l-2 border-ink pl-1" />}
-      <span className="sr-only">
-        {f.number} of {total}
-      </span>
     </li>
   );
 });

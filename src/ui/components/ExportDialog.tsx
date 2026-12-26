@@ -99,7 +99,7 @@ export function ExportDialog({ defaultName = DEFAULT_OUTPUT_NAME, convertedFrom,
             </ol>
             {/* The progress bar is a redaction bar being drawn. */}
             <div className="mt-4 h-3 bg-shade">
-              <div className="h-full bg-redact transition-[width] duration-150" style={{ width: `${fraction * 100}%` }} />
+              <div className="h-full bg-redact transition-[width] motion-reduce:transition-none duration-150" style={{ width: `${fraction * 100}%` }} />
             </div>
             <div className="mt-6 flex justify-end">
               <button type="button" onClick={onCancel} className={btn.secondary}>

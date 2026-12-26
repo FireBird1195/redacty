@@ -4,10 +4,11 @@ import { expect, type Page } from '@playwright/test';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-export async function scan(page: Page, what: string) {
+/** `only`: check these parts of the page instead of all of it. */
+export async function scan(page: Page, what: string, only: string[] = []) {
   // Let fade-ins finish first, or colours are measured mid-fade.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
-  const { violations: all } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  const { violations: all } = await only.reduce((axe, part) => axe.include(part), new AxeBuilder({ page }).withTags(TAGS)).analyze();
   // One documented exception. The highlights drawn over the page's own text
   // (data-candidate-id) are as small as the text they cover. WCAG 2.5.8 allows
   // that when an equivalent control meets the size: every highlight has the

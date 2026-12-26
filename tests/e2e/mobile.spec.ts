@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { makePayslip } from '../scorecard/payslips.ts';
 import { scan } from './a11y-scan.ts';
 import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
@@ -322,4 +323,48 @@ test('on a phone, pinching zooms the pages (not the site) and draws nothing; the
   await page.getByRole('button', { name: 'Zoom out' }).tap();
   await page.getByRole('button', { name: 'Zoom out' }).tap();
   await expect(chip).toHaveText('150%');
+});
+
+test('on a phone, several files: previews slide up, arrows change file, and Redact all reaches every file', async ({ page }) => {
+  const slips = await Promise.all([0, 1, 2].map((n) => makePayslip('columns', n)));
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles(slips.map((s) => ({ name: s.name, mimeType: 'application/pdf', buffer: Buffer.from(s.bytes) })));
+  await expectPageRendered(page, 1);
+  const pill = page.getByTestId('files-pill');
+  await expect(pill).toHaveText('File 1 of 3');
+  await page.getByRole('button', { name: 'Next file' }).tap();
+  await expect(pill).toHaveText('File 2 of 3');
+  await page.getByRole('button', { name: 'Previous file' }).tap();
+  await expect(pill).toHaveText('File 1 of 3');
+
+  await pill.tap();
+  const row = page.getByTestId('files-row');
+  await expect(row.getByTestId('file-preview')).toHaveCount(3);
+  for (let i = 0; i < 3; i++) await expect(row.getByTestId('file-preview').nth(i)).toHaveAttribute('data-status', /suggestion/, { timeout: 30_000 });
+  await scan(page, 'The phone file row');
+  await row.getByTestId('redact-all-files').tap();
+  for (let i = 0; i < 3; i++) await expect(row.getByTestId('file-preview').nth(i)).toHaveAttribute('data-status', /boxes|look/);
+  // One note at a time: the layout note waits until the previews are put away.
+  await expect(page.getByTestId('layouts-note')).toBeHidden();
+  await row.getByTestId('file-preview').nth(1).getByRole('button').tap();
+  await expect(row).toBeHidden();
+  await expect(pill).toHaveText('File 2 of 3');
+  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted.');
+  const note = page.getByTestId('layouts-note');
+  await expect(note).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('sweep-note')).toBeHidden();
+  await scan(page, 'The phone layout note', ['[data-testid=layouts-note]', '[role=toolbar]', '[data-testid=files-pill]']);
+  await note.getByRole('button', { name: 'Not now' }).tap();
+  await expect(page.getByTestId('sweep-note')).toBeVisible();
+
+  await page.getByTestId('download-menu').tap();
+  const menu = page.getByRole('menu', { name: 'Download' });
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await menu.getByRole('menuitem', { name: /All redacted files/ }).tap();
+  await page.getByTestId('download-all-start').tap();
+  await expect(page.getByRole('heading', { name: '3 files ready to share' })).toBeVisible({ timeout: 60_000 });
+  // Nothing makes the page wider than the screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

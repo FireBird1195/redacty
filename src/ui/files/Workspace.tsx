@@ -135,7 +135,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const noteShown = useRef(false);
   const { layoutReady } = state;
   useEffect(() => {
-    if (!layoutReady || noteShown.current || state.savedLayouts.length > 0 || downloading || !doc) return;
+    if (!layoutReady || noteShown.current || state.savedLayouts.length > 0 || downloading || rowOpen || !doc) return;
     // Not over the finished screen, and after the black bars have crossed the previews.
     const show = () => {
       if (document.querySelector('[aria-modal=true]')) return;
@@ -143,14 +143,17 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
       noteShown.current = true;
       setLayouts('note');
     };
-    const timer = window.setInterval(show, 1200);
+    // Phones have room for one note at a time, so what "Redact all" did is read first.
+    const timer = window.setInterval(show, sweep && window.innerWidth < 1024 ? 5000 : 1200);
     return () => window.clearInterval(timer);
-  }, [layoutReady, state.savedLayouts.length, downloading, doc]);
+  }, [layoutReady, state.savedLayouts.length, downloading, rowOpen, sweep, doc]);
 
   // ── Redact all ──
   const others = files.filter((f) => f !== file && (!f.problem || isLocked(f)));
+  // Only worth asking while some of the others are still untouched.
+  const untouched = others.some((f) => f.redactions.present.boxes.length === 0);
   function redactAll() {
-    if (several && others.length > 0 && !justThisOne && !sweep) return setAsking(true);
+    if (several && untouched && !justThisOne) return setAsking(true);
     batch.accept(currentId, batch.pending(file));
     batch.finishCurrent();
   }
@@ -240,7 +243,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
                     stage: (
                       <>
                         {arrows}
-                        {sweep && sweepSeen !== sweep.at && <SweepNote batch={batch} state={state} onUndo={() => batch.undoAllFiles()} onClose={() => setSweepSeen(sweep.at)} />}
+                        {sweep && sweepSeen !== sweep.at && <SweepNote batch={batch} state={state} giveWay={layouts !== 'closed'} onUndo={() => batch.undoAllFiles()} onClose={() => setSweepSeen(sweep.at)} />}
                       </>
                     ),
                     pill,

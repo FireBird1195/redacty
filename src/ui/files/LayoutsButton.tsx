@@ -39,7 +39,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
       <button
         ref={button}
         type="button"
-        aria-label={`Saved Layouts${isNew ? ' (new)' : ''}${picked || fits ? `. ${hint}` : ''}`}
+        aria-label={`Saved Layouts${isNew ? ' New' : picked ? `, using ${picked.name}` : fits ? `. ${fits.name} fits this file` : ''}`}
         aria-expanded={view !== 'closed'}
         data-tip={hint}
         data-testid="layouts-button"
@@ -50,7 +50,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
         ].join(' ')}
       >
         <Icon name="layouts" className="size-5" />
-        <span className="text-[10.5px] leading-none whitespace-nowrap ed:hidden">Layouts</span>
+        <span className="text-[10.5px] leading-none whitespace-nowrap ed:hidden">Layouts</span>{' '}
         {isNew && <span className="font-mono text-[11px] font-bold tracking-[0.08em] uppercase max-ed:absolute max-ed:-top-0.5 max-ed:right-0 max-ed:rounded-full max-ed:bg-stamp max-ed:px-1 max-ed:text-[9px] max-ed:text-white">New</span>}
         {fits && !picked && <span className="max-w-40 truncate text-[13px] font-semibold max-xl:hidden">{fits.name} fits this file</span>}
       </button>
@@ -180,7 +180,8 @@ function LayoutList({ batch, state, onView }: { batch: Batch; state: BatchState;
   const [deleting, setDeleting] = useState<string | null>(null);
   const [used, setUsed] = useState<{ id: string; files: number } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  const toHeading = () => heading.current?.focus({ preventScroll: true });
+  useEffect(toHeading, []);
   const canSave = files.some((f) => f.touched && f.redactions.present.boxes.length > 0);
   const several = files.length > 1;
 
@@ -213,6 +214,7 @@ function LayoutList({ batch, state, onView }: { batch: Batch; state: BatchState;
                     e.preventDefault();
                     batch.rename(l.id, String(new FormData(e.currentTarget).get('name') ?? ''));
                     setRenaming(null);
+                    toHeading();
                   }}
                 >
                   <input name="name" aria-label="New name" defaultValue={l.name} maxLength={LONGEST_NAME} autoFocus className="h-8 min-w-0 flex-1 rounded-[var(--radius-ctl)] border border-rule-strong bg-white px-2" />
@@ -223,10 +225,16 @@ function LayoutList({ batch, state, onView }: { batch: Batch; state: BatchState;
               ) : deleting === l.id ? (
                 <>
                   <span className="min-w-0 flex-1 truncate">Delete "{l.name}"?</span>
-                  <button type="button" autoFocus onClick={() => setDeleting(null)} className={`${btn.secondary} ${btn.small} h-8`}>
+                  <button type="button" autoFocus onClick={() => {
+                    setDeleting(null);
+                    toHeading();
+                  }} className={`${btn.secondary} ${btn.small} h-8`}>
                     Keep
                   </button>
-                  <button type="button" onClick={() => batch.forget(l.id)} className={`${btn.danger} ${btn.small} h-8`}>
+                  <button type="button" onClick={() => {
+                    batch.forget(l.id);
+                    toHeading(); // the button is gone, so the keyboard needs somewhere to be
+                  }} className={`${btn.danger} ${btn.small} h-8`}>
                     Delete
                   </button>
                 </>
@@ -239,7 +247,10 @@ function LayoutList({ batch, state, onView }: { batch: Batch; state: BatchState;
                     </span>
                   </span>
                   {picked?.id === l.id ? (
-                    <button type="button" onClick={() => batch.pick(null)} className={`${btn.quiet} ${btn.small} h-8`}>
+                    <button type="button" onClick={() => {
+                      batch.pick(null);
+                      toHeading();
+                    }} className={`${btn.quiet} ${btn.small} h-8`}>
                       Stop using
                     </button>
                   ) : (

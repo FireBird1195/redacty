@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { canSaveToFolder, estimateBytes, keptPages, sizeLabel, wayFor, whatIsReady } from '../../batch/downloads';
+import { canSaveToFolder, estimateBytes, sizeLabel, wayFor, whatIsReady } from '../../batch/downloads';
 import type { BatchFile } from '../../batch/types';
 import { Icon, type IconName } from '../Icon';
 import { btn } from '../kit';
@@ -43,7 +43,7 @@ export function DownloadMenu({ files, thisName, onThis, onAll, onFolder }: Props
   }
 
   const ready = whatIsReady(files).files;
-  const bytes = estimateBytes(ready.reduce((n, f) => n + keptPages(f).length, 0), 'balanced');
+  const bytes = estimateBytes(ready, 'balanced');
   const zip = wayFor(ready.length, bytes) === 'zip';
   const item = (icon: IconName, title: string, line: string, act: () => void) => (
     <button

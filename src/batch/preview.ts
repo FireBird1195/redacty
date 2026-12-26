@@ -14,7 +14,7 @@ export async function drawPreview(proxy: PDFDocumentProxy, page: PageInfo): Prom
   try {
     await renderPageToCanvas(proxy, page.index, canvas, WIDTH / size.width, 1, page.rotation).promise;
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
-    return blob ? { url: URL.createObjectURL(blob), aspect: size.width / size.height, rotation: page.rotation } : undefined;
+    return blob ? { url: URL.createObjectURL(blob), aspect: size.width / size.height, rotation: page.rotation, bytes: blob.size } : undefined;
   } catch {
     return undefined; // the preview is a help, not a must
   } finally {

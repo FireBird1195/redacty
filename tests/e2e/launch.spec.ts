@@ -71,7 +71,7 @@ test('the 404 page works at any address, needs no script, and leads home', async
 
 test('if the editor cannot load, a crash screen shows and starting again works', async ({ page }) => {
   // What an open tab meets when the site was updated underneath it.
-  await page.route(/assets\/Viewer.*\.js/, (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route(/assets\/Workspace.*\.js/, (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(fixturePath('05-fake-pii.pdf'));
   const crash = page.getByTestId('crash-screen');
@@ -79,7 +79,7 @@ test('if the editor cannot load, a crash screen shows and starting again works',
   await expect(crash.getByRole('link', { name: 'Tell us what happened' })).toHaveAttribute('href', /^mailto:/);
   await scan(page, 'The crash screen');
 
-  await page.unroute(/assets\/Viewer.*\.js/);
+  await page.unroute(/assets\/Workspace.*\.js/);
   // The button reloads the page. Wait for that to finish: the start screen is
   // in the page's HTML, so it shows before the app can take a file.
   await Promise.all([page.waitForEvent('load'), crash.getByRole('button', { name: 'Start again' }).click()]);
