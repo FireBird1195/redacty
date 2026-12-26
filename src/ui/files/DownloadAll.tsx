@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Batch } from '../../batch/Batch';
 import { downloadAll, estimateBytes, pickFolder, saveBlob, sizeLabel, wayFor, whatIsReady, type Outcome } from '../../batch/downloads';
 import type { BatchFile, BatchState } from '../../batch/types';
-import { outputNames } from '../../export/outputName';
-import type { ExportQuality } from '../../types/export';
+import { formatOf, outputNames } from '../../export/outputName';
+import { FORMATS, type ExportQuality } from '../../types/export';
 import { Icon } from '../Icon';
 import { btn, notice } from '../kit';
 
@@ -28,6 +28,7 @@ const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
  */
 export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, onSaveLayout, onMore }: Props) {
   const [quality, setQuality] = useState<ExportQuality>('balanced');
+  const [photosAsPdf, setPhotosAsPdf] = useState(false);
   const [keepNames, setKeepNames] = useState(false);
   const [progress, setProgress] = useState<{ index: number; within: number; total: number } | null>(null);
   const [outcome, setOutcome] = useState<(Outcome & { names: string[]; cancelled: boolean }) | null>(null);
@@ -39,7 +40,10 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
   useEffect(() => box.current?.focus({ preventScroll: true }), [step]);
 
   const ready = whatIsReady(state.files);
-  const bytes = estimateBytes(ready.files, quality);
+  const bytes = estimateBytes(ready.files, quality, photosAsPdf);
+  const photos = ready.files.filter((f) => f.photo).length;
+  const formats = new Set(ready.files.map((f) => formatOf(f, photosAsPdf)));
+  const kind = formats.size === 1 ? FORMATS[[...formats][0]].name : null;
   const way = toFolder ? 'folder' : wayFor(ready.files.length, bytes);
 
   async function start() {
@@ -48,7 +52,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
     const controller = new AbortController();
     abort.current = controller;
     const list = ready.files;
-    const names = outputNames(list, keepNames);
+    const names = outputNames(list, keepNames, photosAsPdf);
     onBusy(true);
     setProgress({ index: 0, within: 0, total: list.length });
     try {
@@ -57,6 +61,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
         files: list,
         names,
         quality,
+        photosAsPdf,
         way,
         folder,
         signal: controller.signal,
@@ -98,8 +103,8 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
                   : way === 'zip'
                     ? `They come together in one zip file, ${sizeLabel(bytes)}, so your downloads stay tidy.`
                     : ready.files.length === 1
-                      ? `It comes as a PDF, ${sizeLabel(bytes)}.`
-                      : `They come as ${ready.files.length} separate PDFs, ${sizeLabel(bytes)}. Your browser may ask if that's OK.`}
+                      ? `It comes as a ${kind}, ${sizeLabel(bytes)}.`
+                      : `They come as ${ready.files.length} separate ${kind ? `${kind}s` : 'files'}, ${sizeLabel(bytes)}. Your browser may ask if that's OK.`}
               </p>
             )}
             {ready.unseen.length > 0 && (
@@ -114,31 +119,36 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
             <LeftOut title="Left out for now, because they're still being read" list={ready.reading} />
             {ready.files.length > 0 && (
               <>
-                <fieldset className="mt-5">
-                  <legend className="font-semibold">Quality</legend>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        ['balanced', 'Balanced', 'Fine for email'],
-                        ['high', 'High resolution', 'For printing, larger'],
-                      ] as const
-                    ).map(([value, label, hint]) => (
-                      <label key={value} className="flex cursor-pointer gap-2.5 rounded-[var(--radius-ctl)] p-2.5 ring-1 ring-rule ring-inset has-checked:ring-2 has-checked:ring-ink">
-                        <input type="radio" name="all-quality" value={value} checked={quality === value} onChange={() => setQuality(value)} className="mt-1 accent-ink" />
-                        <span>
-                          <span className="block font-medium">{label}</span>
-                          <span className="block text-[13px] text-ink-2">{hint}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                {photos > 0 && (
+                  <Pair
+                    legend="Photos"
+                    name="all-photos"
+                    value={photosAsPdf ? 'pdf' : 'photo'}
+                    onPick={(v) => setPhotosAsPdf(v === 'pdf')}
+                    options={[
+                      ['photo', 'Stay photos', 'JPG or PNG'],
+                      ['pdf', 'Become PDFs', 'One for each photo'],
+                    ]}
+                  />
+                )}
+                {formats.has('pdf') && (
+                  <Pair
+                    legend={formats.size > 1 ? 'PDF quality' : 'Quality'}
+                    name="all-quality"
+                    value={quality}
+                    onPick={setQuality}
+                    options={[
+                      ['balanced', 'Balanced', 'Fine for email'],
+                      ['high', 'High resolution', 'For printing, larger'],
+                    ]}
+                  />
+                )}
                 <label className="mt-4 flex items-start gap-2.5">
                   <input type="checkbox" checked={keepNames} onChange={(e) => setKeepNames(e.target.checked)} className="mt-1 size-4 accent-ink" />
                   <span>
                     <span className="block font-medium">Keep the original names</span>
                     <span className={`block text-[13px] ${keepNames ? 'font-semibold text-error' : 'text-ink-2'}`}>
-                      {keepNames ? 'Names often hold private details. Check them before you share.' : `Otherwise they're called ${outputNames(ready.files)[0]} and so on.`}
+                      {keepNames ? 'Names often hold private details. Check them before you share.' : `Otherwise they're called ${outputNames(ready.files, false, photosAsPdf)[0]} and so on.`}
                     </span>
                   </span>
                 </label>
@@ -192,7 +202,7 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
                 ? outcome.cancelled
                   ? 'You stopped it. Your boxes are unchanged.'
                   : 'Your boxes are unchanged, so you can try again.'
-                : `${way === 'folder' ? 'Saved in the folder you picked.' : outcome.zips > 1 ? `Saved to your downloads in ${outcome.zips} zip files, to go easy on your device's memory.` : outcome.zips === 1 ? 'Saved to your downloads as redacted-files.zip.' : 'Saved to your downloads.'} Each one passed all 6 checks.${outcome.cancelled ? ' You stopped before the rest.' : ''}`}
+                : `${way === 'folder' ? 'Saved in the folder you picked.' : outcome.zips > 1 ? `Saved to your downloads in ${outcome.zips} zip files, to go easy on your device's memory.` : outcome.zips === 1 ? 'Saved to your downloads as redacted-files.zip.' : 'Saved to your downloads.'} Each one passed every check.${outcome.cancelled ? ' You stopped before the rest.' : ''}`}
             </p>
             {outcome.failed.length > 0 && (
               <div role="alert" className={`${notice.error} mt-4`}>
@@ -237,6 +247,34 @@ export function DownloadAll({ batch, state, toFolder, onBusy, onClose, onCheck, 
         )}
       </div>
     </div>
+  );
+}
+
+interface PairProps<T extends string> {
+  legend: string;
+  name: string;
+  value: T;
+  options: [value: T, label: string, hint: string][];
+  onPick: (value: T) => void;
+}
+
+/** A choice of two, side by side. */
+function Pair<T extends string>({ legend, name, value: picked, options, onPick }: PairProps<T>) {
+  return (
+    <fieldset className="mt-5">
+      <legend className="font-semibold">{legend}</legend>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {options.map(([value, label, hint]) => (
+          <label key={value} className="flex cursor-pointer gap-2.5 rounded-[var(--radius-ctl)] p-2.5 ring-1 ring-rule ring-inset has-checked:ring-2 has-checked:ring-ink">
+            <input type="radio" name={name} value={value} checked={picked === value} onChange={() => onPick(value)} className="mt-1 accent-ink" />
+            <span>
+              <span className="block font-medium">{label}</span>
+              <span className="block text-[13px] text-ink-2">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

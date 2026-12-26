@@ -24,10 +24,13 @@ import type { Batch } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
 import { acceptedIds, readableImages } from '../../batch/combine';
 import { shownPages } from '../../batch/same';
+import { exportOne } from '../../batch/exportOne';
 import { holdBackground } from '../../state/backgroundGate';
+import { CombinePhotos } from '../files/CombinePhotos';
+import { usePagePhotos } from '../files/photoItems';
 import { ExportDialog } from './ExportDialog';
 import { OutputPreview } from './OutputPreview';
-import type { ExportProgress, ExportQuality, ExportResult } from '../../types/export';
+import type { ExportProgress, ExportQuality, ExportResult, OutputFormat } from '../../types/export';
 import type { DetectionCandidate } from '../../types/detection';
 import { boxesOnPage, canRedo, canUndo, NO_EDIT, type RedactionAction } from '../../state/redactionReducer';
 import { RememberSetting } from './RememberSetting';
@@ -174,9 +177,13 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  // Several photos opened as one document: they are laid out on paper at the end.
+  const joined = file.convertedFrom === 'photo' && file.source.length > 1;
+  const pagePhotos = usePagePhotos(batch, file, proxy, keptPages, joined && exportOpen);
+  const exportLabel = file.photo ? 'Export redacted photo' : 'Export redacted PDF';
   const exportAbort = useRef<AbortController | null>(null);
 
-  async function startExport(quality: ExportQuality, outputName?: string) {
+  async function startExport(quality: ExportQuality, outputName: string, format: OutputFormat) {
     // The QR code check and the image reader wait while the file is made.
     const release = holdBackground();
     const controller = new AbortController();
@@ -184,15 +191,9 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     setExportError(null);
     setExportProgress({ phase: 'rendering', done: 0, total: keptPages.length });
     try {
-      // The PDF writer is only needed at export, so it's downloaded then.
-      const { exportRedactedPdf } = await import('../../export/exportPipeline');
-      const result = await exportRedactedPdf({
-        proxy,
-        sourcePages: info.pages,
-        pages: keptPages.map((p) => ({ index: p.index, rotation: p.rotation })),
-        boxes: redactions.present.boxes,
+      const result = await exportOne(file, async () => doc, {
+        format,
         quality,
-        fileName: info.fileName,
         outputName,
         signal: controller.signal,
         onProgress: setExportProgress,
@@ -487,7 +488,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           {!files && (
             <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
               <Icon name="download" className="size-[18px]" />
-              Export redacted PDF
+              {exportLabel}
             </button>
           )}
         </span>
@@ -527,7 +528,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             className="relative inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
           >
             <Icon name="download" className="size-5" />
-            <span className="sr-only">Export redacted PDF</span>
+            <span className="sr-only">{exportLabel}</span>
             {/* The box count, here instead of at the cut-off end of the bottom bar. */}
             {boxCount > 0 && (
               <>
@@ -915,10 +916,33 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         </PagePanel>
       )}
 
-      {exportOpen && (
+      {exportOpen && joined && (
+        <CombinePhotos
+          photos={pagePhotos}
+          defaultName={files?.outputName}
+          onClose={closeExport}
+          onCheck={(id) => {
+            closeExport();
+            goTo(Number(id));
+            if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : null);
+            else setPanelOpen(true);
+          }}
+          onSaved={() => {
+            batch.markSaved(file.id);
+            batch.finishCurrent();
+          }}
+          next={files?.next}
+          onHome={(saved) => {
+            if (!saved) closeExport();
+            onClose(saved);
+          }}
+        />
+      )}
+      {exportOpen && !joined && (
         <ExportDialog
           defaultName={files?.outputName}
-          convertedFrom={file.convertedFrom}
+          fromWord={file.convertedFrom === 'word'}
+          photo={file.photo && { format: file.photo, name: file.name }}
           pageCount={keptPages.length}
           boxCount={boxCount}
           pendingSuggestions={pendingCount}

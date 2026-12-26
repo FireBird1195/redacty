@@ -61,6 +61,10 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
             copied into the new file.
           </p>
           <p>Before you download, {BRAND.name} re-opens the new file and checks it: no text, no metadata, no scripts or attachments, the right pages at the right sizes.</p>
+          <p>
+            A photo that comes back as a photo is made the same way: a new picture with the boxes painted in, holding nothing but the picture.
+            Its location, camera, dates and thumbnail are left out, and {BRAND.name} checks that too.
+          </p>
           <Check>
             Open the exported PDF in any reader and try to select or search for text. There is none. Try copying from
             under a black box: nothing comes out.

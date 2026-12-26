@@ -63,8 +63,8 @@ function Policy() {
       <Part title="Your files">
         <p>
           Your file is opened and changed by your own browser, on your device. It is never sent to {BRAND.name} or anyone else.
-          Photos and Word files are turned into a PDF the same way, on your device. Only the picture itself goes into that PDF: the
-          photo's location, camera and date details are left out.
+          Photos and Word files are converted the same way, on your device. Only the picture itself goes into the finished photo or
+          PDF: the photo's location, camera and date details are left out.
           When you close it or leave the page, the app lets go of it and your browser frees the memory. The page's security policy stops it from contacting any
           other website.
         </p>

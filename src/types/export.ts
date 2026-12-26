@@ -7,6 +7,14 @@ export const QUALITY_DPI: Record<ExportQuality, number> = { balanced: 150, high:
 /** JPEG quality (0..1). Higher keeps text crisper at the cost of size. */
 export const QUALITY_JPEG: Record<ExportQuality, number> = { balanced: 0.85, high: 0.92 };
 
+/** What comes back. Photos can come back as photos; everything else is a PDF. */
+export type OutputFormat = 'pdf' | 'jpg' | 'png';
+export const FORMATS: Record<OutputFormat, { name: string; mime: string }> = {
+  pdf: { name: 'PDF', mime: 'application/pdf' },
+  jpg: { name: 'JPG', mime: 'image/jpeg' },
+  png: { name: 'PNG', mime: 'image/png' },
+};
+
 export interface ExportPage {
   index: PageIndex;
   /** Rotation to bake into the image (PDF's own plus any the user added). */
@@ -20,7 +28,7 @@ export interface ExportProgress {
 }
 
 export interface VerificationCheck {
-  id: 'opens' | 'page-count' | 'no-text' | 'no-metadata' | 'no-active-content' | 'page-sizes';
+  id: 'opens' | 'page-count' | 'no-text' | 'no-metadata' | 'no-active-content' | 'page-sizes' | 'boxes';
   label: string;
   passed: boolean;
   detail?: string;
@@ -33,9 +41,14 @@ export interface VerificationResult {
 
 export interface ExportResult {
   bytes: Uint8Array;
+  format: OutputFormat;
   fileName: string;
   pageCount: number;
   /** Lowest resolution actually used (may be reduced on low-memory devices). */
   minDpi: number;
+  /** A photo too big for this browser to hold, saved smaller: its new size in pixels. */
+  shrunkTo?: { width: number; height: number };
+  /** Photos laid out on paper: which ("A4, portrait"). */
+  paper?: string;
   verification: VerificationResult;
 }
