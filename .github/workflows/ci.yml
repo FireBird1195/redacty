@@ -26,10 +26,26 @@ jobs:
         env:
           CI: '1'
 
+  # The phone journey in Safari's, Chrome's and Firefox's engines.
+  phones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run test:phones -- --trace off
+        env:
+          CI: '1'
+
   # Tells Cloudflare's build of main whether this commit may go live
   # (scripts/wait-for-tests.mjs waits for it).
   report:
-    needs: test
+    needs: [test, phones]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -39,4 +55,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: git push --force origin "HEAD:refs/ci/$RESULT"
         env:
-          RESULT: ${{ needs.test.result == 'success' && 'passed' || 'failed' }}
+          RESULT: ${{ needs.test.result == 'success' && needs.phones.result == 'success' && 'passed' || 'failed' }}

@@ -244,6 +244,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             File {at + 1} of {files.length}: {file.name}
           </p>
         )}
+        {/* These sit side by side, so each needs a key of its own: with the same key, React leaves old ones on screen. */}
         {doc ? (
           <Viewer
             key={doc.info.id}
@@ -279,14 +280,14 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             }
           />
         ) : (
-          <Placeholder key={currentId} file={file} from={came.from} panelOpen={several && panelOpen} onClose={() => requestClose()}>
+          <Placeholder key={`page-${currentId}`} file={file} from={came.from} panelOpen={several && panelOpen} onClose={() => requestClose()}>
             {arrows}
           </Placeholder>
         )}
         {several && <FileStrip batch={batch} state={state} onGo={go} listOpen={rowOpen} onList={() => setRowOpen(true)} />}
         {isLocked(file) && !doc && (
           <UnlockPopup
-            key={currentId}
+            key={`unlock-${currentId}`}
             fileName={file.name}
             wrongTries={file.wrongTries}
             several={several}
@@ -296,7 +297,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
         )}
         {file.problem && !isLocked(file) && (
           <ProblemPopup
-            key={currentId}
+            key={`problem-${currentId}`}
             kind={file.problem}
             fileName={file.name}
             onNext={several ? () => go((next ?? files[0]).id) : undefined}
