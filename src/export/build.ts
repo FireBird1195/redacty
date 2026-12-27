@@ -22,6 +22,14 @@ export async function addImagePage(doc: PDFDocument, jpegBytes: Uint8Array, widt
   page.drawImage(image, { x: 0, y: 0, width: widthPt, height: heightPt });
 }
 
+/** A sheet of paper with photos on it. Places are measured from the top left. */
+export async function addPhotosPage(doc: PDFDocument, widthPt: number, heightPt: number, photos: { jpeg: Uint8Array; at: { x: number; y: number; width: number; height: number } }[]) {
+  const page = doc.addPage([widthPt, heightPt]);
+  for (const { jpeg, at } of photos) {
+    page.drawImage(await doc.embedJpg(jpeg), { x: at.x, y: heightPt - at.y - at.height, width: at.width, height: at.height });
+  }
+}
+
 /**
  * pdf-lib adds an empty font list and an empty annotation list to every page
  * it creates. They're harmless, but removing them keeps the output minimal and

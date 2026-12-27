@@ -191,9 +191,12 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo for all files" takes it back |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
-| 10.8 | Download > All redacted files | Up to 5 files come as separate PDFs, more as one zip. Files you haven't looked at are counted first |
+| 10.8 | Download > All redacted files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |
 | 10.9 | Download > Save all to a folder (Chrome or Edge on a computer) | The browser asks for a folder, then the files are in it. Files already there aren't replaced |
 | 10.10 | Pick 2 photos | "One PDF, or separate files?" |
+| 10.11 | Redact one JPG and export | It comes back as a JPG of the same size. File details show no location or camera. PNG stays PNG; HEIC and WebP become JPG. "PDF" in the dialog gives a PDF instead |
+| 10.12 | Pick 2 photos of a card > Separate files > "Photos in one PDF" | Both on one A4 page, front above back. Paper, direction and photos per page change the preview at once. Tap a photo to move it or leave it out |
+| 10.13 | Pick 2 photos > One PDF > Export | The same page setup, and the PDF opens with those pages |
 
 ## 11. Known limits (not bugs)
 

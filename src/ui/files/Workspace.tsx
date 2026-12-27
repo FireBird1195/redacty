@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Viewer } from '../components/Viewer';
 import { Icon } from '../Icon';
 import { btn } from '../kit';
+import { CombinePhotos } from './CombinePhotos';
 import { DownloadAll } from './DownloadAll';
 import { DownloadMenu } from './DownloadMenu';
 import { FileArrows } from './FileArrows';
@@ -24,6 +25,7 @@ import { BlankPage, FilePreviews } from './FilePreviews';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Opening } from './Opening';
 import { PhotoChoice, ProblemPopup, RedactAllChoice, TooManyFiles, UnlockPopup } from './popups';
+import { photoItems } from './photoItems';
 import { SweepNote } from './SweepNote';
 
 export const ACCEPT =
@@ -89,6 +91,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const [justThisOne, setJustThisOne] = useState(false);
   const [layouts, setLayouts] = useState<LayoutsView>('closed');
   const [downloading, setDownloading] = useState<'files' | 'folder' | null>(null);
+  const [combining, setCombining] = useState(false);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [sweepSeen, setSweepSeen] = useState(0);
@@ -179,6 +182,11 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   }, [mustAsk]);
 
   const names = outputNames(files);
+  const photos = photoItems(batch, files);
+  const combine = () => {
+    setRowOpen(false);
+    setCombining(true);
+  };
   const next = files[at + 1];
   const arrows = several && !busy && <FileArrows key={currentId + (doc ? doc.info.id : '')} hasPrevious={at > 0} hasNext={at < files.length - 1} onGo={step} pressedRef={pressed} />;
   const pill = several && (
@@ -198,7 +206,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     <FilePreviews batch={batch} state={state} onGo={(id) => {
         setRowOpen(false);
         go(id);
-      }} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} row={row} />
+      }} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onCombine={photos.length > 1 ? combine : undefined} row={row} />
   );
   const boxCount = file.redactions.present.boxes.length;
 
@@ -248,7 +256,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
                     ),
                     pill,
                     download: (thisFile) => (
-                      <DownloadMenu files={files} thisName={names[at]} onThis={thisFile} onAll={() => setDownloading('files')} onFolder={() => setDownloading('folder')} />
+                      <DownloadMenu files={files} thisName={names[at]} onThis={thisFile} onAll={() => setDownloading('files')} onFolder={() => setDownloading('folder')} photos={photos.length} onCombine={combine} />
                     ),
                     outputName: names[at],
                     next: next ? { label: 'Next file', onNext: () => go(next.id) } : { label: 'Download all files', onNext: () => setDownloading('files') },
@@ -302,6 +310,24 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
                 : undefined
             }
             onMore={() => more.current?.click()}
+          />
+        )}
+        {combining && (
+          <CombinePhotos
+            photos={photos}
+            onClose={() => setCombining(false)}
+            onCheck={(id) => {
+              setCombining(false);
+              go(id);
+            }}
+            onSaved={(ids) => {
+              ids.forEach((id) => batch.markSaved(id));
+              batch.finishCurrent();
+            }}
+            onHome={(saved) => {
+              if (!saved) setCombining(false);
+              requestClose(saved);
+            }}
           />
         )}
         {leftOver > 0 && (

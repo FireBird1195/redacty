@@ -368,3 +368,20 @@ test('on a phone, several files: previews slide up, arrows change file, and Reda
   // Nothing makes the page wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+test('both sides of a card go on one A4 page on a phone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles([fixturePath('25-card-photo-sideways.jpg'), fixturePath('26-card-photo.heic')]);
+  await page.getByRole('button', { name: /^Separate files/ }).tap();
+  await expectPageRendered(page, 1);
+  await page.getByTestId('files-pill').tap();
+  await page.getByTestId('files-row').getByTestId('combine-photos').tap();
+  const dialog = page.getByRole('dialog', { name: 'Photos in one PDF' });
+  // Two wide photos: front above back, without choosing anything.
+  await expect(dialog.getByTestId('combine-summary')).toHaveText('2 photos on 1 A4 page');
+  await scan(page, 'Photos in one PDF on a phone');
+  await expect(dialog.getByTestId('combine-start')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await dialog.getByTestId('combine-start').tap();
+  await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+});

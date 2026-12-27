@@ -11,7 +11,8 @@ vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: async () => []
 
 import { Batch, isLocked, needsLook } from '../../src/batch/Batch';
 import { combine, coveredShare } from '../../src/batch/combine';
-import { estimateBytes, keptPages, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, wayFor, whatIsReady, writeToFolder } from '../../src/batch/downloads';
+import { estimateBytes, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, wayFor, whatIsReady, writeToFolder } from '../../src/batch/downloads';
+import { keptPages } from '../../src/batch/exportOne';
 import type { BatchFile, SameSpots } from '../../src/batch/types';
 import { outputNames } from '../../src/export/outputName';
 import { MAX_FILES } from '../../src/lib/limits';

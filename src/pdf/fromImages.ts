@@ -24,7 +24,8 @@ const MAX_PIXELS_LONG = 3508;
 /** Where the picture's pixels come from, so the page can be drawn from it. */
 type Decoded = { source: CanvasImageSource; width: number; height: number; close: () => void };
 
-async function decode(bytes: Uint8Array, kind: FileKind): Promise<Decoded> {
+/** The picture's pixels, upright. Also used to save a photo as a redacted photo (export/photo.ts). */
+export async function decodePhoto(bytes: Uint8Array, kind: FileKind): Promise<Decoded> {
   try {
     const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { imageOrientation: 'from-image' });
     return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close() };
@@ -90,7 +91,7 @@ export async function imagesToPdf(files: { bytes: Uint8Array; kind: FileKind }[]
   const pdf = await PDFDocument.create({ updateMetadata: false });
   for (const f of files) {
     if (signal?.aborted) throw new LoadError('cancelled');
-    const img = await decode(f.bytes, f.kind);
+    const img = await decodePhoto(f.bytes, f.kind);
     try {
       const k = Math.min(1, MAX_PIXELS_LONG / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');

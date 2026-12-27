@@ -19,6 +19,9 @@ Redacty works. Give it an hour.
 For Saved Layouts, read [`learn.ts`](../src/layouts/learn.ts) and [`match.ts`](../src/layouts/match.ts): how a box is
 tied to the words beside it, and how the same spot is found in another file.
 
+For photos, read [`photo.ts`](../src/export/photo.ts) (a photo back as a photo) and
+[`pageSetup.ts`](../src/export/pageSetup.ts) (several photos laid out on paper).
+
 Then skim [`src/ui/components/Viewer.tsx`](../src/ui/components/Viewer.tsx). It's the biggest file because it wires
 everything above together, not because it holds much logic.
 

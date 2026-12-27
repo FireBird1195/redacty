@@ -4,14 +4,15 @@
  * zip, or into a folder the person picks.
  */
 import { holdBackground } from '../state/backgroundGate';
-import { NO_EDIT } from '../state/redactionReducer';
-import type { ExportQuality } from '../types/export';
+import { formatOf } from '../export/outputName';
+import type { OpenedPdf } from '../pdf/load';
+import { FORMATS, type ExportQuality } from '../types/export';
 import type { Batch } from './Batch';
-import { shownPages } from './same';
+import { exportOne, keptPages } from './exportOne';
 import type { BatchFile } from './types';
 
 const MB = 1024 * 1024;
-/** Up to this many files, and this much, come as separate PDFs. Above either, one zip. */
+/** Up to this many files, and this much, come as separate files. Above either, one zip. */
 export const MOST_SEPARATE = 5;
 export const MOST_SEPARATE_BYTES = 50 * MB;
 
@@ -27,8 +28,18 @@ const TIMES_PREVIEW: Record<ExportQuality, number> = { balanced: 10, high: 29 };
 /** For a page with no preview yet: a full page of text. */
 const USUAL_PREVIEW = 16 * 1024;
 
-export const estimateBytes = (files: BatchFile[], quality: ExportQuality) =>
-  files.reduce((n, f) => n + keptPages(f).length * (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality], 0);
+/** A photo saved as a photo stays about its own size, unless it came in a tighter format than JPG. */
+const SMALL_KINDS = /\.(hei[cf]|webp)$/i;
+
+export const estimateBytes = (files: BatchFile[], quality: ExportQuality, photosAsPdf = false) =>
+  files.reduce(
+    (n, f) =>
+      n +
+      (formatOf(f, photosAsPdf) === 'pdf'
+        ? keptPages(f).length * (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality]
+        : f.source[0].size * (SMALL_KINDS.test(f.name) ? 2 : 1)),
+    0,
+  );
 
 export function sizeLabel(bytes: number): string {
   const mb = bytes / MB;
@@ -36,8 +47,6 @@ export function sizeLabel(bytes: number): string {
 }
 
 export const wayFor = (files: number, bytes: number): Way => (files > MOST_SEPARATE || bytes > MOST_SEPARATE_BYTES ? 'zip' : 'separate');
-
-export const keptPages = (f: BatchFile) => shownPages(f).filter((p) => !(f.redactions.present.pages[p.index] ?? NO_EDIT).removed);
 
 export interface Ready {
   /** Files that go out. */
@@ -117,6 +126,8 @@ export interface Job {
   files: BatchFile[];
   names: string[];
   quality: ExportQuality;
+  /** Make PDFs of photos too, instead of giving them back as photos. */
+  photosAsPdf?: boolean;
   way: Way;
   folder?: FileSystemDirectoryHandle;
   signal: AbortSignal;
@@ -126,9 +137,9 @@ export interface Job {
   partBytes?: number;
 }
 
-export async function downloadAll({ batch, files, names, quality, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
+export async function downloadAll({ batch, files, names, quality, photosAsPdf, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
   // The PDF writer is only needed now, so it's downloaded now.
-  const { exportBudgetBytes, exportRedactedPdf } = await import('../export/exportPipeline');
+  const { exportBudgetBytes } = await import('../export/exportPipeline');
   const mostInZip = partBytes ?? exportBudgetBytes();
   const release = holdBackground();
   const out: Outcome = { saved: [], failed: [], zips: 0, again: [] };
@@ -161,16 +172,16 @@ export async function downloadAll({ batch, files, names, quality, way, folder, s
       onProgress(i, 0);
       let bytes: Uint8Array;
       try {
-        const { doc, done } = await batch.openForExport(f.id, signal);
+        let done = async () => {};
+        const open = async (): Promise<OpenedPdf> => {
+          const opened = await batch.openForExport(f.id, signal);
+          done = opened.done;
+          return opened.doc;
+        };
         try {
-          const pages = keptPages(f);
-          const result = await exportRedactedPdf({
-            proxy: doc.proxy,
-            sourcePages: doc.info.pages,
-            pages: pages.map((p) => ({ index: p.index, rotation: p.rotation })),
-            boxes: f.redactions.present.boxes,
+          const result = await exportOne(f, open, {
+            format: formatOf(f, photosAsPdf),
             quality,
-            fileName: f.name,
             outputName: names[i],
             signal,
             onProgress: (p) => onProgress(i, p.phase === 'rendering' ? (0.8 * p.done) / Math.max(1, p.total) : p.phase === 'building' ? 0.85 : 0.9),
@@ -194,7 +205,7 @@ export async function downloadAll({ batch, files, names, quality, way, folder, s
           out.failed.push({ id: f.id, why: "It couldn't be saved in that folder." });
         }
       } else {
-        const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
+        const blob = new Blob([bytes as BlobPart], { type: FORMATS[formatOf(f, photosAsPdf)].mime });
         if (way === 'separate') {
           saveBlob(blob, names[i]);
           out.again.push({ blob, name: names[i] });

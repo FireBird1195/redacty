@@ -52,9 +52,10 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 | **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), international IDs (US SSN, ITIN and EIN, UK National Insurance, NHS numbers, Canadian SIN, Medicare MBI), money details (cards, IBAN, US routing and UK sort codes, bank, demat, policy and folio numbers, UPI IDs), person names (Indian and global name lists), company names, medical record numbers, dates of birth, Indian, US and UK addresses, Indian and international phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
 | **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
 | **Learns the layout** | Redact one payslip and the same spots are suggested in every similar file. Redact them all in one press, undo it in one press, and save the layout for next month. |
-| **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. |
-| **Proves it** | Re-opens the new file and runs six checks. If any check fails, you don't get a file. You get the reason. |
-| **Downloads together** | A few files come as separate PDFs, more come as one zip, or save them straight into a folder. |
+| **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. Photos come back as photos (JPG or PNG) without their location or camera details, or as PDFs. |
+| **Photos in one PDF** | Put the front and back of a card, or any set of photos, on A4 or US Letter pages: portrait or landscape, 1, 2 or 4 to a page, with a live preview. |
+| **Proves it** | Re-opens the new file and checks it (six checks for a PDF, five for a photo). If any check fails, you don't get a file. You get the reason. |
+| **Downloads together** | A few files come separately, more come as one zip, or save them straight into a folder. |
 | **Shares** | Straight to WhatsApp, Gmail or email from your phone's share menu. |
 
 Want to try it without your own documents? The home page has a sample payslip and bank statement full of made-up

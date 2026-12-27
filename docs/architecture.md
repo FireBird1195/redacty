@@ -67,8 +67,9 @@ Full version in [phase-1-spec.md](phase-1-spec.md).
 - **Leak through the output file**: output is images only; verification rejects text, fonts, metadata, XMP,
   annotations, forms, JavaScript, attachments, outlines, open actions. Fixture 22 plants seven kinds of hidden text and
   the test checks none survives, byte by byte and with poppler.
+- **Leak through a photo's own details**: a photo is redrawn and saved as a new file; every part that isn't the picture (EXIF, GPS, thumbnails, comments, anything after the end) is dropped, and [the check](../src/export/pictureBytes.ts) lists the parts again.
 - **Leak at box edges**: boxes are snapped outward to whole pixels plus a 1 px margin, then every box pixel is checked.
-- **Leak through the file name**: the original name is never reused; the download is called `redacted-document.pdf` (`redacted-01.pdf` and so on for several files) unless the person renames it or asks to keep the original names, and the export dialog warns if a typed name looks like it holds an identifier.
+- **Leak through the file name**: the original name is never reused; the download is called `redacted-document.pdf` (`redacted-photo.jpg` for a photo, `redacted-01.pdf` and so on for several files) unless the person renames it or asks to keep the original names, and the export dialog warns if a typed name looks like it holds an identifier.
 - **Leak through storage**: nothing stored by default. "Remember my boxes" stores positions only, 7-day expiry, Forget. A saved layout stores its name, positions and the form's own label words, never a hidden value; a test checks it.
 - **Malicious PDF**: PDF.js runs in a worker with scripting and XFA off; annotations render as pixels only.
 - **Clickjacking / framing**: `frame-ancestors 'none'` and `X-Frame-Options: DENY` via `_headers` (host-dependent).

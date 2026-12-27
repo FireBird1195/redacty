@@ -60,6 +60,23 @@ export function verifyBurned(ctx: CanvasRenderingContext2D | OffscreenCanvasRend
 }
 
 /**
+ * A looser look at a saved JPG, opened again: its compression can leave a
+ * slight shadow of a bright neighbour just inside a box's edge, so each box is
+ * judged as a whole. (Every pixel was already checked before saving.)
+ */
+export function mostlyBlack(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, pixelRects: NormalizedRect[]): boolean {
+  const { width, height } = ctx.canvas;
+  return pixelRects.every((r) => {
+    const s = snapOutward(r, width, height);
+    if (s.width === 0 || s.height === 0) return true;
+    const data = ctx.getImageData(s.x, s.y, s.width, s.height).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += Math.max(data[i], data[i + 1], data[i + 2]);
+    return sum / (data.length / 4) <= BLACK_TOLERANCE;
+  });
+}
+
+/**
  * Whether this browser lets the page read back what it drew, closely enough
  * to check a box. Some privacy settings (Firefox's resist-fingerprinting mode,
  * for one) hand back blank or random pixels instead; then no box can ever be

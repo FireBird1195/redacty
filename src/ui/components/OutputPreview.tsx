@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { openPdf, type OpenedPdf } from '../../pdf/load';
-import type { ExportResult } from '../../types/export';
+import { FORMATS, type ExportResult } from '../../types/export';
 import { PageView } from './PageView';
 import { btn } from '../kit';
 import { BRAND } from '../../brand';
@@ -41,7 +41,21 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
   const root = useRef<HTMLDivElement>(null);
   useFocusTrap(root, { onEscape: () => (reportOpen && window.innerWidth < 1024 ? setReportOpen(false) : onBack()) });
 
+  const isPdf = result.format === 'pdf';
+  const { mime, name: kind } = FORMATS[result.format];
+  /** A finished photo is shown as it is; only PDFs need opening. */
+  const showPhoto = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img) return;
+      const url = URL.createObjectURL(new Blob([result.bytes as BlobPart], { type: mime }));
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [result, mime],
+  );
+
   useEffect(() => {
+    if (!isPdf) return;
     let live = true;
     let opened: OpenedPdf | null = null;
     openPdf(result.bytes, { fileName: result.fileName, maxBytes: Infinity }).then(
@@ -56,7 +70,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
       live = false;
       void opened?.close();
     };
-  }, [result]);
+  }, [result, isPdf]);
 
   /**
    * Saves the file. A fresh in-memory link is made for each click and released
@@ -65,7 +79,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
    * before the click, and the browser saved nothing.)
    */
   function download() {
-    const url = URL.createObjectURL(new Blob([result.bytes as BlobPart], { type: 'application/pdf' }));
+    const url = URL.createObjectURL(new Blob([result.bytes as BlobPart], { type: mime }));
     const a = document.createElement('a');
     a.href = url;
     a.download = result.fileName;
@@ -90,7 +104,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
   }, [result]);
 
   /** The same bytes as a named file, for the device's share menu. */
-  const file = useMemo(() => new File([result.bytes as BlobPart], result.fileName, { type: 'application/pdf' }), [result]);
+  const file = useMemo(() => new File([result.bytes as BlobPart], result.fileName, { type: mime }), [result, mime]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -110,11 +124,17 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
   const passed = result.verification.passed && passedCount === checks.length;
   const [copied, setCopied] = useState(false);
 
+  const thing = isPdf ? 'document' : 'photo';
+  const contents = isPdf ? `${result.pageCount} ${result.pageCount === 1 ? 'page' : 'pages'}${result.paper ? ` of ${result.paper}` : ''}` : kind;
+  // The report's words for a photo are its own: it has no pages or text layer.
+  const checkName = (c: VerificationCheck) => (isPdf ? CHECK_NAMES : PHOTO_CHECKS)[c.id]?.[0] ?? c.label;
+  const resultText = (c: VerificationCheck) => (c.passed ? isPdf ? pdfResult(c, result.paper) : (PHOTO_CHECKS[c.id]?.[1] ?? c.label) : (c.detail ?? 'Failed'));
+
   async function copyReport() {
     const text = [
       `Verification report for ${result.fileName}`,
-      `${result.pageCount} ${result.pageCount === 1 ? 'page' : 'pages'}, ${sizeLabel}, checked ${new Date().toLocaleString()}`,
-      ...checks.map((c) => `${c.passed ? 'PASS' : 'FAIL'}  ${CHECK_NAMES[c.id] ?? c.label}: ${resultText(c)}`),
+      `${contents}, ${sizeLabel}, checked ${new Date().toLocaleString()}`,
+      ...checks.map((c) => `${c.passed ? 'PASS' : 'FAIL'}  ${checkName(c)}: ${resultText(c)}`),
       `${passedCount} of ${checks.length} checks passed. Checked in the browser by ${BRAND.name}.`,
     ].join('\n');
     try {
@@ -126,7 +146,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
   }
 
   return (
-    <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label="Redacted PDF preview">
+    <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label={isPdf ? 'Redacted PDF preview' : 'Redacted photo preview'}>
       {/* Phones: one compact row (back, title, report, send, download), then
           the pages, scrolling down. Larger screens: the same, with words. */}
       <div className="ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-ed:flex-nowrap max-ed:gap-x-1.5 max-ed:px-2 max-ed:py-2 sm:px-6">
@@ -148,15 +168,15 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
           {passed && <p className="tw-label text-gold max-ed:hidden">{saved ? 'Saved' : 'Case closed'}</p>}
           {passed ? (
             // Phones show the short version; the heading's name stays the full sentence.
-            <h2 aria-label="Your document is ready to share." className="text-lg font-bold tracking-[-0.012em] max-ed:text-[16px]">
-              <span className="max-ed:hidden">Your document is ready to share.</span>
+            <h2 aria-label={`Your ${thing} is ready to share.`} className="text-lg font-bold tracking-[-0.012em] max-ed:text-[16px]">
+              <span className="max-ed:hidden">Your {thing} is ready to share.</span>
               <span className="ed:hidden">Ready to share</span>
             </h2>
           ) : (
             <h2 className="text-lg font-bold tracking-[-0.012em] max-ed:text-[16px] max-ed:leading-snug">This file failed a safety check</h2>
           )}
           <p className="truncate font-mono text-[13px] text-ink-2 max-ed:hidden">
-            {result.fileName}, {result.pageCount} {result.pageCount === 1 ? 'page' : 'pages'}, {sizeLabel}
+            {result.fileName}, {contents}, {sizeLabel}
           </p>
           {/* What just happened: the save, or the last share. */}
           <p role="status" data-testid="share-status" className={`mt-1 text-[14px] text-ink empty:hidden max-ed:text-[13px] ${shareHint ? '' : 'ed:mt-0'}`}>
@@ -260,7 +280,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
                     <span className="sr-only">{c.passed ? 'Passed' : 'Failed'}</span>
                   </span>
                   <div className="min-w-0">
-                    <p className="font-bold">{CHECK_NAMES[c.id] ?? c.label}</p>
+                    <p className="font-bold">{checkName(c)}</p>
                     <p className={['font-sans text-[14px]', c.passed ? 'text-ink-2' : 'text-error'].join(' ')}>{resultText(c)}</p>
                   </div>
                 </li>
@@ -277,14 +297,31 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
           </div>
           <p className="mt-4 text-[14px] text-ink-2">
             These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
-            sensitive. Look through every page of the preview before sharing.
+            sensitive. Look {isPdf ? 'through every page of the preview' : 'closely at the preview'} before sharing.
           </p>
           {result.minDpi < 140 && (
             <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
           )}
+          {result.shrunkTo && (
+            <p className="mt-2 text-[13px]" data-testid="shrunk-note">
+              Your photo is bigger than browsers can safely hold, so it was saved at {result.shrunkTo.width} × {result.shrunkTo.height} pixels.
+            </p>
+          )}
           </div>
         </section>
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-desk" data-testid="preview-scroller" tabIndex={0} role="region" aria-label="Preview of the redacted file, every page">
+          {!isPdf && !previewFailed && column > 0 && (
+            <div className="flex justify-center py-6 max-ed:py-4">
+              <img
+                ref={showPhoto}
+                alt="The redacted photo"
+                data-testid="preview-photo"
+                className="h-auto bg-white shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]"
+                style={{ maxWidth: column }}
+                onError={() => setPreviewFailed(true)}
+              />
+            </div>
+          )}
           {previewFailed && (
             <p role="alert" className="m-6 max-w-md bg-paper p-4 text-[14px]">
               The preview couldn't be drawn on this device, but the file passed every check above. Open it after downloading
@@ -321,25 +358,33 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
 
 
 /** Short names for the report; the full sentence stays in the check's label. */
-const CHECK_NAMES: Record<string, string> = {
-  opens: 'Opens as a PDF',
-  'page-count': 'Page count',
-  'page-sizes': 'Page sizes and orientation',
-  'no-text': 'Text layer',
-  'no-metadata': 'Document details',
-  'no-active-content': 'Hidden content',
+const CHECK_NAMES: Partial<Record<VerificationCheck['id'], [name: string]>> = {
+  opens: ['Opens as a PDF'],
+  'page-count': ['Page count'],
+  'page-sizes': ['Page sizes and orientation'],
+  'no-text': ['Text layer'],
+  'no-metadata': ['Document details'],
+  'no-active-content': ['Hidden content'],
 };
 
-/** What was found, in words. Failed checks show the detail the check reported. */
-function resultText(c: VerificationCheck): string {
-  if (!c.passed) return c.detail ?? 'Failed';
+/** The same for a photo, with what is said when each passes. */
+const PHOTO_CHECKS: Partial<Record<VerificationCheck['id'], [name: string, passed: string]>> = {
+  opens: ['Opens as a photo', 'Opens without errors'],
+  'page-sizes': ['Size and orientation', 'As expected'],
+  boxes: ['Boxes', 'Solid black in the saved photo'],
+  'no-metadata': ['Photo details', 'Location, camera, dates and thumbnail not carried over'],
+  'no-active-content': ['Hidden content', 'Nothing attached to the photo'],
+};
+
+/** What was found in a PDF, in words. */
+function pdfResult(c: VerificationCheck, paper?: string): string {
   switch (c.id) {
     case 'opens':
       return 'Opens without errors';
     case 'page-count':
       return c.label.replace('It has the expected ', '') + ', as expected';
     case 'page-sizes':
-      return 'Match the original';
+      return paper ?? 'Match the original';
     case 'no-text':
       return '0 characters: nothing to copy or search';
     case 'no-metadata':

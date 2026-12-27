@@ -7,7 +7,7 @@ import { toCanvasPixels } from '../geometry/coords';
 import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { PageInfo } from '../types/pdf';
-import type { RedactionRect } from '../types/redaction';
+import type { NormalizedRect, RedactionRect } from '../types/redaction';
 import { QUALITY_DPI, QUALITY_JPEG, type ExportPage, type ExportProgress, type ExportQuality, type ExportResult } from '../types/export';
 import { addImagePage, createOutputDocument, saveOutput } from './build';
 import { burnRedactions, canCheckPixels, verifyBurned } from './burn';
@@ -70,6 +70,18 @@ export class ExportError extends Error {
     this.name = 'ExportError';
     this.kind = kind;
   }
+}
+
+/** Stops the export unless every painted box reads back as black. */
+export function confirmBurned(ctx: CanvasRenderingContext2D, pixelRects: NormalizedRect[], where: string) {
+  if (verifyBurned(ctx, pixelRects)) return;
+  if (!canCheckPixels()) {
+    throw new ExportError(
+      "This browser's privacy setting hides page images from the page itself, so the boxes can't be checked. Try another browser, or allow canvas access for this site.",
+      'burn-failed',
+    );
+  }
+  throw new ExportError(`Redaction on ${where} could not be confirmed`, 'burn-failed');
 }
 
 /** Points-per-inch is 72, so scale = dpi / 72, reduced if the canvas would be too large. */
@@ -155,15 +167,7 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
       const pageInfo = { ...info, rotation };
       const pixelRects = o.boxes.filter((b) => b.page === index).map((b) => toCanvasPixels(b.rect, pageInfo, scale * (canvas.width / viewport.width)));
       burnRedactions(ctx, pixelRects);
-      if (!verifyBurned(ctx, pixelRects)) {
-        if (!canCheckPixels()) {
-          throw new ExportError(
-            "This browser's privacy setting hides page images from the page itself, so the boxes can't be checked. Try another browser, or allow canvas access for this site.",
-            'burn-failed',
-          );
-        }
-        throw new ExportError(`Redaction on page ${index + 1} could not be confirmed`, 'burn-failed');
-      }
+      confirmBurned(ctx, pixelRects, `page ${index + 1}`);
 
       const jpeg = await canvasToJpeg(canvas, QUALITY_JPEG[o.quality]);
       check();
@@ -197,6 +201,7 @@ export async function exportRedactedPdf(o: ExportOptions): Promise<ExportResult>
 
   return {
     bytes,
+    format: 'pdf',
     fileName: o.outputName ? tidyFileName(o.outputName) : safeOutputName(o.fileName),
     pageCount: o.pages.length,
     minDpi: Number.isFinite(minDpi) ? minDpi : 0,
