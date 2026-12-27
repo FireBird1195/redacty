@@ -41,9 +41,17 @@ test('scrolling goes through the pages, and the tag says where you are', async (
   await expectFits(page);
   const tag = page.getByTestId('page-tag');
   for (const n of [2, 3, 5]) {
-    await page.locator(`[data-page="${n - 1}"]`).evaluate((e) => e.scrollIntoView({ block: 'start' }));
-    // The tag first: it fades again soon after the pages stop.
-    await expect(tag).toHaveCSS('opacity', '1');
+    // Watched from inside the page: the tag fades again soon after the pages stop, sooner than a busy test machine may ask.
+    const shown = await page.locator(`[data-page="${n - 1}"]`).evaluate(async (e) => {
+      const tag = document.querySelector('[data-testid=page-tag]')!;
+      e.scrollIntoView({ block: 'start' });
+      for (const start = performance.now(); performance.now() - start < 5000; ) {
+        await new Promise(requestAnimationFrame);
+        if (Number(getComputedStyle(tag).opacity) > 0.9) return true;
+      }
+      return false;
+    });
+    expect(shown).toBe(true);
     await expect(tag).toHaveAttribute('aria-valuetext', `Page ${n} of 5`);
     await expectPageRendered(page, n);
   }
@@ -81,6 +89,17 @@ test('every file is one tap away, and Back closes the list', async ({ page }) =>
   await expect(tabs(page).first()).toHaveAttribute('aria-current', 'true');
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
+});
+
+test('a file reopens at the page it was left at', async ({ page }) => {
+  await open(page, '02-multi-page.pdf', '01-one-page-text.pdf');
+  await page.getByTestId('page-scroller').evaluate((e) => (e.scrollTop = (e.querySelector('[data-page="3"]') as HTMLElement).offsetTop));
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
+  await tabs(page).nth(1).tap();
+  await expect(page.getByTestId('page-tag')).toHaveCount(0);
+  await tabs(page).first().tap();
+  await expect(page.locator('[data-page="3"]')).toBeInViewport({ ratio: 0.4 });
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
 });
 
 test('the Export switch says which files go, and the export finishes', async ({ page }) => {
@@ -171,7 +190,11 @@ test('taps answer quickly while a long file is still being checked', async ({ pa
   console.log(`${test.info().project.name}: 9 file changes took ${times.join(', ')} ms`);
   // The middle one: a busy test machine can hold up one or two, but work that
   // blocks the page (as the QR code check once did) slows most of them.
-  expect(times[4]).toBeLessThan(300);
+  // Safari's engine draws without a graphics chip on a test machine, and an iPad's
+  // screen is four times a phone's. (With the check back on the page, the middle
+  // one is over 600 on the iPhone even on a fast machine.)
+  const limit: Record<string, number> = { iphone: 600, 'iphone-small': 600, ipad: 900 };
+  expect(times[4]).toBeLessThan(limit[test.info().project.name] ?? 300);
 });
 
 for (const [width, height] of [[320, 568], [360, 640], [430, 932], [844, 390], [768, 1024]]) {
