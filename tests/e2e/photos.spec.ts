@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { scan } from './a11y-scan.ts';
@@ -329,4 +330,52 @@ test('greyscale takes the colour out and leaves the boxes black, in a PDF and in
   const shown = await page.locator('[data-testid=preview-page-1] canvas').evaluate((c: HTMLCanvasElement, at) => at.map(([x, y]) => [...c.getContext('2d')!.getImageData(c.width * x, c.height * y, 1, 1).data]), points);
   expect(black(shown[0])).toBe(true);
   expect(shown.every(isGrey)).toBe(true);
+});
+
+test('a password locks the PDFs and leaves the photos, and the finished file is shown with it', async ({ page }) => {
+  await openFiles(page, ['01-one-page-text.pdf', '27-payslip-screenshot.png']);
+  await expectPageRendered(page, 1);
+  await drawBox(page, 1, { x: 0.1, y: 0.1 }, { x: 0.3, y: 0.15 });
+  const dialog = await openExport(page);
+  const start = page.getByTestId('export-start');
+  await dialog.getByRole('radio', { name: 'One PDF' }).check();
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByRole('checkbox', { name: 'Lock the PDF with a password' }).check();
+  await expect(start).toBeDisabled();
+  await expect(dialog.getByTestId('export-summary')).toHaveText('Type a password first');
+  const field = dialog.getByRole('textbox', { name: 'Password for the PDF' });
+  await field.fill('open sesame 42');
+  await expect(field).toHaveAttribute('type', 'password');
+  await dialog.getByRole('button', { name: 'Show the password' }).click();
+  await expect(field).toHaveAttribute('type', 'text');
+  await expect(dialog.getByTestId('export-summary')).toContainText('locked');
+  await expect(dialog.getByTestId('export-tradeoffs')).not.toContainText('or password');
+  await scan(page, 'Password', ['[data-testid=export-screen]']);
+
+  const { bytes, path } = await exportOnePdf(page);
+  await expect(page.locator('[data-check=password]')).toHaveAttribute('data-passed', 'true');
+  await expect(page.locator('[data-testid=preview-page-1] [data-status=done]')).toBeVisible();
+  await expect(page.getByTestId('share-status')).toContainText('Send the password separately');
+  expect(structureOf(bytes)).toContain('/AESV3');
+  if (hasTool('pdfinfo')) {
+    expect(() => run('pdfinfo', [path])).toThrow();
+    expect(run('pdfinfo', ['-upw', 'open sesame 42', path])).toMatch(/Encrypted:\s+yes \(print:yes.*AES-256/);
+  }
+  // Nothing about it stays on the device.
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('sesame');
+
+  // Apart: the PDF is locked, the photo comes back as an ordinary photo.
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  await openExport(page);
+  await dialog.getByRole('radio', { name: 'Separate files' }).check();
+  await dialog.getByRole('button', { name: 'All files' }).click();
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await expect(dialog).toContainText("Photos that stay photos can't be locked.");
+  const files: Buffer[] = [];
+  page.on('download', async (d) => files.push(readFileSync(await d.path())));
+  await start.click();
+  await expect(page.getByTestId('export-result')).toContainText('open only with your password', { timeout: 60_000 });
+  await expect.poll(() => files.length).toBe(2);
+  const kinds = files.map((b) => (b.includes('/AESV3') ? 'locked' : b.subarray(1, 4).toString()));
+  expect(kinds.sort()).toEqual(['PNG', 'locked']);
 });

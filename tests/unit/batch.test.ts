@@ -315,6 +315,14 @@ describe('the Export screen', () => {
     expect(left.included.map((f) => f.number)).toEqual([2, 3]);
   });
 
+  it('waits for a password when asked to lock, and only where there is a PDF', async () => {
+    open(slip(0));
+    await allRead();
+    expect(see({ password: 'left over' }).password).toBeUndefined();
+    expect(see({ lock: true, password: ' ' }).problem).toBe('password');
+    expect(see({ lock: true, password: 'a b' })).toMatchObject({ problem: undefined, password: 'a b' });
+  });
+
   it('leaves out pages deleted in the editor and files that will not open', async () => {
     open(fixture('02-multi-page.pdf'), fixture('15-corrupt.pdf'));
     await allRead();

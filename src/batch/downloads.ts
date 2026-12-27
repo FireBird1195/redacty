@@ -145,6 +145,8 @@ export interface Job {
   photosAsPdf?: boolean;
   photoSize?: PhotoSize;
   grey?: boolean;
+  /** Locks the PDFs. */
+  password?: string;
   way: Way;
   folder?: FileSystemDirectoryHandle;
   signal: AbortSignal;
@@ -154,7 +156,7 @@ export interface Job {
   partBytes?: number;
 }
 
-export async function downloadAll({ batch, files, names, quality, setup, photosAsPdf, photoSize, grey, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
+export async function downloadAll({ batch, files, names, quality, setup, photosAsPdf, photoSize, grey, password, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
   // The PDF writer is only needed now, so it's downloaded now.
   const { exportBudgetBytes } = await import('../export/exportPipeline');
   const mostInZip = partBytes ?? exportBudgetBytes();
@@ -196,6 +198,7 @@ export async function downloadAll({ batch, files, names, quality, setup, photosA
           quality,
           photoSize,
           grey,
+          password,
           outputName: names[i],
           signal,
           onProgress: (p) => onProgress(i, p.phase === 'rendering' ? (0.8 * p.done) / Math.max(1, p.total) : p.phase === 'building' ? 0.85 : 0.9),

@@ -14,7 +14,7 @@ import { RENDER_ANNOTATIONS } from '../pdf/render';
 import { QUALITY_DPI, QUALITY_JPEG, type ExportProgress, type ExportQuality, type ExportResult } from '../types/export';
 import type { PageInfo } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
-import { addSheet, createOutputDocument, saveOutput } from './build';
+import { addSheet, createOutputDocument, plainPassword, saveLocked, saveOutput } from './build';
 import { burnRedactions, makeGrey } from './burn';
 import { confirmBurned, exportBudgetBytes, ExportError, exportScale, memoryBudget } from './exportPipeline';
 import { tidyFileName } from './outputName';
@@ -87,13 +87,15 @@ export interface PdfOptions {
   pieces: Piece[];
   setup: PageSetup;
   quality: ExportQuality;
+  /** Lock the finished file with this. */
+  password?: string;
   outputName?: string;
   signal?: AbortSignal;
   onProgress?: (p: ExportProgress) => void;
 }
 
 /** Throws rather than hand back a file that failed any check. */
-export async function exportPdf({ pieces, setup, quality, outputName, signal, onProgress }: PdfOptions): Promise<ExportResult> {
+export async function exportPdf({ pieces, setup, quality, password, outputName, signal, onProgress }: PdfOptions): Promise<ExportResult> {
   const doc = await createOutputDocument();
   const sheets = layOut(pieces.map((p) => p.shape), setup);
   const asked = QUALITY_DPI[quality];
@@ -127,25 +129,36 @@ export async function exportPdf({ pieces, setup, quality, outputName, signal, on
 
   stopIfCancelled(signal);
   onProgress?.({ phase: 'building', done: total, total });
-  const bytes = await saveOutput(doc);
-  stopIfCancelled(signal);
-  onProgress?.({ phase: 'verifying', done: total, total });
-  let verification;
-  try {
-    verification = await verifyOutput(
-      bytes,
-      sheets.map((_, index) => ({ index, rotation: 0 })),
-      sheets.map((s, index) => ({ index, widthPt: s.width, heightPt: s.height, rotation: 0 })),
-      signal,
-    );
-  } catch (err) {
-    stopIfCancelled(signal); // cancelled while checking: report it as a cancel, never a result
-    throw err;
-  }
-  stopIfCancelled(signal);
-  if (!verification.passed) {
-    const failed = verification.checks.filter((c) => !c.passed).map((c) => c.label).join('; ');
-    throw new ExportError(`The redacted file failed its safety checks: ${failed}`, 'verification-failed');
+  const check = async (bytes: Uint8Array, lockedWith?: string) => {
+    stopIfCancelled(signal);
+    onProgress?.({ phase: 'verifying', done: total, total });
+    let verification;
+    try {
+      verification = await verifyOutput(
+        bytes,
+        sheets.map((_, index) => ({ index, rotation: 0 })),
+        sheets.map((s, index) => ({ index, widthPt: s.width, heightPt: s.height, rotation: 0 })),
+        signal,
+        lockedWith,
+      );
+    } catch (err) {
+      stopIfCancelled(signal); // cancelled while checking: report it as a cancel, never a result
+      throw err;
+    }
+    stopIfCancelled(signal);
+    if (!verification.passed) {
+      const failed = verification.checks.filter((c) => !c.passed).map((c) => c.label).join('; ');
+      throw new ExportError(`The redacted file failed its safety checks: ${failed}`, 'verification-failed');
+    }
+    return verification;
+  };
+  let bytes = await saveOutput(doc);
+  let verification = await check(bytes);
+  const lockWith = password && plainPassword(password);
+  if (lockWith) {
+    // Checked open first, when nothing can hide; then locked, and checked again as the file people get.
+    bytes = await saveLocked(doc, lockWith);
+    verification = await check(bytes, lockWith);
   }
   return {
     bytes,
@@ -155,6 +168,7 @@ export async function exportPdf({ pieces, setup, quality, outputName, signal, on
     ...(setup.paper === 'same' ? {} : { paper: setup.paper === 'custom' ? dimensions('custom', setup.custom, setup.custom.unit) : PAPERS[setup.paper].name }),
     minDpi,
     askedDpi: asked,
+    ...(lockWith ? { password: lockWith } : {}),
     verification,
   };
 }

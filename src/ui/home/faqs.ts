@@ -45,6 +45,6 @@ export const FAQS: { q: string; a: string[] }[] = [
   },
   {
     q: 'My PDF has a password. What now?',
-    a: ["Type it in when asked. It's used only to open the file on your device. The clean copy won't have a password, so share it with care."],
+    a: ["Type it in when asked. It's used only to open the file on your device. The clean copy won't have one unless you set a new one: when you export, open More options and choose to lock the PDF."],
   },
 ];

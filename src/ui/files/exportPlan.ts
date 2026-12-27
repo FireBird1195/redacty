@@ -34,12 +34,16 @@ export interface ExportPlan {
   quality: ExportQuality;
   photoSize: PhotoSize;
   grey: boolean;
+  /** Lock the finished PDFs. */
+  lock: boolean;
+  /** As typed. Only ever in memory. */
+  password: string;
   name?: string;
   keepNames: boolean;
   toFolder: boolean;
 }
 
-export const FRESH_PLAN: ExportPlan = { photosAsPdf: false, order: [], left: new Set(), ticked: {}, setup: {}, unit: 'mm', which: 'all', range: '', quality: 'standard', photoSize: 'full', grey: false, keepNames: false, toFolder: false };
+export const FRESH_PLAN: ExportPlan = { photosAsPdf: false, order: [], left: new Set(), ticked: {}, setup: {}, unit: 'mm', which: 'all', range: '', quality: 'standard', photoSize: 'full', grey: false, lock: false, password: '', keepNames: false, toFolder: false };
 
 export interface Outcome {
   as: 'one' | 'separate';
@@ -56,7 +60,9 @@ export interface Outcome {
   sheets: Sheet[];
   setup: PageSetup;
   /** Something typed that can't be used yet. */
-  problem?: 'size' | 'range';
+  problem?: 'size' | 'range' | 'password';
+  /** Lock the PDFs with this. */
+  password?: string;
   /** What each finished file is. One PDF: a single entry. */
   formats: OutputFormat[];
   names: string[];
@@ -126,6 +132,8 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
   const setup = settle(shapes, { ...plan.setup, ...(custom ? { custom } : {}) }, as === 'one');
   if (setup.paper === 'custom' && !custom) problem ??= 'size';
   const formats: OutputFormat[] = as === 'one' ? ['pdf'] : included.map((f) => formatOf(f, plan.photosAsPdf));
+  const lock = plan.lock && formats.includes('pdf');
+  if (lock && !plan.password.trim()) problem ??= 'password';
   const names = outputNames(included, plan.keepNames, plan.photosAsPdf);
   const name = as === 'one' ? (photosOnly ? 'redacted-photos.pdf' : 'redacted-files.pdf') : single ? (single.photo ? tidyFileName('redacted-photo', formats[0]) : tidyFileName('')) : (names[0] ?? '');
   return {
@@ -139,6 +147,7 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
     sheets: asPages ? layOut(shapes, setup) : [],
     setup,
     problem,
+    password: lock ? plan.password : undefined,
     formats,
     names,
     name,

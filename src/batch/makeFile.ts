@@ -35,12 +35,14 @@ export interface FileToMake {
   /** For a photo that stays a photo. */
   photoSize?: PhotoSize;
   grey?: boolean;
+  /** Locks a PDF. A photo can't be locked. */
+  password?: string;
   outputName?: string;
   signal: AbortSignal;
   onProgress: (p: ExportProgress) => void;
 }
 
-export async function makeFile(batch: Batch, { pages, format, setup, photoSize = 'full', grey = false, ...rest }: FileToMake): Promise<ExportResult> {
+export async function makeFile(batch: Batch, { pages, format, setup, photoSize = 'full', grey = false, password, ...rest }: FileToMake): Promise<ExportResult> {
   if (format !== 'pdf') {
     const { exportRedactedPhoto } = await import('../export/photo');
     const { quality: _, ...options } = rest;
@@ -69,7 +71,7 @@ export async function makeFile(batch: Batch, { pages, format, setup, photoSize =
     return pagePiece(() => proxyOf(id), shownPages(f)[page], boxesOn(f, page), `page ${page + 1}${several ? ` of file ${f.number}` : ''}`, grey);
   });
   try {
-    return await exportPdf({ pieces, setup, ...rest });
+    return await exportPdf({ pieces, setup, password, ...rest });
   } finally {
     await close();
   }

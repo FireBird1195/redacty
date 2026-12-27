@@ -386,7 +386,9 @@ test('both sides of a card go on one A4 page on a phone', async ({ page }) => {
   await dialog.getByRole('combobox', { name: 'Page size' }).tap();
   const row = (await page.getByRole('option', { name: 'US Letter' }).boundingBox())!;
   expect(row.height).toBeGreaterThanOrEqual(44);
-  expect(row.y + row.height).toBeGreaterThan(page.viewportSize()!.height - 60);
+  const foot = (await page.getByRole('group', { name: 'Show sizes in' }).boundingBox())!;
+  expect(foot.y + foot.height).toBeGreaterThan(page.viewportSize()!.height - 60);
+  expect(foot.y + foot.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   await scan(page, 'The dropdown on a phone');
   await page.getByRole('option', { name: 'US Letter' }).tap();
   await expect(dialog.getByRole('combobox', { name: 'Page size' })).toHaveText('US Letter');

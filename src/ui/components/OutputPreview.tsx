@@ -58,7 +58,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
     if (!isPdf) return;
     let live = true;
     let opened: OpenedPdf | null = null;
-    openPdf(result.bytes, { fileName: result.fileName, maxBytes: Infinity }).then(
+    openPdf(result.bytes, { fileName: result.fileName, maxBytes: Infinity, password: result.password }).then(
       (d) => {
         opened = d;
         if (live) setDoc(d);
@@ -185,10 +185,13 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
                 {shareHint}
               </span>
             ) : (
-              saved && (
+              saved &&
+              (result.password ? (
+                <span className="fade-in inline-block">Saved and locked. Send the password separately.</span>
+              ) : (
                 // Shown on phones only: on a computer the "Saved" label above says it already.
                 <span className="fade-in inline-block ed:sr-only">Saved to your downloads.</span>
-              )
+              ))
             )}
           </p>
         </div>
@@ -360,6 +363,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
 /** Short names for the report; the full sentence stays in the check's label. */
 const CHECK_NAMES: Partial<Record<VerificationCheck['id'], [name: string]>> = {
   opens: ['Opens as a PDF'],
+  password: ['Password'],
   'page-count': ['Page count'],
   'page-sizes': ['Page sizes and orientation'],
   'no-text': ['Text layer'],
@@ -381,6 +385,8 @@ function pdfResult(c: VerificationCheck, paper?: string): string {
   switch (c.id) {
     case 'opens':
       return 'Opens without errors';
+    case 'password':
+      return "Doesn't open without it. Encrypted with AES-256";
     case 'page-count':
       return c.label.replace('It has the expected ', '') + ', as expected';
     case 'page-sizes':

@@ -4,7 +4,7 @@ import { Icon } from '../Icon';
 import { btn, notice } from '../kit';
 
 interface Props {
-  outcome: Outcome & { cancelled: boolean; toFolder: boolean };
+  outcome: Outcome & { cancelled: boolean; toFolder: boolean; locked: boolean };
   fileOf: (id: string) => BatchFile | undefined;
   onClose: () => void;
   onMore: () => void;
@@ -12,7 +12,7 @@ interface Props {
 }
 
 /** What happened, after several files were made. */
-export function AllSaved({ outcome: { saved, failed, zips, again, cancelled, toFolder }, fileOf, onClose, onMore, onSaveLayout }: Props) {
+export function AllSaved({ outcome: { saved, failed, zips, again, cancelled, toFolder, locked }, fileOf, onClose, onMore, onSaveLayout }: Props) {
   const none = saved.length === 0;
   const where = toFolder
     ? 'Saved in the folder you picked.'
@@ -29,7 +29,7 @@ export function AllSaved({ outcome: { saved, failed, zips, again, cancelled, toF
           ? cancelled
             ? 'You stopped it. Your boxes are unchanged.'
             : 'Your boxes are unchanged, so you can try again.'
-          : `${where} Each one passed every check.${cancelled ? ' You stopped before the rest.' : ''}`}
+          : `${where} Each one passed every check.${locked ? ' The PDFs open only with your password, so send it separately.' : ''}${cancelled ? ' You stopped before the rest.' : ''}`}
       </p>
       {failed.length > 0 && (
         <div role="alert" className={`${notice.error} mt-4`}>

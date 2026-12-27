@@ -86,7 +86,7 @@ export function ExportScreen({ batch, state, plan, onPlan, onClose, onCheck, onA
   const [many, setMany] = useState<{ index: number; within: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ file: ExportResult; ids: string[] } | null>(null);
-  const [saved, setSaved] = useState<(Saved & { cancelled: boolean; toFolder: boolean }) | null>(null);
+  const [saved, setSaved] = useState<(Saved & { cancelled: boolean; toFolder: boolean; locked: boolean }) | null>(null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -115,12 +115,13 @@ export function ExportScreen({ batch, state, plan, onPlan, onClose, onCheck, onA
           photosAsPdf: plan.photosAsPdf,
           photoSize: plan.photoSize,
           grey: plan.grey,
+          password: out.password,
           way,
           folder,
           signal: controller.signal,
           onProgress: (index, within) => setMany({ index, within, total: list.length }),
         });
-        setSaved({ ...done, cancelled: controller.signal.aborted, toFolder: !!folder });
+        setSaved({ ...done, cancelled: controller.signal.aborted, toFolder: !!folder, locked: !!out.password });
       } catch (err) {
         setError(err instanceof Error ? err.message : 'The files could not be made.');
       } finally {
@@ -141,6 +142,7 @@ export function ExportScreen({ batch, state, plan, onPlan, onClose, onCheck, onA
         quality: plan.quality,
         photoSize: plan.photoSize,
         grey: plan.grey,
+        password: out.password,
         outputName: name,
         signal: controller.signal,
         onProgress: setProgress,
@@ -226,7 +228,7 @@ export function ExportScreen({ batch, state, plan, onPlan, onClose, onCheck, onA
       </div>
       <div className="flex shrink-0 items-center gap-2 border-t border-rule px-5 py-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-6">
         <p role="status" data-testid="export-summary" className="mr-auto min-w-0 text-[14px] leading-snug text-ink-2 tabular-nums">
-          {out.waiting.length > 0 ? `Still reading ${count(out.waiting.length, 'file')}…` : out.problem ? 'Check the settings first' : nothing ? 'Nothing picked yet' : summary(batch, out, plan, oneFile)}
+          {out.waiting.length > 0 ? `Still reading ${count(out.waiting.length, 'file')}…` : out.problem ? (out.problem === 'password' ? 'Type a password first' : 'Check the settings first') : nothing ? 'Nothing picked yet' : summary(batch, out, plan, oneFile)}
         </p>
         <button type="button" onClick={onClose} className={`${btn.quiet} max-sm:hidden`}>
           Cancel
@@ -244,9 +246,10 @@ const bytesOf = (batch: Batch, out: Outcome, plan: ExportPlan) =>
 
 function summary(batch: Batch, out: Outcome, plan: ExportPlan, oneFile: boolean): string {
   const bytes = bytesOf(batch, out, plan);
-  if (out.asPages) return `${count(out.sheets.length, 'page')}, ${sizeLabel(bytes)}`;
+  const locked = out.password ? ', locked' : '';
+  if (out.asPages) return `${count(out.sheets.length, 'page')}, ${sizeLabel(bytes)}${locked}`;
   const zip = !oneFile && !plan.toFolder && wayFor(out.included.length, bytes) === 'zip';
-  return `${count(out.included.length, 'file')}, ${sizeLabel(bytes)}${zip ? ', in one zip' : ''}`;
+  return `${count(out.included.length, 'file')}, ${sizeLabel(bytes)}${locked}${zip ? ', in one zip' : ''}`;
 }
 
 interface PreviewProps {
@@ -369,7 +372,7 @@ interface SettingsProps {
 }
 
 function Settings({ batch, files, out, plan, onPlan, onCheck, name, oneFile }: SettingsProps) {
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(out.problem === 'range' || out.problem === 'password');
   const single = files.length === 1 ? files[0] : null;
   const pdf = out.formats.includes('pdf');
   const photos = out.usable.filter((f) => f.photo);
@@ -516,6 +519,12 @@ function Settings({ batch, files, out, plan, onPlan, onCheck, name, oneFile }: S
                 ['grey', 'Greyscale'],
               ]}
             />
+            {pdf && (
+              <div>
+                <Tick label={`Lock the ${out.formats.filter((f) => f === 'pdf').length > 1 ? 'PDFs' : 'PDF'} with a password`} on={plan.lock} onTick={(lock) => onPlan({ lock, password: '' })} />
+                {plan.lock && <PasswordField password={plan.password} onPassword={(password) => onPlan({ password })} photosToo={out.formats.some((f) => f !== 'pdf')} />}
+              </div>
+            )}
             {!oneFile && <Tick label="Keep the original names" on={plan.keepNames} onTick={(keepNames) => onPlan({ keepNames })} />}
             {folder && <Tick label="Save into a folder I pick" on={plan.toFolder} onTick={(toFolder) => onPlan({ toFolder })} />}
           </div>
@@ -523,7 +532,7 @@ function Settings({ batch, files, out, plan, onPlan, onCheck, name, oneFile }: S
       </div>
       <p className="text-[13px] leading-relaxed text-ink-2" data-testid="export-tradeoffs">
         {out.included.some((f) => f.convertedFrom === 'word') && <span data-testid="export-format-note">Word files come back as PDFs. </span>}
-        {pdf && "Every page becomes a picture, so there's no text to copy or search, and no digital signature or password. "}
+        {pdf && `Every page becomes a picture, so there's no text to copy or search, and no digital signature${out.password === undefined ? ' or password' : ''}. `}
         {out.formats.some((f) => f !== 'pdf') && 'A photo comes back as a photo. Its location, camera details and date are left out.'}
       </p>
     </div>
@@ -622,6 +631,34 @@ function RangeField({ range, last, bad, onRange }: { range: string; last: number
       />
       <span id={id} className={wrong ? problem : 'mt-1.5 block text-[13px] text-ink-2'}>
         {wrong ? `This document has ${last} pages. Try ${example}.` : `For example ${example}`}
+      </span>
+    </div>
+  );
+}
+
+function PasswordField({ password, onPassword, photosToo }: { password: string; onPassword: (password: string) => void; photosToo: boolean }) {
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  return (
+    <div className="fade-in">
+      <div className="relative mt-2">
+        <input
+          type={shown ? 'text' : 'password'}
+          aria-label="Password for the PDF"
+          aria-describedby={id}
+          value={password}
+          onChange={(e) => onPassword(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`${field} block pr-16`}
+        />
+        <button type="button" aria-label={shown ? 'Hide the password' : 'Show the password'} onClick={() => setShown((s) => !s)} className="absolute inset-y-0 right-0 px-3 text-[13px] font-semibold text-ink-2 hover:text-ink">
+          {shown ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      <span id={id} className="mt-1.5 block text-[13px] text-ink-2">
+        Longer is harder to guess. Without it, nobody can open the file, not even you.{photosToo && " Photos that stay photos can't be locked."}
       </span>
     </div>
   );

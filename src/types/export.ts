@@ -32,7 +32,7 @@ export interface ExportProgress {
 }
 
 export interface VerificationCheck {
-  id: 'opens' | 'page-count' | 'no-text' | 'no-metadata' | 'no-active-content' | 'page-sizes' | 'boxes';
+  id: 'opens' | 'page-count' | 'no-text' | 'no-metadata' | 'no-active-content' | 'page-sizes' | 'boxes' | 'password';
   label: string;
   passed: boolean;
   detail?: string;
@@ -55,5 +55,7 @@ export interface ExportResult {
   shrunkTo?: { width: number; height: number };
   /** Laid out on a paper size: which ("A4"). */
   paper?: string;
+  /** The password it was locked with. Only in memory, to show the finished file. */
+  password?: string;
   verification: VerificationResult;
 }
