@@ -14,11 +14,11 @@ interface Props {
   state: BatchState;
   onGo: (id: string) => void;
   /** Where the current file's own pages are drawn (by the editor). */
-  slotRef: (el: HTMLElement | null) => void;
+  slotRef?: (el: HTMLElement | null) => void;
   onRedactAll: () => void;
   onUndoAll: () => void;
-  onAdd: () => void;
-  /** Phones: side by side, along the bottom. */
+  onAdd?: () => void;
+  /** Phones: one line each, with the whole name. */
   row?: boolean;
 }
 
@@ -57,36 +57,40 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [sweptAt]);
 
+  const redactAll = (
+    <>
+      <button type="button" onClick={onRedactAll} disabled={!canRedact} title={canRedact ? undefined : 'Hide something in this file first'} className={`${btn.primary} ${row ? 'h-12 text-[15px]' : `${btn.small} h-8`} flex-1`} data-testid="redact-all-files">
+        Redact all files
+      </button>
+      {sweep && (
+        <button type="button" onClick={onUndoAll} aria-label="Undo for all files" data-tip="Undo for all files" data-tip-align="end" className={`${btn.icon} ${row ? 'size-12' : 'size-8'}`}>
+          <Icon name="undo" className="size-[18px]" />
+        </button>
+      )}
+    </>
+  );
+  const items = files.map((f) => (
+    <Preview key={f.id} batch={batch} f={f} current={f.id === currentId} sweepAt={sweep?.at ?? 0} onGo={onGo} slotRef={!row && f.id === currentId ? slotRef : undefined} row={row} />
+  ));
+  if (row)
+    return (
+      <>
+        <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <ol>{items}</ol>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 border-t border-rule px-4 py-3 short:py-1.5">{redactAll}</div>
+      </>
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={`flex shrink-0 items-center gap-2 border-manila-edge bg-manila px-3 ${row ? 'h-12 border-t' : 'h-12 border-b'}`}>
-        <button type="button" onClick={onRedactAll} disabled={!canRedact} title={canRedact ? undefined : 'Hide something in this file first'} className={`${btn.primary} ${btn.small} h-8 flex-1`} data-testid="redact-all-files">
-          Redact all files
-        </button>
-        {sweep && (
-          <button type="button" onClick={onUndoAll} aria-label="Undo for all files" data-tip="Undo for all files" data-tip-align="end" className={`${btn.icon} size-8`}>
-            <Icon name="undo" className="size-[18px]" />
-          </button>
-        )}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-manila-edge bg-manila px-3">
+        {redactAll}
         <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align="end" className={`${btn.icon} size-8`} data-testid="add-files">
           <Icon name="plus" className="size-[18px]" />
         </button>
       </div>
-      <div ref={list} className={row ? 'overflow-x-auto px-3 py-3' : 'min-h-0 flex-1 overflow-y-auto px-3 py-4'}>
-        <ol className={row ? 'flex w-max items-start gap-3' : 'flex flex-col gap-4'}>
-          {files.map((f) => (
-            <Preview
-              key={f.id}
-              batch={batch}
-              f={f}
-              current={f.id === currentId}
-              sweepAt={sweep?.at ?? 0}
-              onGo={onGo}
-              slotRef={!row && f.id === currentId ? slotRef : undefined}
-              row={row}
-            />
-          ))}
-        </ol>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        <ol className="flex flex-col gap-4">{items}</ol>
       </div>
     </div>
   );
@@ -113,10 +117,39 @@ interface PreviewProps {
 const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRef, row }: PreviewProps) {
   const status = statusOf(batch, f);
   // The current file opens out: its pages take the place of the picture.
-  const opened = current && !row && !f.problem && (f.info?.pageCount ?? 1) > 1;
+  const opened = current && !f.problem && (f.info?.pageCount ?? 1) > 1;
   const pages = f.info?.pageCount;
+  if (row)
+    return (
+      <li data-sweep={f.sweep || undefined} data-testid="file-preview" data-status={status.text}>
+        <button
+          type="button"
+          onClick={() => onGo(f.id)}
+          aria-current={current ? 'true' : undefined}
+          className={['flex min-h-17 w-full items-center gap-3.5 px-4 py-2 text-left active:bg-shade', current ? 'bg-shade shadow-[inset_4px_0_var(--color-ink)]' : ''].join(' ')}
+        >
+          <span aria-hidden className="relative block w-10 shrink-0">
+            <PagePicture batch={batch} f={f} sweepAt={sweepAt} reading={status.tone === 'busy'} tiny />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={`line-clamp-2 text-[15px] leading-snug break-words ${current ? 'font-bold' : 'font-medium'}`}>
+              <span className="sr-only">File {f.number}: </span>
+              {f.name}
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px]">
+              <span className={`inline-flex items-center gap-1 rounded-[3px] ${TONE[status.tone]}`}>
+                {status.icon && <Icon name={status.icon} className="size-3.5" />}
+                {status.text}
+              </span>
+              {pages !== undefined && <span className="text-ink-2">{pages === 1 ? '1 page' : `${pages} pages`}</span>}
+            </span>
+          </span>
+          {current && <Icon name="check" className="size-5 shrink-0" />}
+        </button>
+      </li>
+    );
   return (
-    <li data-sweep={f.sweep || undefined} data-testid="file-preview" data-status={status.text} className={row ? 'w-[92px]' : ''}>
+    <li data-sweep={f.sweep || undefined} data-testid="file-preview" data-status={status.text}>
       <button
         type="button"
         onClick={() => onGo(f.id)}
@@ -124,7 +157,7 @@ const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRe
         className={['group block w-full rounded-[var(--radius-ctl)] p-2 text-left', current ? 'bg-shade ring-2 ring-ink' : 'hover:bg-shade'].join(' ')}
       >
         {!opened && (
-          <span aria-hidden className={`relative mx-auto block ${row ? 'w-[72px]' : 'w-[118px]'}`}>
+          <span aria-hidden className="relative mx-auto block w-[118px]">
             <PagePicture batch={batch} f={f} sweepAt={sweepAt} reading={status.tone === 'busy'} />
           </span>
         )}
@@ -142,7 +175,7 @@ const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRe
             {status.icon && <Icon name={status.icon} className="size-3.5" />}
             {status.text}
           </span>
-          {!row && pages !== undefined && pages > 1 && <span className="text-ink-2">{pages} pages</span>}
+          {pages !== undefined && pages > 1 && <span className="text-ink-2">{pages} pages</span>}
         </span>
       </button>
       {opened && <div ref={slotRef} data-testid="file-pages" className="mt-1 border-l-2 border-ink pl-1" />}
@@ -151,7 +184,7 @@ const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRe
 });
 
 /** Page 1 with its boxes: black for redacted, yellow for suggested. */
-export function PagePicture({ batch, f, sweepAt = 0, reading = false }: { batch: Batch; f: BatchFile; sweepAt?: number; reading?: boolean }) {
+export function PagePicture({ batch, f, sweepAt = 0, reading = false, tiny = false }: { batch: Batch; f: BatchFile; sweepAt?: number; reading?: boolean; /** Too small for a stamp. */ tiny?: boolean }) {
   const page = f.info ? shownPages(f)[0] : undefined;
   const place = (r: NormalizedRect): CSSProperties => {
     const d = toDisplayedRect(r, page?.rotation ?? 0);
@@ -177,10 +210,10 @@ export function PagePicture({ batch, f, sweepAt = 0, reading = false }: { batch:
       {reading && <span className="scan-line absolute inset-x-0 top-1/2 h-0.5 bg-stamp/80" />}
       {f.problem && (
         <span className="absolute inset-0 grid place-items-center bg-paper/80 text-ink">
-          <Icon name={f.problem.startsWith('password') ? 'lock' : 'cross'} className="size-7" />
+          <Icon name={f.problem.startsWith('password') ? 'lock' : 'cross'} className={tiny ? 'size-5' : 'size-7'} />
         </span>
       )}
-      {f.saved && (
+      {f.saved && !tiny && (
         <span className="absolute inset-0 grid place-items-center">
           <span className="stamp stamp-in bg-cream/70 text-[11px] !text-teal">Passed</span>
         </span>

@@ -19,6 +19,7 @@ import { Dropdown, type Option } from '../components/Dropdown';
 import { ExportSteps } from '../components/ExportSteps';
 import { OutputPreview } from '../components/OutputPreview';
 import { Segments } from '../components/Segments';
+import { calm } from '../calm';
 import { Icon } from '../Icon';
 import { btn, field, fieldLabel, link, notice } from '../kit';
 import { useFocusTrap } from '../useFocusTrap';
@@ -268,12 +269,14 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
   const keys = out.pages.map(keyOf);
   const at = picked === null ? -1 : keys.indexOf(picked);
   const chosen = at >= 0 ? picked : null;
-  const strip = 'ed-dark flex h-12 shrink-0 items-center justify-center gap-1 bg-night px-3 text-[14px]';
-  const only = files.length > 1 && !out.asPages && out.usable.some((f) => f.id === currentId);
+  const strip = 'ed-dark flex min-h-12 shrink-0 items-center justify-center gap-1 bg-night px-3 text-[14px]';
+  const tiles = useRef<HTMLDivElement>(null);
+  const ticked = out.included.length;
+  const only = out.usable.length > 1 && !out.asPages && out.usable.some((f) => f.id === currentId);
   const tickAll = (on: (f: BatchFile) => boolean) => onPlan({ ticked: Object.fromEntries(out.usable.map((f) => [f.id, on(f)])) });
 
   return (
-    <>
+    <div ref={tiles} className="contents">
       {out.asPages ? (
         <PdfPages
           {...pictures}
@@ -328,7 +331,7 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
         </div>
       ) : (
         (out.asPages ? keys.length > 1 || out.leftOut.length > 0 : only) && (
-          <div className={`${strip} text-chalk-dim`}>
+          <div className={`${strip} text-chalk-dim ${out.asPages ? '' : 'h-16'}`}>
             {out.asPages ? (
               <>
                 {keys.length > 1 && (
@@ -345,18 +348,26 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
               </>
             ) : (
               <>
-                <button type="button" onClick={() => tickAll(() => true)} disabled={out.included.length === out.usable.length} className={btn.quiet}>
-                  All files
-                </button>
-                <button type="button" onClick={() => tickAll((f) => f.id === currentId)} disabled={out.included.length === 1 && out.included[0].id === currentId} className={btn.quiet}>
-                  Only the open file
-                </button>
+                <Segments
+                  strip
+                  label="Which files"
+                  value={ticked === out.usable.length ? 'all' : ticked === 1 && out.included[0].id === currentId ? 'open' : undefined}
+                  onPick={(which) => {
+                    tickAll((f) => which === 'all' || f.id === currentId);
+                    // It may be out of sight at the far end of the row.
+                    if (which === 'open') tiles.current?.querySelector(`[data-file="${currentId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm() ? 'auto' : 'smooth' });
+                  }}
+                  options={[
+                    ['all', `All ${out.usable.length} files`],
+                    ['open', 'Only the open file'],
+                  ]}
+                />
               </>
             )}
           </div>
         )
       )}
-    </>
+    </div>
   );
 }
 

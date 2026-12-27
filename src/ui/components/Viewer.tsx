@@ -13,6 +13,7 @@ import { fingerprintOf, type OpenedPdf } from '../../pdf/load';
 import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
+import { PageTag } from './PageTag';
 import { PageView } from './PageView';
 import { TurningPage } from './TurningPage';
 import { FOLDED, PanelBar } from './PanelBar';
@@ -74,11 +75,11 @@ export interface FilesControls {
   slot: HTMLElement | null;
   /** The arrows and messages over the pages. */
   stage: ReactNode;
-  /** Phones: opens the row of files. */
-  pill: ReactNode;
+  /** Phones: the way on to the next file, after the last page. */
+  next: ReactNode;
 }
 
-type Sheet = 'findings' | 'review' | 'pages' | null;
+type Sheet = 'findings' | 'review' | null;
 
 /** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
 const MAX_FIT_WIDTH = 880;
@@ -400,7 +401,9 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    // Phones: the bars join the desk around them, so the strip of files (which
+    // outlives any one file) can sit between the pages and the tools.
+    <div className="flex min-h-0 flex-1 flex-col bg-paper max-ed:contents">
       {/* Top bar: which file, which page, and the way out. Export is the
           main action, so it sits where the eye ends; Close is a separate X at
           the far edge. */}
@@ -514,7 +517,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         aria-label="Redaction tools"
         className={[
           'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-sm max-ed:order-3 sm:px-3 ed:h-12 ed:overflow-visible ed:border-t-0 ed:border-b ed:py-0',
-          sheet === 'pages' || sheet === 'review' ? 'max-ed:hidden' : '',
+          sheet === 'review' ? 'max-ed:hidden' : '',
         ].join(' ')}
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
@@ -567,7 +570,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
               edit({ type: 'add', rect: { id: newId(), page: viewer.currentPage, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } })
             }
           />
-          {/* Phones keep one remove choice here (Clear all). Removing a page is in the page picker. */}
+          {/* Phones have Clear all, which is enough next to Undo. */}
           <span className="max-ed:hidden ed:contents">
           <ToolButton
             icon="eraser"
@@ -577,6 +580,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
             onClick={() => edit({ type: 'clearPage', page: viewer.currentPage })}
           />
+          </span>
           {currentRemoved ? (
             <ToolButton
               icon="restorePage"
@@ -595,7 +599,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
               onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
             />
           )}
-          </span>
         </div>
         <span className={`ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only ${files ? 'max-xl:sr-only' : ''}`} aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
@@ -623,8 +626,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           onIn={() => dispatch({ type: 'zoomIn' })}
           onOut={() => dispatch({ type: 'zoomOut' })}
         />
-        {/* Page thumbnails: a side column on larger screens. Phones open them
-            from the page picker at the bottom. With several files, the pages
+        {/* Page thumbnails: a side column on larger screens; on phones the
+            pages simply scroll. With several files, the pages
             are listed under this file in the previews panel instead. */}
         {files?.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
         {!files && (
@@ -704,7 +707,10 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                     data-page={page.index}
                     className="scroll-mt-4"
                   >
-                    <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase">Page {page.index + 1}</p>
+                    <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase">
+                      Page {page.index + 1}
+                      {info.pageCount > 1 && <span className="ed:hidden"> of {info.pageCount}</span>}
+                    </p>
                     <TurningPage rotation={page.rotation} width={size.width * scale} height={size.height * scale}>
                       <PageView
                         proxy={proxy}
@@ -713,6 +719,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                         cssHeight={size.height * scale}
                         scale={scale}
                         scrollRoot={scroller}
+                        picture={page.index === 0 && file.preview?.rotation === page.rotation ? file.preview.url : undefined}
                       >
                         <RedactionLayer
                           page={page}
@@ -762,9 +769,11 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                   </div>
                 );
               })}
+              {files?.next && <div className="ed:hidden" style={{ width: columnWidth }}>{files.next}</div>}
             </div>
           )}
         </div>
+        {info.pageCount > 1 && laidOut && <PageTag scroller={scroller} current={viewer.currentPage} total={info.pageCount} endRoom={!!files?.next} onGo={goTo} />}
         {files?.stage}
         </div>
 
@@ -812,37 +821,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         </aside>
       </div>
 
-      {/* Phones: the page picker sits just above the tools, like a scanner app.
-          Tapping it slides up the pages: type a number to jump, tap a page to
-          go there, or remove the page you're on. */}
-      {(info.pageCount > 1 || files) && sheet !== 'review' && (
-        <div className="ed-dark flex h-11 shrink-0 items-center justify-between gap-1 border-t border-black/40 bg-night px-1 max-ed:order-2 ed:hidden">
-          {files?.pill}
-          {info.pageCount > 1 && (
-          <>
-          <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
-          <button
-            type="button"
-            data-testid="page-picker"
-            aria-expanded={sheet === 'pages'}
-            aria-controls="page-panel"
-            onClick={() => setSheet((s) => (s === 'pages' ? null : 'pages'))}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/30 px-3.5 text-[14px] text-chalk tabular-nums"
-          >
-            <Icon name="pages" className="size-4" />
-            Page {viewer.currentPage + 1} of {info.pageCount}
-            <Icon name={sheet === 'pages' ? 'chevronDown' : 'chevronUp'} className="size-4" />
-          </button>
-          <ToolbarButton
-            icon="chevronRight"
-            label="Next page"
-            disabled={viewer.currentPage >= info.pageCount - 1}
-            onClick={() => goTo(viewer.currentPage + 1)}
-          />
-          </>
-          )}
-        </div>
-      )}
       {sheet === 'review' && (
         <ReviewCarousel
           items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
@@ -860,28 +838,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           }}
         />
       )}
-      {sheet === 'pages' && (
-        <PagePanel
-          current={viewer.currentPage}
-          total={info.pageCount}
-          removed={currentRemoved}
-          canRemove={keptPages.length > 1}
-          onGo={goTo}
-          onRemove={(removed) => edit({ type: 'setRemoved', page: viewer.currentPage, removed })}
-          onClose={() => setSheet(null)}
-        >
-          <Thumbnails
-            proxy={proxy}
-            pages={pages}
-            boxes={redactions.present.boxes}
-            removed={isRemoved}
-            current={viewer.currentPage}
-            onGo={goTo}
-            row
-          />
-        </PagePanel>
-      )}
-
       {confirmClear && (
         <ConfirmDialog
           title={`Remove all ${boxCount} ${boxCount === 1 ? 'box' : 'boxes'}?`}
@@ -1032,86 +988,6 @@ function readingOrder(a: DetectionCandidate, b: DetectionCandidate): number {
   if (a.page !== b.page || !ra || !rb) return a.page - b.page;
   return Math.round(ra.y * 100) - Math.round(rb.y * 100) || ra.x - rb.x;
 }
-
-/**
- * Phones: the pages, slid up from the bottom. A "Go to page" box for
- * jumping by number, the pages in a row to tap, and one button to remove (or
- * put back) the page you're on.
- */
-function PagePanel(props: {
-  current: number;
-  total: number;
-  removed: boolean;
-  canRemove: boolean;
-  onGo: (page: number) => void;
-  onRemove: (removed: boolean) => void;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const { current, total } = props;
-  const [value, setValue] = useState('');
-  const n = Number(value);
-  const valid = value !== '' && Number.isInteger(n) && n >= 1 && n <= total;
-
-  return (
-    <section
-      id="page-panel"
-      aria-label="Pages"
-      data-testid="page-panel"
-      onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
-      className="slide-up shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
-    >
-      <form
-        className="flex items-center gap-2 px-3 pt-2.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          props.onGo(n - 1);
-          setValue('');
-        }}
-      >
-        <label className="text-[14px] font-semibold whitespace-nowrap" htmlFor="page-jump">
-          Go to page
-        </label>
-        <input
-          id="page-jump"
-          type="number"
-          inputMode="numeric"
-          enterKeyHint="go"
-          min={1}
-          max={total}
-          placeholder={String(current + 1)}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="h-10 w-16 rounded-[var(--radius-ctl)] border border-rule-strong bg-white px-2 text-center text-[16px] tabular-nums"
-        />
-        <span className="text-[14px] whitespace-nowrap text-ink-2">of {total}</span>
-        <button type="submit" disabled={!valid} className={`${btn.primary} ${btn.small}`}>
-          Go
-        </button>
-        <button type="button" onClick={props.onClose} aria-label="Done" className={`${btn.secondary} ${btn.small} ml-auto w-11 justify-center`}>
-          <Icon name="check" className="size-5" />
-        </button>
-      </form>
-      <div className="h-[130px]">{props.children}</div>
-      <div className="flex items-center justify-center gap-3 px-3 pb-2">
-        {props.removed ? (
-          <button type="button" onClick={() => props.onRemove(false)} className={`${btn.secondary} ${btn.small}`}>
-            <Icon name="restorePage" className="size-[18px]" />
-            Put back page {current + 1}
-          </button>
-        ) : (
-          <button type="button" onClick={() => props.onRemove(true)} disabled={!props.canRemove} className={`${btn.secondary} ${btn.small}`}>
-            <Icon name="removePage" className="size-[18px]" />
-            Remove page {current + 1}
-          </button>
-        )}
-        {!props.removed && !props.canRemove && <span className="text-[13px] text-ink-2">It's the only page left.</span>}
-      </div>
-    </section>
-  );
-}
-
 
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (

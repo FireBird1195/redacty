@@ -25,6 +25,7 @@ const PATHS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   file: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4ZM14 3v4h4',
+  grid: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1ZM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
   plus: 'M12 5v14M5 12h14',
   /** A page with a plus outside it: open more files here. */
   addFile: 'M12 21H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h7l5 5v4M13 3v5h5M18 15v6M15 18h6',

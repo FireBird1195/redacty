@@ -4,7 +4,7 @@
  * file being worked on is in the middle, and moving between files never leaves
  * this screen.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Batch, isLocked } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
 import { isOpeningExternalApp } from '../../lib/leaveGuard';
@@ -21,6 +21,8 @@ import { DropOverlay } from '../components/DropOverlay';
 import { ExportScreen } from './ExportScreen';
 import { FRESH_PLAN, type ExportPlan } from './exportPlan';
 import { FileArrows } from './FileArrows';
+import { FileList } from './FileList';
+import { FileStrip, NextFile } from './FileStrip';
 import { BlankPage, FilePreviews } from './FilePreviews';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Opening } from './Opening';
@@ -196,25 +198,9 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
 
   const next = files[at + 1];
   const arrows = several && <FileArrows key={currentId + (doc ? doc.info.id : '')} hasPrevious={at > 0} hasNext={at < files.length - 1} onGo={step} pressedRef={pressed} />;
-  const pill = several && (
-    <button
-      type="button"
-      aria-expanded={rowOpen}
-      onClick={() => setRowOpen((o) => !o)}
-      data-testid="files-pill"
-      className={`inline-flex h-8 items-center gap-1.5 rounded-full bg-gold px-3 text-[14px] font-semibold text-case-ink tabular-nums ${doc && doc.info.pageCount > 1 ? '' : 'mx-auto'}`}
-    >
-      <Icon name="file" className="size-4" />
-      File {at + 1} of {files.length}
-      <Icon name={rowOpen ? 'chevronDown' : 'chevronUp'} className="size-4" />
-    </button>
-  );
-  const previews = (row: boolean) => (
-    <FilePreviews batch={batch} state={state} onGo={(id) => {
-        setRowOpen(false);
-        go(id);
-      }} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} row={row} />
-  );
+  // Which side the open file came from, so its page can come in from there.
+  const [came, setCame] = useState({ at, from: 0 });
+  if (came.at !== at) setCame({ at, from: Math.sign(at - came.at) });
   const boxCount = file.redactions.present.boxes.length;
 
   return (
@@ -248,11 +234,11 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           {/* Folded: the tool strip's colour carries on to the edge. */}
           {!panelOpen && <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila" />}
           <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
-            {panelOpen && previews(false)}
+            {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} />}
           </div>
         </aside>
       )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="group/desk relative flex bg-paper min-h-0 min-w-0 flex-1 flex-col">
         {several && (
           <p className="sr-only" role="status">
             File {at + 1} of {files.length}: {file.name}
@@ -287,16 +273,17 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
                         {sweep && sweepSeen !== sweep.at && <SweepNote batch={batch} state={state} giveWay={layouts !== 'closed'} onUndo={() => batch.undoAllFiles()} onClose={() => setSweepSeen(sweep.at)} />}
                       </>
                     ),
-                    pill,
+                    next: next && <NextFile batch={batch} f={next} of={files.length} onGo={go} />,
                   }
                 : undefined
             }
           />
         ) : (
-          <Placeholder file={file} panelOpen={several && panelOpen} onClose={() => requestClose()} footer={pill}>
+          <Placeholder key={currentId} file={file} from={came.from} panelOpen={several && panelOpen} onClose={() => requestClose()}>
             {arrows}
           </Placeholder>
         )}
+        {several && <FileStrip batch={batch} state={state} onGo={go} listOpen={rowOpen} onList={() => setRowOpen(true)} />}
         {isLocked(file) && !doc && (
           <UnlockPopup
             key={currentId}
@@ -359,7 +346,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           />
         )}
         {added && (
-          <div role={added.left ? 'alert' : 'status'} data-testid="files-added" className="pointer-events-none fixed inset-x-4 bottom-28 z-50 flex justify-center ed:bottom-6">
+          <div role={added.left ? 'alert' : 'status'} data-testid="files-added" className="pointer-events-none fixed inset-x-4 bottom-32 z-50 flex justify-center ed:bottom-6">
             <p className="rise-in pointer-events-auto flex items-center gap-3 rounded-md bg-case-ink py-2.5 pr-3 pl-4 text-[14px] text-cream shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
               <span>
                 {added.count > 0 && `${added.count} ${added.count === 1 ? 'file' : 'files'} added. `}
@@ -375,12 +362,19 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
       </div>
 
       {several && rowOpen && (
-        <div className="fixed inset-0 z-30 flex flex-col justify-end ed:hidden">
-          <button type="button" aria-label="Close files" onClick={() => setRowOpen(false)} className="min-h-0 flex-1 bg-night/50" />
-          <section aria-label="Files" data-testid="files-row" className="slide-up flex flex-col bg-paper pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_32px_rgb(0_0_0/0.4)]">
-            {previews(true)}
-          </section>
-        </div>
+        <FileList count={files.length} onAdd={() => choose()} onClose={() => setRowOpen(false)}>
+          <FilePreviews
+            batch={batch}
+            state={state}
+            onGo={(id) => {
+              setRowOpen(false);
+              go(id);
+            }}
+            onRedactAll={redactEveryFile}
+            onUndoAll={() => batch.undoAllFiles()}
+            row
+          />
+        </FileList>
       )}
       {asking && (
         <RedactAllChoice
@@ -432,7 +426,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
  * are the editor's own, so only the page changes. A locked file can't be
  * drawn, so a made-up page is blurred in its place.
  */
-function Placeholder({ file, panelOpen, onClose, footer, children }: { file: BatchFile; panelOpen: boolean; onClose: () => void; footer: ReactNode; children: ReactNode }) {
+function Placeholder({ file, from, panelOpen, onClose, children }: { file: BatchFile; /** 1: from the right, -1: from the left. */ from: number; panelOpen: boolean; onClose: () => void; children: ReactNode }) {
   // A file that opens in a blink shouldn't flash a message.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -441,7 +435,7 @@ function Placeholder({ file, panelOpen, onClose, footer, children }: { file: Bat
   }, []);
   const opening = !file.problem;
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col max-ed:contents">
       <div className="ed-dark flex h-13 shrink-0 items-center gap-2 border-b border-black/40 bg-night px-3">
         {!panelOpen && (
           <button type="button" onClick={onClose} aria-label="Redacty home page" className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
@@ -457,8 +451,8 @@ function Placeholder({ file, panelOpen, onClose, footer, children }: { file: Bat
       <div className="relative flex min-h-0 flex-1 items-start justify-center overflow-hidden bg-desk px-4 pt-12 ed:px-18">
         <div
           aria-hidden
-          className={`relative w-full max-w-[880px] overflow-hidden bg-white shadow-[0_14px_32px_rgb(0_0_0/0.4)] ${opening ? '' : 'blur-md'}`}
-          style={{ aspectRatio: file.preview?.aspect ?? 0.707 }}
+          className={`relative w-full max-w-[880px] overflow-hidden bg-white shadow-[0_14px_32px_rgb(0_0_0/0.4)] ${opening ? '' : 'blur-md'} ${from ? 'arrive' : ''}`}
+          style={{ aspectRatio: file.preview?.aspect ?? 0.707, '--from': from } as CSSProperties}
         >
           {file.preview ? <img src={file.preview.url} alt="" className="size-full" /> : <BlankPage big />}
         </div>
@@ -469,7 +463,8 @@ function Placeholder({ file, panelOpen, onClose, footer, children }: { file: Bat
         )}
         {children}
       </div>
-      {footer && <div className="ed-dark flex h-11 shrink-0 items-center border-t border-black/40 bg-night px-1 ed:hidden">{footer}</div>}
+      {/* The tools' place is kept, so the files stay put under the finger while one opens. */}
+      <div aria-hidden className="h-14 shrink-0 border-t border-manila-edge bg-manila max-ed:order-3 ed:hidden" />
     </div>
   );
 }

@@ -210,7 +210,15 @@ test('"Only the open file" exports the one on screen, and Next file carries on',
   await page.getByRole('button', { name: 'All 2 files' }).click();
   await expect(previews(page).nth(1)).toHaveAttribute('data-status', /boxes|look/);
   const dialog = await openExport(page);
-  await dialog.getByRole('button', { name: 'Only the open file' }).click();
+  const all = dialog.getByRole('radio', { name: 'All 2 files' });
+  const only = dialog.getByRole('radio', { name: 'Only the open file' });
+  await expect(all).toBeChecked();
+  await only.check();
+  await expect(all).not.toBeChecked();
+  // Ticking a file by hand moves the switch too.
+  await dialog.getByRole('checkbox').nth(1).check();
+  await expect(all).toBeChecked();
+  await only.check();
   await expect(dialog.getByTestId('export-summary')).toContainText('1 file,');
   await expect(dialog.getByRole('textbox', { name: 'File name' })).toHaveValue('redacted-01.pdf');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-start').click()]);

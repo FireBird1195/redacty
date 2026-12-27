@@ -368,7 +368,7 @@ test('a password locks the PDFs and leaves the photos, and the finished file is 
   await page.getByRole('button', { name: 'Back to editing' }).click();
   await openExport(page);
   await dialog.getByRole('radio', { name: 'Separate files' }).check();
-  await dialog.getByRole('button', { name: 'All files' }).click();
+  await dialog.getByRole('radio', { name: /^All \d+ files$/ }).check();
   await dialog.getByRole('button', { name: 'More options' }).click();
   await expect(dialog).toContainText("Photos that stay photos can't be locked.");
   const files: Buffer[] = [];
