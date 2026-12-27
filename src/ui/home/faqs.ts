@@ -23,7 +23,7 @@ export const FAQS: { q: string; a: string[] }[] = [
   {
     q: 'Can I put several photos in one PDF?',
     a: [
-      'Yes, like the front and back of a card. Open the photos together and press Export: they go into one PDF by default. PDFs and Word files can go in too. Pick the page size and how many go on each page, and drag them into order. You see the pages before you make the file.',
+      'Yes, like the front and back of a card. Open the photos together and press Export: they go into one PDF by default. PDFs and Word files can go in too. Pick the page size and how many go on each page (up to 9), and drag them into order. You see the pages before you make the file.',
     ],
   },
   {
@@ -45,6 +45,6 @@ export const FAQS: { q: string; a: string[] }[] = [
   },
   {
     q: 'My PDF has a password. What now?',
-    a: ["Type it in when asked. It's used only to open the file on your device. The clean copy won't have a password, so share it with care."],
+    a: ["Type it in when asked. It's used only to open the file on your device. The clean copy won't have one unless you set a new one: when you export, open More options and choose to lock the PDF."],
   },
 ];

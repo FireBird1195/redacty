@@ -29,7 +29,7 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, opts: { onEscap
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== el) return;
       // An open list inside the dialog closes first.
-      if (e.key === 'Escape' && document.activeElement?.hasAttribute('data-keeps-escape')) return;
+      if (e.key === 'Escape' && document.activeElement?.closest('[data-keeps-escape]')) return;
       if (e.key === 'Escape' && escape.current) {
         e.stopPropagation();
         escape.current();

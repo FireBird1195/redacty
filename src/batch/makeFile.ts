@@ -4,7 +4,7 @@ import type { PhotoToRedact } from '../export/photo';
 import type { PageSetup, Shape } from '../export/pageSetup';
 import type { OpenedPdf } from '../pdf/load';
 import { NO_EDIT } from '../state/redactionReducer';
-import type { ExportProgress, ExportQuality, ExportResult, OutputFormat } from '../types/export';
+import { PHOTO_LONGEST, type ExportProgress, type ExportQuality, type ExportResult, type OutputFormat, type PhotoSize } from '../types/export';
 import type { Batch } from './Batch';
 import { shownPages } from './same';
 import type { BatchFile } from './types';
@@ -32,16 +32,21 @@ export interface FileToMake {
   format: OutputFormat;
   setup: PageSetup;
   quality: ExportQuality;
+  /** For a photo that stays a photo. */
+  photoSize?: PhotoSize;
+  grey?: boolean;
+  /** Locks a PDF. A photo can't be locked. */
+  password?: string;
   outputName?: string;
   signal: AbortSignal;
   onProgress: (p: ExportProgress) => void;
 }
 
-export async function makeFile(batch: Batch, { pages, format, setup, ...rest }: FileToMake): Promise<ExportResult> {
+export async function makeFile(batch: Batch, { pages, format, setup, photoSize = 'full', grey = false, password, ...rest }: FileToMake): Promise<ExportResult> {
   if (format !== 'pdf') {
     const { exportRedactedPhoto } = await import('../export/photo');
     const { quality: _, ...options } = rest;
-    return exportRedactedPhoto({ photo: photoBehind(batch.file(pages[0].id)!), format, ...options });
+    return exportRedactedPhoto({ photo: { ...photoBehind(batch.file(pages[0].id)!), grey }, format, longest: PHOTO_LONGEST[photoSize], ...options });
   }
   // The PDF writer is only needed at export, so it's downloaded then.
   const { exportPdf, pagePiece, photoPiece } = await import('../export/combinedPdf');
@@ -62,11 +67,11 @@ export async function makeFile(batch: Batch, { pages, format, setup, ...rest }: 
   const several = new Set(pages.map((p) => p.id)).size > 1;
   const pieces = pages.map(({ id, page }) => {
     const f = batch.file(id)!;
-    if (isPhoto(f)) return photoPiece(photoBehind(f), shapeOf(f, page), several ? `Photo ${f.number}` : 'This photo');
-    return pagePiece(() => proxyOf(id), shownPages(f)[page], boxesOn(f, page), `page ${page + 1}${several ? ` of file ${f.number}` : ''}`);
+    if (isPhoto(f)) return photoPiece({ ...photoBehind(f), grey }, shapeOf(f, page), several ? `Photo ${f.number}` : 'This photo');
+    return pagePiece(() => proxyOf(id), shownPages(f)[page], boxesOn(f, page), `page ${page + 1}${several ? ` of file ${f.number}` : ''}`, grey);
   });
   try {
-    return await exportPdf({ pieces, setup, ...rest });
+    return await exportPdf({ pieces, setup, password, ...rest });
   } finally {
     await close();
   }

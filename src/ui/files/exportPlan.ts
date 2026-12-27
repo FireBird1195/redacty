@@ -8,8 +8,8 @@ import { isBare, isStuck, isUnseen, isWaiting, usualPick } from '../../batch/dow
 import { pagesToExport, shapeOf, type PageRef } from '../../batch/makeFile';
 import type { BatchFile } from '../../batch/types';
 import { formatOf, outputNames, tidyFileName } from '../../export/outputName';
-import { layOut, usualSetup, type PageSetup, type Sheet } from '../../export/pageSetup';
-import type { ExportQuality, OutputFormat } from '../../types/export';
+import { CUSTOM_LIMITS, fromPoints, layOut, pagesIn, PAPERS, settle, toPoints, type PageSetup, type Sheet, type Unit } from '../../export/pageSetup';
+import type { ExportQuality, OutputFormat, PhotoSize } from '../../types/export';
 import { keyOf } from './usePagePictures';
 
 export interface ExportPlan {
@@ -24,13 +24,26 @@ export interface ExportPlan {
   ticked: Readonly<Record<string, boolean>>;
   /** Only what the person changed; the rest follows what's being exported. */
   setup: Partial<PageSetup>;
+  /** The custom paper as typed, width and height. */
+  custom?: [string, string];
+  unit: Unit;
+  /** One document: which of its pages. */
+  which: 'all' | 'current' | 'some';
+  /** As typed: "1-3, 5". */
+  range: string;
   quality: ExportQuality;
+  photoSize: PhotoSize;
+  grey: boolean;
+  /** Lock the finished PDFs. */
+  lock: boolean;
+  /** As typed. Only ever in memory. */
+  password: string;
   name?: string;
   keepNames: boolean;
   toFolder: boolean;
 }
 
-export const FRESH_PLAN: ExportPlan = { photosAsPdf: false, order: [], left: new Set(), ticked: {}, setup: {}, quality: 'balanced', keepNames: false, toFolder: false };
+export const FRESH_PLAN: ExportPlan = { photosAsPdf: false, order: [], left: new Set(), ticked: {}, setup: {}, unit: 'mm', which: 'all', range: '', quality: 'standard', photoSize: 'full', grey: false, lock: false, password: '', keepNames: false, toFolder: false };
 
 export interface Outcome {
   as: 'one' | 'separate';
@@ -46,6 +59,10 @@ export interface Outcome {
   leftOut: PageRef[];
   sheets: Sheet[];
   setup: PageSetup;
+  /** Something typed that can't be used yet. */
+  problem?: 'size' | 'range' | 'password';
+  /** Lock the PDFs with this. */
+  password?: string;
   /** What each finished file is. One PDF: a single entry. */
   formats: OutputFormat[];
   names: string[];
@@ -56,6 +73,23 @@ export interface Outcome {
   undecided: BatchFile[];
   unseen: BatchFile[];
   waiting: BatchFile[];
+}
+
+/** A custom paper as typed, or null if it isn't a size that can be used. "8,5" is 8.5 in much of the world. */
+export function customSize([w, h]: [string, string], unit: Unit): PageSetup['custom'] | null {
+  const [least, most] = CUSTOM_LIMITS[unit];
+  const [width, height] = [w, h].map((t) => (/^\s*\d+([.,]\d+)?\s*$/.test(t) ? Number(t.replace(',', '.')) : NaN));
+  if (![width, height].every((n) => n >= least && n <= most)) return null;
+  return { width: toPoints(width, unit), height: toPoints(height, unit), unit };
+}
+
+/** What the custom fields hold: what was typed, or A4 to start from. */
+export const customText = (plan: ExportPlan): [string, string] => plan.custom ?? (PAPERS.a4[plan.unit].map(String) as [string, string]);
+
+/** Changes the unit everywhere, and what was typed with it. */
+export function inUnit(plan: ExportPlan, unit: Unit): Partial<ExportPlan> {
+  const size = plan.custom && customSize(plan.custom, plan.unit);
+  return { unit, ...(size ? { custom: [String(fromPoints(size.width, unit)), String(fromPoints(size.height, unit))] } : {}) };
 }
 
 export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Outcome {
@@ -70,8 +104,15 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
   let included: BatchFile[];
   let pages: PageRef[] = [];
   let leftOut: PageRef[] = [];
+  let problem: Outcome['problem'];
   if (asPages) {
-    const all = usable.flatMap(pagesToExport);
+    let all = usable.flatMap(pagesToExport);
+    if (single?.info && plan.which !== 'all') {
+      const some = plan.which === 'current' ? [batch.viewOf(single.id).page] : pagesIn(plan.range, single.info.pageCount);
+      // Not readable yet, mid-typing: every page stays in view until it is.
+      if (some) all = all.filter((p) => some.includes(p.page));
+      else problem = 'range';
+    }
     const byKey = new Map(all.map((p) => [keyOf(p), p]));
     const known = plan.order.flatMap((k) => byKey.get(k) ?? []);
     const inOrder = new Set(known);
@@ -80,16 +121,19 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
     leftOut = sorted.filter((p) => plan.left.has(keyOf(p)));
     const ids = new Set(pages.map((p) => p.id));
     // Not read yet: its pages aren't known, but it will be in there.
-    included = usable.filter((f) => ids.has(f.id) || !f.info);
+    included = usable.filter((f) => ids.has(f.id) || !f.info || f === single);
   } else {
     const usual = new Set(usualPick(files));
     included = usable.filter((f) => plan.ticked[f.id] ?? usual.has(f));
   }
 
   const shapes = pages.map((p) => shapeOf(batch.file(p.id)!, p.page));
-  const usualOne = as === 'one' ? usualSetup(shapes) : usualSetup([]);
-  const setup = { ...usualOne, ...plan.setup };
+  const custom = customSize(customText(plan), plan.unit);
+  const setup = settle(shapes, { ...plan.setup, ...(custom ? { custom } : {}) }, as === 'one');
+  if (setup.paper === 'custom' && !custom) problem ??= 'size';
   const formats: OutputFormat[] = as === 'one' ? ['pdf'] : included.map((f) => formatOf(f, plan.photosAsPdf));
+  const lock = plan.lock && formats.includes('pdf');
+  if (lock && !plan.password.trim()) problem ??= 'password';
   const names = outputNames(included, plan.keepNames, plan.photosAsPdf);
   const name = as === 'one' ? (photosOnly ? 'redacted-photos.pdf' : 'redacted-files.pdf') : single ? (single.photo ? tidyFileName('redacted-photo', formats[0]) : tidyFileName('')) : (names[0] ?? '');
   return {
@@ -102,6 +146,8 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
     leftOut,
     sheets: asPages ? layOut(shapes, setup) : [],
     setup,
+    problem,
+    password: lock ? plan.password : undefined,
     formats,
     names,
     name,

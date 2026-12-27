@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { outputNames, tidyFileName } from '../../src/export/outputName';
-import { cellsOf, intoPages, layOut, PAPERS, usualSetup, type Shape } from '../../src/export/pageSetup';
+import { AS_IT_IS, cellsOf, dimensions, fromPoints, intoPages, layOut, pagesIn, PAPERS, settle, toPoints, type PageSetup, type Shape } from '../../src/export/pageSetup';
 import { extraParts, onlyPicture, partsOf } from '../../src/export/pictureBytes';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
@@ -48,6 +48,7 @@ const page = (width: number, height: number): Shape => ({ width, height, photo: 
 
 describe('page setup', () => {
   const { a4 } = PAPERS;
+  const setup = (change: Partial<PageSetup>): PageSetup => ({ ...AS_IT_IS, ...change });
 
   it('puts two photos one above the other on an upright page, side by side on a wide one', () => {
     const [front, back] = cellsOf(a4, 2);
@@ -59,11 +60,11 @@ describe('page setup', () => {
   });
 
   it('keeps every photo inside the margins, whole and in shape', () => {
-    for (const paper of ['a4', 'letter'] as const)
+    for (const paper of ['a4', 'letter', 'legal', 'a5', 'a6', 'photo', 'a3', 'tabloid'] as const)
       for (const direction of ['portrait', 'landscape'] as const)
-        for (const perPage of [1, 2, 4] as const)
+        for (const perPage of [1, 2, 4, 6, 9] as const)
           for (const aspect of [0.4, 1, 1.6, 5]) {
-            const [sheet] = layOut(Array.from({ length: perPage }, () => photo(aspect * 500, 500)), { paper, direction, perPage });
+            const [sheet] = layOut(Array.from({ length: perPage }, () => photo(aspect * 500, 500)), setup({ paper, direction, perPage, margins: 'normal' }));
             expect(sheet.width > sheet.height).toBe(direction === 'landscape');
             expect(sheet.places).toHaveLength(perPage);
             for (const at of sheet.places) {
@@ -78,11 +79,11 @@ describe('page setup', () => {
 
   it('keeps every page its own size when asked, and turns each sheet to suit what is on it', () => {
     const mix = [page(612, 792), photo(400, 300), page(1000, 500)];
-    const same = layOut(mix, { paper: 'same', direction: 'auto', perPage: 1 });
+    const same = layOut(mix, AS_IT_IS);
     expect(same.map((s) => [s.width, s.height])).toEqual([[612, 792], [400, 300], [1000, 500]]);
-    const auto = layOut(mix, { paper: 'a4', direction: 'auto', perPage: 1 });
+    const auto = layOut(mix, setup({ paper: 'a4' }));
     expect(auto.map((s) => s.width > s.height)).toEqual([false, true, true]);
-    // A document's page already has margins, so it goes to the edges.
+    // No margins unless asked for: it goes to the edges.
     expect(auto[0].places[0].width).toBeCloseTo(a4.width);
   });
 
@@ -91,10 +92,47 @@ describe('page setup', () => {
   });
 
   it('starts with both sides of a card on one page, and one photo a page otherwise', () => {
-    expect(usualSetup([photo(158, 100), photo(160, 100)])).toEqual({ paper: 'a4', direction: 'auto', perPage: 2 });
-    expect(usualSetup([photo(158, 100), photo(70, 100)]).perPage).toBe(1);
-    expect(usualSetup([photo(158, 100), photo(160, 100), photo(150, 100)]).perPage).toBe(1);
-    expect(usualSetup([photo(158, 100), page(612, 792)]).paper).toBe('same');
+    const cards = [photo(158, 100), photo(160, 100)];
+    expect(settle(cards, {})).toMatchObject({ paper: 'a4', perPage: 2, margins: 'normal' });
+    expect(settle([photo(158, 100), photo(70, 100)], {}).perPage).toBe(1);
+    expect(settle([...cards, photo(150, 100)], {}).perPage).toBe(1);
+    expect(settle([photo(158, 100), page(612, 792)], {})).toMatchObject({ paper: 'same', margins: 'none' });
+    // What was chosen wins; several to a page need some room between them and the edge.
+    expect(settle(cards, { paper: 'a3', margins: 'none' })).toMatchObject({ paper: 'a3', perPage: 2, margins: 'none' });
+    expect(settle([page(612, 792)], { paper: 'a4', perPage: 4 }).margins).toBe('normal');
+  });
+
+  it('keeps a page its actual size when asked, and makes it smaller only if it must', () => {
+    const at = (shape: Shape, change: Partial<PageSetup>) => layOut([shape], setup({ direction: 'portrait', scale: 'actual', ...change }))[0].places[0];
+    const a5 = at(page(419.53, 595.28), { paper: 'a4' });
+    expect(a5.width).toBeCloseTo(419.53);
+    expect(a5.x).toBeCloseTo((a4.width - 419.53) / 2);
+    expect(at(page(841.89, 1190.55), { paper: 'a4' }).width).toBeCloseTo(a4.width, 0);
+    expect(at(page(419.53, 595.28), { paper: 'a4', scale: 'fit' }).width).toBeGreaterThan(590);
+    // A photo has pixels, not a size on paper.
+    expect(at(photo(300, 400), { paper: 'a4' }).width).toBeGreaterThan(300);
+  });
+
+  it('puts six and nine to a page in rows that suit the way the page is turned', () => {
+    const rows = (perPage: 6 | 9, direction: 'portrait' | 'landscape') => new Set(layOut(Array.from({ length: perPage }, () => page(500, 500)), setup({ paper: 'a4', perPage, direction }))[0].places.map((p) => Math.round(p.y))).size;
+    expect([rows(6, 'portrait'), rows(6, 'landscape'), rows(9, 'portrait')]).toEqual([3, 2, 3]);
+  });
+
+  it('has each paper the same size in points, millimetres and inches', () => {
+    for (const p of Object.values(PAPERS)) {
+      expect(fromPoints(p.width, 'mm'), p.name).toBe(p.mm[0]);
+      expect(fromPoints(p.height, 'mm'), p.name).toBe(p.mm[1]);
+      expect(Math.abs(toPoints(p.in[0], 'in') - p.width), p.name).toBeLessThan(0.5);
+      expect(Math.abs(toPoints(p.in[1], 'in') - p.height), p.name).toBeLessThan(0.5);
+    }
+    expect(dimensions('letter', AS_IT_IS.custom, 'in')).toBe('8.5 × 11 in');
+    expect(dimensions('a4', AS_IT_IS.custom, 'mm')).toBe('210 × 297 mm');
+  });
+
+  it('reads page ranges the way people type them', () => {
+    expect(pagesIn('1-3, 5', 5)).toEqual([0, 1, 2, 4]);
+    expect(pagesIn(' 5 ; 2 to 3, 3 ', 5)).toEqual([1, 2, 4]);
+    for (const bad of ['', '0', '6', '4-2', '1-', 'x', '1.5']) expect(pagesIn(bad, 5), bad).toBeNull();
   });
 });
 

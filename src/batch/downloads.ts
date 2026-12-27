@@ -5,10 +5,10 @@
  */
 import { holdBackground } from '../state/backgroundGate';
 import { formatOf } from '../export/outputName';
-import type { PageSetup } from '../export/pageSetup';
-import { FORMATS, type ExportQuality } from '../types/export';
+import { layOut, type PageSetup } from '../export/pageSetup';
+import { FORMATS, PHOTO_LONGEST, type ExportQuality, type PhotoSize } from '../types/export';
 import type { Batch } from './Batch';
-import { makeFile, pagesToExport, type PageRef } from './makeFile';
+import { makeFile, pagesToExport, shapeOf, type PageRef } from './makeFile';
 import type { BatchFile } from './types';
 
 const MB = 1024 * 1024;
@@ -24,26 +24,35 @@ export type Way = 'separate' | 'zip' | 'folder';
  * bigger the finished page was, over text pages, scans and photos. Only used
  * to say "about 9 MB" and to choose the zip.
  */
-const TIMES_PREVIEW: Record<ExportQuality, number> = { balanced: 10, high: 29 };
+const TIMES_PREVIEW: Record<ExportQuality, number> = { smallest: 5, standard: 10, high: 19, print: 29 };
 /** For a page with no preview yet: a full page of text. */
 const USUAL_PREVIEW = 16 * 1024;
 
 /** A photo saved as a photo stays about its own size, unless it came in a tighter format than JPG. */
 const SMALL_KINDS = /\.(hei[cf]|webp)$/i;
 
-const pageBytes = (f: BatchFile, quality: ExportQuality) => (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality];
+type Finder = Pick<Batch, 'file'>;
 
-/** How big one PDF of these pages will be, more or less. */
-export const estimatePdf = (batch: Pick<Batch, 'file'>, pages: PageRef[], quality: ExportQuality, perPage = 1) =>
-  pages.reduce((n, p) => n + pageBytes(batch.file(p.id)!, quality), 0) / perPage;
+/** How big one PDF of these pages will be, more or less. A page drawn half the size takes about half the room. */
+export function estimatePdf(batch: Finder, pages: PageRef[], quality: ExportQuality, setup: PageSetup): number {
+  const files = pages.map((p) => batch.file(p.id)!);
+  const shapes = pages.map((p, i) => shapeOf(files[i], p.page));
+  const places = layOut(shapes, setup).flatMap((s) => s.places);
+  return pages.reduce((n, _, i) => {
+    const area = (places[i].width * places[i].height) / (shapes[i].width * shapes[i].height);
+    return n + (files[i].preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality] * area;
+  }, 0);
+}
+
+function photoBytes(f: BatchFile, size: PhotoSize): number {
+  const full = f.source.size * (SMALL_KINDS.test(f.name) ? 2 : 1);
+  const share = f.pixels ? Math.min(1, PHOTO_LONGEST[size] / Math.max(f.pixels.width, f.pixels.height)) : 1;
+  return full * share * share;
+}
 
 /** The same for each file on its own, added up. */
-export const estimateBytes = (files: BatchFile[], quality: ExportQuality, photosAsPdf = false, perPage = 1) =>
-  files.reduce(
-    (n, f) =>
-      n + (formatOf(f, photosAsPdf) === 'pdf' ? (pagesToExport(f).length * pageBytes(f, quality)) / perPage : f.source.size * (SMALL_KINDS.test(f.name) ? 2 : 1)),
-    0,
-  );
+export const estimateBytes = (batch: Finder, files: BatchFile[], o: { quality: ExportQuality; setup: PageSetup; photosAsPdf?: boolean; photoSize?: PhotoSize }) =>
+  files.reduce((n, f) => n + (formatOf(f, o.photosAsPdf) === 'pdf' ? (f.info ? estimatePdf(batch, pagesToExport(f), o.quality, o.setup) : 0) : photoBytes(f, o.photoSize ?? 'full')), 0);
 
 export function sizeLabel(bytes: number): string {
   const mb = bytes / MB;
@@ -134,6 +143,10 @@ export interface Job {
   setup: PageSetup;
   /** Make PDFs of photos too, instead of giving them back as photos. */
   photosAsPdf?: boolean;
+  photoSize?: PhotoSize;
+  grey?: boolean;
+  /** Locks the PDFs. */
+  password?: string;
   way: Way;
   folder?: FileSystemDirectoryHandle;
   signal: AbortSignal;
@@ -143,7 +156,7 @@ export interface Job {
   partBytes?: number;
 }
 
-export async function downloadAll({ batch, files, names, quality, setup, photosAsPdf, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
+export async function downloadAll({ batch, files, names, quality, setup, photosAsPdf, photoSize, grey, password, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
   // The PDF writer is only needed now, so it's downloaded now.
   const { exportBudgetBytes } = await import('../export/exportPipeline');
   const mostInZip = partBytes ?? exportBudgetBytes();
@@ -183,6 +196,9 @@ export async function downloadAll({ batch, files, names, quality, setup, photosA
           format: formatOf(f, photosAsPdf),
           setup,
           quality,
+          photoSize,
+          grey,
+          password,
           outputName: names[i],
           signal,
           onProgress: (p) => onProgress(i, p.phase === 'rendering' ? (0.8 * p.done) / Math.max(1, p.total) : p.phase === 'building' ? 0.85 : 0.9),

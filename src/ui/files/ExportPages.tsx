@@ -8,7 +8,7 @@ import type { Batch } from '../../batch/Batch';
 import { boxesOn, keptPages, shapeOf, type PageRef } from '../../batch/makeFile';
 import { shownPages } from '../../batch/same';
 import type { BatchFile } from '../../batch/types';
-import { intoPages, type Place, type Sheet, type Size } from '../../export/pageSetup';
+import { intoPages, type PerPage, type Place, type Sheet, type Size } from '../../export/pageSetup';
 import { toDisplayedRect } from '../../geometry/coords';
 import { Icon } from '../Icon';
 import { BlankPage } from './FilePreviews';
@@ -28,6 +28,7 @@ const LIST = [
   'flex min-h-0 gap-x-5 gap-y-6 p-5 md:flex-1 md:flex-wrap md:content-start md:justify-center md:overflow-y-auto md:p-7',
   'max-md:overflow-x-auto max-md:[--tile-h:190px] max-md:[--tile-w:170px]',
 ].join(' ');
+const GREY = '[&_img]:grayscale';
 const ROOMY = 'md:[--tile-h:380px] md:[--tile-w:300px]';
 const USUAL = 'md:[--tile-h:212px] md:[--tile-w:168px]';
 const TILE = 'flex shrink-0 flex-col justify-end max-md:first:ml-auto max-md:last:mr-auto';
@@ -42,7 +43,8 @@ interface PagesProps extends Pictures {
   batch: Batch;
   pages: PageRef[];
   sheets: Sheet[];
-  perPage: 1 | 2 | 4;
+  perPage: PerPage;
+  grey: boolean;
   chosen: string | null;
   onChoose: (key: string | null) => void;
   /** Drop one page before another, or at the end. */
@@ -51,7 +53,7 @@ interface PagesProps extends Pictures {
 }
 
 /** The pages of one PDF. Drag to move them; or pick one, and use the buttons underneath. */
-export function PdfPages({ batch, pages, sheets, perPage, chosen, onChoose, onMove, need, pictureOf, children }: PagesProps) {
+export function PdfPages({ batch, pages, sheets, perPage, grey, chosen, onChoose, onMove, need, pictureOf, children }: PagesProps) {
   const [drag, setDrag] = useState<{ key: string; over: string | null; after: boolean } | null>(null);
   const from = useRef<{ key: string; x: number; y: number } | null>(null);
   const ghost = useRef<HTMLDivElement>(null);
@@ -102,7 +104,7 @@ export function PdfPages({ batch, pages, sheets, perPage, chosen, onChoose, onMo
 
   return (
     <>
-      <ol aria-label="Pages of the PDF" data-testid="export-pages" className={`${LIST} ${sheets.length <= 2 ? ROOMY : USUAL} ${drag ? 'cursor-grabbing select-none' : ''}`}>
+      <ol aria-label="Pages of the PDF" data-testid="export-pages" className={`${LIST} ${sheets.length <= 2 ? ROOMY : USUAL} ${drag ? 'cursor-grabbing select-none' : ''} ${grey ? GREY : ''}`}>
         {intoPages(pages, perPage).map((group, i) => (
           <li key={i} className={TILE} data-testid="export-page">
             <div className="relative bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3),0_8px_20px_rgb(0_0_0/0.35)] motion-safe:transition-[height] motion-safe:duration-200" style={inTile(sheets[i])}>
@@ -153,6 +155,7 @@ interface TilesProps extends Pictures {
   batch: Batch;
   files: BatchFile[];
   included: BatchFile[];
+  grey: boolean;
   /** What each will be called, or null if it's left out. */
   nameOf: (f: BatchFile) => string;
   /** Nothing to untick when there's only one. */
@@ -161,9 +164,9 @@ interface TilesProps extends Pictures {
 }
 
 /** A tile for each file. */
-export function FileTiles({ batch, files, included, nameOf, onTick, need, pictureOf, children }: TilesProps) {
+export function FileTiles({ batch, files, included, grey, nameOf, onTick, need, pictureOf, children }: TilesProps) {
   return (
-    <ol aria-label="Files" data-testid="export-files" className={`${LIST} ${files.length <= 2 ? ROOMY : USUAL}`}>
+    <ol aria-label="Files" data-testid="export-files" className={`${LIST} ${files.length <= 2 ? ROOMY : USUAL} ${grey ? GREY : ''}`}>
       {files.map((f) => {
         const on = included.includes(f);
         const kept = f.info ? keptPages(f) : [];

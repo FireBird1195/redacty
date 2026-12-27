@@ -1,6 +1,6 @@
 import { openPdf } from '../pdf/load';
 import type { ExportPage, VerificationCheck, VerificationResult } from '../types/export';
-import type { PageInfo } from '../types/pdf';
+import type { LoadError, PageInfo } from '../types/pdf';
 
 /**
  * Independent checks on the finished file. "Export succeeded" is not proof
@@ -43,14 +43,29 @@ export function decodeNames(raw: string): string {
 
 const ALLOWED_INFO_KEYS = new Set(['Producer']);
 
-export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[], signal?: AbortSignal): Promise<VerificationResult> {
+/** Opened without the password, it must refuse, and nothing in it may be readable. */
+async function checkLock(bytes: Uint8Array, raw: string, signal?: AbortSignal): Promise<VerificationCheck> {
+  let refused = false;
+  try {
+    await (await openPdf(bytes, { fileName: 'output.pdf', signal, maxBytes: Infinity })).close();
+  } catch (err) {
+    refused = (err as LoadError).kind === 'password-required';
+  }
+  const strong = /\/CFM\s*\/AESV3/.test(raw);
+  const bare = /stream\r?\n\xff\xd8\xff/.test(raw); // a JPEG anyone could lift out
+  const passed = refused && strong && !bare;
+  return { id: 'password', label: "It can't be opened without the password", passed, detail: passed ? undefined : 'The lock did not hold' };
+}
+
+/** `password`: the file was locked with it, and must need it. */
+export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourcePages: PageInfo[], signal?: AbortSignal, password?: string): Promise<VerificationResult> {
   const checks: VerificationCheck[] = [];
   const stopIfCancelled = () => {
     if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
   };
   let opened;
   try {
-    opened = await openPdf(bytes, { fileName: 'output.pdf', signal, maxBytes: Infinity });
+    opened = await openPdf(bytes, { fileName: 'output.pdf', signal, maxBytes: Infinity, password });
     checks.push({ id: 'opens', label: 'The redacted PDF opens correctly', passed: true });
   } catch (err) {
     stopIfCancelled(); // a cancel is a cancel, not a failed check
@@ -59,6 +74,11 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
   }
 
   try {
+    const whole = new TextDecoder('latin1').decode(bytes);
+    if (password !== undefined) {
+      checks.push(await checkLock(bytes, whole, signal));
+      stopIfCancelled();
+    }
     const proxy = opened.proxy;
     checks.push({
       id: 'page-count',
@@ -101,8 +121,8 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
       (k) => !ALLOWED_INFO_KEYS.has(k) && !['PDFFormatVersion', 'Language', 'EncryptFilterName', 'IsLinearized', 'IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent'].includes(k),
     );
     // PDF.js reports these flags on every file; they must all be off.
-    const flagged = ['IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent', 'EncryptFilterName'].filter((k) => !!info[k]);
-    const metaOk = extraKeys.length === 0 && flagged.length === 0 && !metadata && info.Producer === 'Redacty';
+    const flagged = ['IsAcroFormPresent', 'IsXFAPresent', 'IsCollectionPresent', 'IsSignaturesPresent', ...(password === undefined ? ['EncryptFilterName'] : [])].filter((k) => !!info[k]);
+    const metaOk = extraKeys.length === 0 && flagged.length === 0 && !metadata && info.Producer === (password === undefined ? 'Redacty' : undefined);
     checks.push({
       id: 'no-metadata',
       label: 'Original document details (title, author, dates, XMP) were not carried over',
@@ -114,7 +134,7 @@ export async function verifyOutput(bytes: Uint8Array, pages: ExportPage[], sourc
     // image bytes are random and can contain "/JS" by pure chance.
     // Two independent looks: a scan of the file's own bytes, and PDF.js's
     // parsed view (attachments, scripts, bookmarks, annotations, forms).
-    const raw = decodeNames(withoutStreams(new TextDecoder('latin1').decode(bytes)));
+    const raw = decodeNames(withoutStreams(whole));
     const found = FORBIDDEN_STRUCTURES.filter(([key]) => new RegExp(`${key.replace('/', '\\/')}(?![A-Za-z])`).test(raw)).map(([, label]) => label);
     const attachments = await proxy.getAttachments();
     if (attachments && Object.keys(attachments).length) found.push('attachments');

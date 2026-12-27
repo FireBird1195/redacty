@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFRef } from '@cantoo/pdf-lib';
 import type { Place, Size } from './pageSetup';
 
 /**
@@ -43,6 +43,29 @@ function stripEmptyPageEntries(doc: PDFDocument) {
       }
     }
   }
+}
+
+/** What a password becomes before it's used. The same letters typed on another keyboard then match, as the PDF standard asks. */
+export const plainPassword = (password: string) => password.normalize('NFKC');
+
+/**
+ * Locks a finished document with a password (AES-256) and saves it. The
+ * document can't be used again afterwards: its pictures are now scrambled.
+ */
+export async function saveLocked(doc: PDFDocument, password: string): Promise<Uint8Array> {
+  stripEmptyPageEntries(doc);
+  // pdf-lib scrambles the pictures but not the producer's name, which readers
+  // would then show as nonsense. A locked file goes without it.
+  const { Info } = doc.context.trailerInfo;
+  if (Info instanceof PDFRef) doc.context.delete(Info);
+  doc.context.trailerInfo.Info = undefined;
+  // Whoever has the password may do anything, printing included. It's one lock, not a set of rules.
+  doc.encrypt({
+    userPassword: plainPassword(password),
+    permissions: { printing: 'highResolution', modifying: true, copying: true, annotating: true, fillingForms: true, contentAccessibility: true, documentAssembly: true },
+  });
+  // One object at a time, so the page can redraw between pictures.
+  return doc.save({ useObjectStreams: false, objectsPerTick: 1 });
 }
 
 export async function saveOutput(doc: PDFDocument): Promise<Uint8Array> {

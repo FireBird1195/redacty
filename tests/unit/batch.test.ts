@@ -15,10 +15,12 @@ import { estimateBytes, isBare, isStuck, isUnseen, MOST_SEPARATE, MOST_SEPARATE_
 import { keptPages } from '../../src/batch/makeFile';
 import type { BatchFile, SameSpots } from '../../src/batch/types';
 import { outputNames } from '../../src/export/outputName';
+import { AS_IT_IS, toPoints } from '../../src/export/pageSetup';
 import { MAX_FILES } from '../../src/lib/limits';
 import type { DetectionCandidate } from '../../src/types/detection';
+import type { ExportQuality } from '../../src/types/export';
 import type { NormalizedRect } from '../../src/types/redaction';
-import { FRESH_PLAN, moved, workOut, type ExportPlan } from '../../src/ui/files/exportPlan';
+import { customSize, FRESH_PLAN, inUnit, moved, workOut, type ExportPlan } from '../../src/ui/files/exportPlan';
 import { keyOf } from '../../src/ui/files/usePagePictures';
 import { makePayslip, type Payslip } from '../scorecard/payslips';
 
@@ -251,7 +253,11 @@ describe('downloading everything', () => {
     expect(ready.filter(isUnseen)).toEqual([at(1)]);
     expect(files.filter((f) => !isStuck(f) && isBare(f))).toEqual([at(2)]);
     expect(files.filter(isStuck)).toEqual([at(3)]);
-    expect(estimateBytes(ready, 'high')).toBeGreaterThan(estimateBytes(ready, 'balanced'));
+    const size = (quality: ExportQuality, setup = AS_IT_IS) => estimateBytes(batch, ready, { quality, setup });
+    expect(size('print')).toBeGreaterThan(size('high'));
+    expect(size('standard')).toBeGreaterThan(size('smallest'));
+    // Half the paper, about half the size.
+    expect(size('standard', { ...AS_IT_IS, paper: 'a5' })).toBeLessThan(size('standard', { ...AS_IT_IS, paper: 'a4' }) * 0.6);
     // One already downloaded isn't ticked again, unless they all were.
     batch.markSaved(at(0).id);
     expect(usualPick(batch.get().files)).toEqual([at(1)]);
@@ -309,11 +315,50 @@ describe('the Export screen', () => {
     expect(left.included.map((f) => f.number)).toEqual([2, 3]);
   });
 
+  it('waits for a password when asked to lock, and only where there is a PDF', async () => {
+    open(slip(0));
+    await allRead();
+    expect(see({ password: 'left over' }).password).toBeUndefined();
+    expect(see({ lock: true, password: ' ' }).problem).toBe('password');
+    expect(see({ lock: true, password: 'a b' })).toMatchObject({ problem: undefined, password: 'a b' });
+  });
+
   it('leaves out pages deleted in the editor and files that will not open', async () => {
     open(fixture('02-multi-page.pdf'), fixture('15-corrupt.pdf'));
     await allRead();
     batch.edit(at(0).id, { type: 'setRemoved', page: 1, removed: true });
     expect(keys({ as: 'one' })).toEqual(['1:0', '1:2', '1:3', '1:4']);
     expect(see({ as: 'one' }).stuck).toEqual([at(1)]);
+  });
+
+  it('exports only the pages asked for from one document, and says when the range makes no sense', async () => {
+    open(fixture('02-multi-page.pdf'));
+    await allRead();
+    expect(keys({ which: 'some', range: '1-2, 5' })).toEqual(['1:0', '1:1', '1:4']);
+    batch.keepView(at(0).id, { page: 3, zoom: 1 });
+    expect(keys({ which: 'current' })).toEqual(['1:3']);
+    for (const range of ['', '6', '3-1', 'all']) {
+      const out = see({ which: 'some', range });
+      expect(out.problem, range).toBe('range');
+      // Its settings stay, with the range still there to correct.
+      expect(out.included, range).toEqual([at(0)]);
+      expect(out.pages, range).toHaveLength(5);
+    }
+    // A page deleted in the editor stays out, even if it's in the range.
+    batch.edit(at(0).id, { type: 'setRemoved', page: 1, removed: true });
+    expect(keys({ which: 'some', range: '1-3' })).toEqual(['1:0', '1:2']);
+  });
+
+  it('takes a custom size in either unit, and says when it is out of range', async () => {
+    open(slip(0));
+    await allRead();
+    const custom = (w: string, h: string, unit: 'mm' | 'in' = 'mm') => see({ setup: { paper: 'custom' }, custom: [w, h], unit });
+    expect(custom('8,5', '11', 'in').sheets[0]).toMatchObject({ width: 612, height: 792 });
+    // Used as typed, never turned.
+    expect(custom('200', '100').sheets[0].width).toBeCloseTo(toPoints(200, 'mm'));
+    for (const [w, h] of [['', '100'], ['5', '100'], ['100', '9999'], ['-3', '100'], ['a', 'b']]) expect(custom(w, h).problem, w).toBe('size');
+    expect(see({ setup: { paper: 'a4' }, custom: ['', ''] }).problem).toBeUndefined();
+    expect(inUnit(plan({ custom: ['5', '7'], unit: 'in' }), 'mm')).toEqual({ unit: 'mm', custom: ['127', '178'] });
+    expect(customSize(['1e3', '100'], 'mm')).toBeNull();
   });
 });

@@ -105,3 +105,14 @@ export function canCheckPixels(): boolean {
     return false;
   }
 }
+
+/** Takes the colour out of everything drawn so far. Runs before the boxes are painted, so they are always the last thing on the page. */
+export function makeGrey(ctx: CanvasRenderingContext2D) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // Keeps how light each pixel is, and takes its saturation from the grey.
+  ctx.globalCompositeOperation = 'saturation';
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+}

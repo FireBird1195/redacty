@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openPdf } from '../../src/pdf/load';
 import { verifyOutput } from '../../src/export/verify';
-import { addSheet, createOutputDocument, saveOutput } from '../../src/export/build';
+import { addSheet, createOutputDocument, plainPassword, saveLocked, saveOutput } from '../../src/export/build';
 import { MAX_FILE_BYTES } from '../../src/lib/limits';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
@@ -68,6 +68,43 @@ describe('cancelling during the final check', () => {
     for (const n of [1, 2, 3, 4, 5, 50, total - 1, total]) {
       await expect(verifyOutput(bytes, pages, sourcePages, cancelAfter(n).signal), `Cancel at look ${n}`).rejects.toMatchObject({ name: 'AbortError' });
     }
+  });
+});
+
+describe('a file locked with a password', () => {
+  const jpeg = fixture('25-card-photo-sideways.jpg');
+  const page = { index: 0, rotation: 0 as const };
+  const size = { index: 0, widthPt: 595, heightPt: 842, rotation: 0 as const };
+  const build = async () => {
+    const doc = await createOutputDocument();
+    await addSheet(doc, { width: 595, height: 842 }, [{ jpeg, at: { x: 0, y: 0, width: 595, height: 842 } }]);
+    return doc;
+  };
+  const failed = async (bytes: Uint8Array, password?: string) => (await verifyOutput(bytes, [page], [size], undefined, password)).checks.filter((c) => !c.passed).map((c) => c.id);
+
+  it.each(['short', 'with spaces and #/<>()', 'पासवर्ड', 'x'.repeat(200)])('opens with %s and with nothing else, and passes every check', async (password) => {
+    const doc = await build();
+    await saveOutput(doc); // as the export does: checked open first
+    const bytes = await saveLocked(doc, password);
+    expect(await failed(bytes, password)).toEqual([]);
+    await expect(openPdf(bytes, { fileName: 'x.pdf' })).rejects.toMatchObject({ kind: 'password-required' });
+    await expect(openPdf(bytes, { fileName: 'x.pdf', password: 'wrong' })).rejects.toMatchObject({ kind: 'password-incorrect' });
+    const raw = new TextDecoder('latin1').decode(bytes);
+    expect(raw).not.toContain('/Info');
+    expect(raw).not.toContain('\xff\xd8\xff');
+  });
+
+  it('takes the same letters typed another way', async () => {
+    const bytes = await saveLocked(await build(), 'cafe\u0301');
+    expect(plainPassword('cafe\u0301')).toBe('café');
+    expect(await failed(bytes, 'café')).toEqual([]);
+  });
+
+  it('is never passed off as locked when it is not, or as open when it is locked', async () => {
+    expect(await failed(await saveOutput(await build()), 'secret')).toContain('password');
+    const locked = await saveLocked(await build(), 'secret');
+    expect(await failed(locked)).toEqual(['opens']);
+    expect(await failed(locked, 'other')).toEqual(['opens']);
   });
 });
 
