@@ -66,6 +66,8 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
 
   const [remember, setRemember] = useState(() => rememberEnabled());
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
+  // Slides out only when the person opens it, not when the files first open.
+  const [usedPanel, setUsedPanel] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(() => window.innerWidth >= 1024);
   const [rowOpen, setRowOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -224,7 +226,16 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           className={`hidden shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex ${panelOpen ? 'ed:w-[184px] xl:w-[212px]' : FOLDED}`}
         >
           <div className="ed-dark flex h-13 shrink-0 items-center gap-1.5 border-b border-black/40 bg-night px-1">
-            <PanelToggle side="left" name="Files" open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} controls="files-list" />
+            <PanelToggle
+              side="left"
+              name="Files"
+              open={panelOpen}
+              onToggle={() => {
+                setPanelOpen((o) => !o);
+                setUsedPanel(true);
+              }}
+              controls="files-list"
+            />
             {panelOpen && (
               <>
                 <button type="button" onClick={() => requestClose()} aria-label="Redacty home page" className="shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink">
@@ -236,7 +247,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           </div>
           {/* Folded: the tool strip's colour carries on to the edge. */}
           {!panelOpen && <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila" />}
-          <div id="files-list" className={panelOpen ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
             {panelOpen && previews(false)}
           </div>
         </aside>

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Icon } from '../Icon';
 import { gesture } from '../gesture';
+import { useAfterglow } from '../afterglow';
 import { clampRect, clientToDisplayed, rectFromPoints, toDisplayedRect, toUnrotatedPoint, toUnrotatedRect, type Point } from '../../geometry/coords';
 import { nearestWord, selectionRects, wordAt, type SelectableWord } from '../../geometry/textSelect';
 import { adjustRect, type Handle } from '../../geometry/adjust';
@@ -29,7 +30,7 @@ interface Props {
   onAcceptSuggestion?: (c: DetectionCandidate) => void;
   /** Called once when a move or resize ends, with the new stored rect. */
   onUpdate: (id: string, rect: NormalizedRect) => void;
-  /** A finding the user just jumped to: its outline or box pulses briefly. */
+  /** A finding the user just jumped to: it gets a ring, and a second one closes in on it. */
   highlightId?: string | null;
 }
 
@@ -54,6 +55,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
+  const { traces, drawn, forget } = useAfterglow(boxes, suggestions);
   // Move/resize in progress: which box, which handle, where it started.
   const drag = useRef<{ id: string; handle: Handle; from: Point; rect: NormalizedRect; pointerId: number } | null>(null);
   const [dragRect, setDragRect] = useState<{ id: string; rect: NormalizedRect } | null>(null);
@@ -280,7 +282,25 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               className={[
                 'absolute cursor-pointer border border-dashed border-hl-edge bg-hl/50 mix-blend-multiply hover:bg-black/70 hover:mix-blend-normal focus-visible:outline-2 focus-visible:outline-link',
                 highlightId === c.id ? 'is-target' : '',
+                // Just found: marked with a highlighter, from the top of the page down.
+                drawn.has(c.id) ? 'hl-wipe' : '',
               ].join(' ')}
+              style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%`, '--down': d.y } as CSSProperties}
+            />
+          );
+        }),
+      )}
+      {/* Under the boxes: the yellow stays while the black is drawn over it. */}
+      {traces.flatMap((t) =>
+        t.rects.map((rect, i) => {
+          const d = toDisplayedRect(rect, page.rotation);
+          return (
+            <span
+              key={`${t.key}-${i}`}
+              aria-hidden
+              data-testid={`trace-${t.kind}`}
+              onAnimationEnd={() => forget(t.key)}
+              className={`trace pointer-events-none absolute ${t.kind === 'box' ? 'border-2 border-dashed border-case-ink bg-black/20' : 'bg-hl/50 mix-blend-multiply'}`}
               style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, width: `${d.width * 100}%`, height: `${d.height * 100}%` }}
             />
           );
@@ -332,8 +352,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                 }
               }}
               className={[
-                // ink-wipe: a new box is drawn like a marker stroke (feedback that it took).
-                selected ? 'ink-wipe block h-full w-full cursor-move bg-black' : 'ink-wipe block h-full w-full cursor-pointer bg-black',
+                'block h-full w-full bg-black',
+                selected ? 'cursor-move' : 'cursor-pointer',
+                // A new box is drawn like a marker stroke (feedback that it took).
+                drawn.has(b.id) ? 'ink-wipe' : '',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-link',
                 selected ? 'outline-2 outline-offset-1 outline-link' : '',
               ].join(' ')}

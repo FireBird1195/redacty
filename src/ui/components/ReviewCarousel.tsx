@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../Icon';
 import { btn } from '../kit';
 import type { DetectionCandidate } from '../../types/detection';
@@ -31,6 +31,15 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
   const [index, setIndex] = useState(0);
   const i = Math.min(index, Math.max(0, items.length - 1));
   const current = items[i];
+  // The next card lands in the same place and looks much the same, so it slides
+  // in: otherwise it's easy to miss that it changed, and tap again.
+  const [arriving, setArriving] = useState<{ id: string; from: 1 | -1 } | null>(null);
+  function decide(c: DetectionCandidate, act: (c: DetectionCandidate) => void) {
+    const next = items[i + 1];
+    const to = next ?? items[i - 1];
+    setArriving(to ? { id: to.id, from: next ? 1 : -1 } : null);
+    act(c);
+  }
 
   // Whenever the card in view changes, show its suggestion on the page.
   const currentId = current?.id;
@@ -70,7 +79,7 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
       aria-label="Review suggestions"
       data-testid="review-carousel"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
+      className="slide-up shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
     >
       <div className="flex items-center gap-1 px-2 pt-2">
         {items.length > 0 ? (
@@ -114,7 +123,8 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
               aria-hidden={n !== i}
               inert={n !== i}
               data-testid="review-card"
-              className="w-full shrink-0 snap-center px-3 pt-1.5 pb-3"
+              className={`w-full shrink-0 snap-center overflow-x-clip px-3 pt-1.5 pb-3 ${arriving?.id === c.id ? 'next-in' : ''}`}
+              style={{ '--from': arriving?.from } as CSSProperties}
             >
               <p className="text-[13px] text-ink-2">
                 <span className="font-semibold text-ink">{CATEGORY_LABELS[c.category]}</span> · page {c.page + 1} · {reason(c)}
@@ -124,10 +134,10 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
                 <span className="-mx-0.5 bg-hl/60 px-0.5">{c.matchedText}</span>
               </p>
               <div className="mt-2.5 flex gap-2">
-                <button type="button" onClick={() => onSkip(c)} className={`${btn.secondary} flex-1 justify-center`}>
+                <button type="button" onClick={() => decide(c, onSkip)} className={`${btn.secondary} flex-1 justify-center`}>
                   Keep visible
                 </button>
-                <button type="button" onClick={() => onRedact(c)} className={`${btn.primary} flex-1 justify-center`}>
+                <button type="button" onClick={() => decide(c, onRedact)} className={`${btn.primary} flex-1 justify-center`}>
                   Black it out
                 </button>
               </div>

@@ -75,3 +75,10 @@ export async function goToPage(page: Page, n: number) {
     await expect(indicator).toContainText(`Page ${current < n ? current + 1 : current - 1} of`);
   }
 }
+
+/** Waits for a turning page (or anything else that moves once) to come to rest, so it can be measured. */
+export async function atRest(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity).length))
+    .toBe(0);
+}

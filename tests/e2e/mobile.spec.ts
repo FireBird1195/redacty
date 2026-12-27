@@ -165,6 +165,9 @@ test('on a phone, Review goes through suggestions one at a time, showing each on
   await carousel.getByRole('button', { name: 'Black it out' }).tap();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
   await expect(carousel.getByTestId('review-count')).toHaveText('1 of 6');
+  // Only the card that takes its place slides in.
+  await expect(carousel.locator('.next-in')).toHaveCount(1);
+  await expect(carousel.getByTestId('review-card').first()).toHaveClass(/next-in/);
   await carousel.getByRole('button', { name: 'Keep visible' }).tap();
   await expect(carousel.getByTestId('review-count')).toHaveText('1 of 5');
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
