@@ -188,7 +188,7 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | # | Action | Expected |
 |---|---|---|
 | 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit at the middle left and right |
-| 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo for all files" takes it back |
+| 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo all" takes it back |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
 | 10.8 | Export, Separate files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |

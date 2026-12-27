@@ -406,7 +406,7 @@ test('on a phone, several files: every one is a tap away, the list has them all,
   await row.getByTestId('file-preview').nth(1).getByRole('button').tap();
   await expect(row).toBeHidden();
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted.');
+  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted');
   const note = page.getByTestId('layouts-note');
   await expect(note).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('sweep-note')).toBeHidden();
@@ -415,6 +415,8 @@ test('on a phone, several files: every one is a tap away, the list has them all,
   await expect.poll(async () => (await note.boundingBox())!.y + (await note.boundingBox())!.height).toBeLessThanOrEqual((await page.getByTestId('file-strip').boundingBox())!.y);
   await note.getByRole('button', { name: 'Not now' }).tap();
   await expect(page.getByTestId('sweep-note')).toBeVisible();
+  // One slim row: what happened, Undo all, and the cross, side by side.
+  expect((await page.getByTestId('sweep-note').boundingBox())!.height).toBeLessThanOrEqual(60);
 
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('3 files');
@@ -507,6 +509,9 @@ test('on a phone, boxes, page and zoom are kept for each file while going back a
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('zoom-chip')).toHaveText('100%');
   await tabs.first().tap();
+  // The page itself is on screen, not only its number on the tag.
+  await expect(page.locator('[data-page="3"]')).toBeInViewport({ ratio: 0.5 });
+  await expectPageRendered(page, 4);
   await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
   await expect(page.getByTestId('zoom-chip')).toHaveText('125%');
   await expect(page.getByTestId('box-count')).toHaveText('1 box');

@@ -6,7 +6,7 @@
  * component owns what is only about looking at it: zoom, the page in view and
  * open panels.
  */
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { newId } from '../../lib/newId';
 import { fingerprintOf, type OpenedPdf } from '../../pdf/load';
@@ -357,8 +357,10 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
 
   // Coming back to a file: at the page and zoom it was left at.
   const cameBackTo = useRef(viewer.currentPage);
-  useEffect(() => {
-    if (laidOut && cameBackTo.current > 0) goTo(cameBackTo.current);
+  useLayoutEffect(() => {
+    // Until the pages have a size there is nothing to scroll to: keep the page for then.
+    if (!laidOut) return;
+    if (cameBackTo.current > 0) goTo(cameBackTo.current);
     cameBackTo.current = 0;
     // Once, when the pages first have a size.
     // eslint-disable-next-line react-hooks/exhaustive-deps

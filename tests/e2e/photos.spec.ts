@@ -193,6 +193,8 @@ test('pages can be dragged into order, and the paper changes the preview and the
   };
   // Each sheet turns to suit its photo: card, payslip, card.
   await expect.poll(wide).toEqual([true, false, true]);
+  // Hovering waits for the pages to stop moving, so the drag starts on the right one.
+  await dialog.getByRole('button', { name: 'Page 2' }).hover();
   const from = (await dialog.getByRole('button', { name: 'Page 2' }).boundingBox())!;
   const to = (await dialog.getByRole('button', { name: 'Page 1' }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

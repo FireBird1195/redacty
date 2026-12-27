@@ -83,6 +83,17 @@ test('every file is one tap away, and Back closes the list', async ({ page }) =>
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
 });
 
+test('a file reopens at the page it was left at', async ({ page }) => {
+  await open(page, '02-multi-page.pdf', '01-one-page-text.pdf');
+  await page.getByTestId('page-scroller').evaluate((e) => (e.scrollTop = (e.querySelector('[data-page="3"]') as HTMLElement).offsetTop));
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
+  await tabs(page).nth(1).tap();
+  await expect(page.getByTestId('page-tag')).toHaveCount(0);
+  await tabs(page).first().tap();
+  await expect(page.locator('[data-page="3"]')).toBeInViewport({ ratio: 0.4 });
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
+});
+
 test('the Export switch says which files go, and the export finishes', async ({ page }) => {
   await open(page, '01-one-page-text.pdf', '02-multi-page.pdf');
   await page.getByRole('button', { name: 'Add box' }).tap();
