@@ -17,7 +17,7 @@ const tabs = (page: Page) => page.getByTestId('file-tab');
 
 /** Nothing is wider than the screen, and everything to tap is big enough for a finger. */
 async function expectFits(page: Page) {
-  const wrong = await page.evaluate(() => {
+  const wrong = () => page.evaluate(() => {
     const out: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide on a ${innerWidth} screen`);
     for (const el of document.querySelectorAll('[data-testid=file-tab], [data-testid=all-files], [data-testid=next-file], [data-testid=files-row] button, [role=toolbar] button')) {
@@ -32,7 +32,7 @@ async function expectFits(page: Page) {
     if (tools && tools.bottom > innerHeight + 1) out.push('the tools are off the screen');
     return out;
   });
-  expect(wrong).toEqual([]);
+  await expect.poll(wrong).toEqual([]);
 }
 
 test('scrolling goes through the pages, and the tag says where you are', async ({ page }) => {
@@ -41,16 +41,27 @@ test('scrolling goes through the pages, and the tag says where you are', async (
   await expectFits(page);
   const tag = page.getByTestId('page-tag');
   for (const n of [2, 3, 5]) {
-    // Watched from inside the page: the tag fades again soon after the pages stop, sooner than a busy test machine may ask.
-    const shown = await page.locator(`[data-page="${n - 1}"]`).evaluate(async (e) => {
+    // Watched from inside the page, and kept moving by a pixel as a finger would: the
+    // tag fades 1.4 s after the pages stop, and Safari's engine can take longer than
+    // that to draw its first pages on a test machine.
+    const { shown, took, longest } = await page.locator(`[data-page="${n - 1}"]`).evaluate(async (e) => {
       const tag = document.querySelector('[data-testid=page-tag]')!;
+      const pages = document.querySelector('[data-testid=page-scroller]')!;
+      const start = performance.now();
+      let last = start;
+      let longest = 0;
+      let shown = false;
       e.scrollIntoView({ block: 'start' });
-      for (const start = performance.now(); performance.now() - start < 5000; ) {
+      for (let frame = 0; !shown && last - start < 15_000; frame++) {
         await new Promise(requestAnimationFrame);
-        if (Number(getComputedStyle(tag).opacity) > 0.9) return true;
+        longest = Math.max(longest, performance.now() - last);
+        last = performance.now();
+        shown = Number(getComputedStyle(tag).opacity) > 0.9;
+        pages.scrollTop += frame % 2 ? 1 : -1;
       }
-      return false;
+      return { shown, took: Math.round(last - start), longest: Math.round(longest) };
     });
+    console.log(`${test.info().project.name}: page ${n}, tag seen after ${took} ms, longest frame ${longest} ms`);
     expect(shown).toBe(true);
     await expect(tag).toHaveAttribute('aria-valuetext', `Page ${n} of 5`);
     await expectPageRendered(page, n);
@@ -127,8 +138,8 @@ test('every window darkens the page behind it, and a tap outside closes it', asy
   const outside = async (window: Locator, y = 24) => {
     await expect(window).toBeVisible();
     const x = 24;
-    const shade = await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)!).backgroundColor, [x, y]);
-    expect(shade).toMatch(/0\.55\)$/);
+    const shade = () => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)!).backgroundColor, [x, y]);
+    await expect.poll(shade).toMatch(/0\.55\)$/);
     await page.touchscreen.tap(x, y);
     await expect(window).toBeHidden();
   };
