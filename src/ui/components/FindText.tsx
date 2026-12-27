@@ -8,7 +8,7 @@ const times = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 interface Props {
   finder: Finder;
-  /** Images are still being read, so there may be more. */
+  /** The file is still being checked, images included, so there may be more. */
   reading: boolean;
   onRedact: (places: Place[]) => void;
   onShow: (p: Place) => void;
@@ -75,7 +75,7 @@ export function FindText({ finder, reading, onRedact, onShow }: Props) {
       <div className={typed ? 'mt-2 flex items-center gap-3' : ''}>
         <p id="find-text-status" role="status" className="min-w-0 flex-1 text-[13px] text-ink-2">
           {status}
-          {typed && letters >= 2 && !loading && reading && ' Images are still being read, so more may turn up.'}
+          {typed && letters >= 2 && !loading && reading && ' The file is still being checked, so more may turn up.'}
         </p>
         {places.length > 0 && (
           <button

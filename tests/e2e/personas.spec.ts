@@ -59,7 +59,8 @@ test('find a word and redact it everywhere, in one step that can be undone', asy
   const places = await find.getByTestId('find-place').count();
   expect(places).toBeGreaterThan(1);
   await find.getByRole('button', { name: `Redact all ${places}` }).click();
-  await expect(find.getByRole('status')).toHaveText(`All ${places} are redacted.`);
+  // Until the whole file has been checked it adds that more may turn up. A busy machine takes a while over that.
+  await expect(find.getByRole('status')).toHaveText(`All ${places} are redacted.`, { timeout: 60_000 });
   await expect(input).toBeFocused();
   await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
   await expect(find.getByTestId('find-place')).toHaveCount(places);
