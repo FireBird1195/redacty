@@ -37,7 +37,13 @@ export function PageTag({ scroller, current, total, endRoom, onGo }: Props) {
       t.style.transform = `translateY(${TOP + (room > 0 ? track * Math.min(1, Math.max(0, el.scrollTop / room)) : 0)}px)`;
       t.dataset.on = '';
       window.clearTimeout(fade.current);
-      fade.current = window.setTimeout(() => held.current === null && delete t.dataset.on, LINGER_MS);
+      const away = () => {
+        if (held.current !== null) return;
+        // A slow phone may not have drawn it yet: it goes once it has been seen.
+        if (Number(getComputedStyle(t).opacity) < 1) fade.current = window.setTimeout(away, LINGER_MS);
+        else delete t.dataset.on;
+      };
+      fade.current = window.setTimeout(away, LINGER_MS);
     };
   });
   useEffect(() => {
