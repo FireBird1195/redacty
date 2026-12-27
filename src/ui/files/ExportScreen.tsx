@@ -486,6 +486,8 @@ function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'f
   const several = files.length > 1;
   const pending = undecided.reduce((n, f) => n + batch.pending(f).length, 0);
   const lines: string[] = [];
+  const checking = included.filter((f) => f.info && !f.reading.finished).length;
+  if (checking) lines.push(several ? `Still checking ${count(checking, 'file')} for private details.` : 'Still checking for private details.');
   if (unseen.length) lines.push(`You haven't looked at ${count(unseen.length, 'file')} since boxes were added.`);
   if (pending) lines.push(`${count(pending, 'suggestion')}${several ? ` in ${count(undecided.length, 'file')}` : ''} not reviewed. ${pending === 1 ? "It won't" : "They won't"} be hidden.`);
   if (bare.length) lines.push(bare.length === included.length ? 'Nothing is blacked out yet.' : `Nothing is blacked out in ${count(bare.length, 'file')}.`);
