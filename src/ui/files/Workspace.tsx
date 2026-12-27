@@ -26,7 +26,7 @@ import { FileStrip, NextFile } from './FileStrip';
 import { BlankPage, FilePreviews } from './FilePreviews';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Opening } from './Opening';
-import { ProblemPopup, RedactAllChoice, TooManyFiles, UnlockPopup } from './popups';
+import { ProblemPopup, RedactAllChoice, SpotsChoice, TooManyFiles, UnlockPopup } from './popups';
 import { SweepNote } from './SweepNote';
 
 export const ACCEPT =
@@ -74,6 +74,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const [rowOpen, setRowOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [asking, setAsking] = useState(false);
+  const [choosing, setChoosing] = useState<ReturnType<Batch['chosenHere']>>(null);
   const [justThisOne, setJustThisOne] = useState(false);
   const [layouts, setLayouts] = useState<LayoutsView>('closed');
   const [exporting, setExporting] = useState(false);
@@ -149,9 +150,17 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     batch.accept(currentId, batch.pending(file));
     batch.finishCurrent();
   }
-  function redactEveryFile() {
+  function redactEveryFile(onlyChosen = false) {
     setAsking(false);
-    batch.redactAllFiles();
+    setChoosing(null);
+    batch.redactAllFiles({ onlyChosen });
+  }
+  /** From the files panel: some suggestions here are still open, so ask if they are meant too. */
+  function askOrRedactEveryFile() {
+    const chosen = batch.chosenHere();
+    if (!chosen) return redactEveryFile();
+    setRowOpen(false);
+    setChoosing(chosen);
   }
 
   // ── Leaving ──
@@ -200,7 +209,11 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const arrows = several && <FileArrows key={currentId + (doc ? doc.info.id : '')} hasPrevious={at > 0} hasNext={at < files.length - 1} onGo={step} pressedRef={pressed} />;
   // Which side the open file came from, so its page can come in from there.
   const [came, setCame] = useState({ at, from: 0 });
-  if (came.at !== at) setCame({ at, from: Math.sign(at - came.at) });
+  if (came.at !== at) {
+    setCame({ at, from: Math.sign(at - came.at) });
+    // About the file that was left: it has been read, or doesn't apply here.
+    if (layouts === 'saved') setLayouts('closed');
+  }
   const boxCount = file.redactions.present.boxes.length;
 
   return (
@@ -234,7 +247,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           {/* Folded: the tool strip's colour carries on to the edge. */}
           {!panelOpen && <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila" />}
           <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
-            {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} />}
+            {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} onRedactAll={askOrRedactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} />}
           </div>
         </aside>
       )}
@@ -371,7 +384,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
               setRowOpen(false);
               go(id);
             }}
-            onRedactAll={redactEveryFile}
+            onRedactAll={askOrRedactEveryFile}
             onUndoAll={() => batch.undoAllFiles()}
             row
           />
@@ -380,7 +393,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
       {asking && (
         <RedactAllChoice
           count={others.length + 1}
-          onAll={redactEveryFile}
+          onAll={() => redactEveryFile()}
           onOne={() => {
             setAsking(false);
             setJustThisOne(true);
@@ -389,6 +402,9 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           }}
           onClose={() => setAsking(false)}
         />
+      )}
+      {choosing && (
+        <SpotsChoice {...choosing} files={others.length + 1} onChosen={() => redactEveryFile(true)} onEverything={() => redactEveryFile()} onClose={() => setChoosing(null)} />
       )}
       {closing && (
         <ConfirmDialog

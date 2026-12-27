@@ -63,7 +63,8 @@ export async function docxToPdf(bytes: Uint8Array, signal?: AbortSignal): Promis
   }
   try {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css.join('\n'));
+    // The browser's own hyphens aren't in the text: a word cut by one would lose its place on the page.
+    sheet.replaceSync(`${css.join('\n')}\n* { hyphens: manual !important; -webkit-hyphens: manual !important; }`);
     root.adoptedStyleSheets = [sheet];
     // Office fonts most devices don't have: lay out with a look-alike of the
     // same width family rather than the browser's default (often Times).
@@ -200,6 +201,28 @@ function parseColor(c: string): [number, number, number, number] | null {
   return [parts[0] / 255, parts[1] / 255, parts[2] / 255, a];
 }
 
+/**
+ * Where a word is drawn: one box, or one for each line when it is cut in two
+ * (after its own hyphen, or a web address too long for the line).
+ */
+function linesOf(word: Range, text: string): { text: string; rect: DOMRect }[] {
+  const rects = Array.from(word.getClientRects()).filter((r) => r.width > 0);
+  if (rects.length <= 1) return rects.map((rect) => ({ text, rect }));
+  const node = word.startContainer;
+  const from = word.startOffset;
+  const letter = document.createRange();
+  const parts = rects.map((rect) => ({ text: '', rect }));
+  for (let i = 0; i < text.length; i++) {
+    letter.setStart(node, from + i);
+    letter.setEnd(node, from + i + 1);
+    const at = letter.getBoundingClientRect();
+    const middle = at.top + at.height / 2;
+    const part = parts.find((p) => middle >= p.rect.top && middle <= p.rect.bottom) ?? parts[parts.length - 1];
+    part.text += text[i];
+  }
+  return parts.filter((p) => p.text);
+}
+
 const measure = document.createElement('canvas').getContext('2d')!;
 
 /** One laid-out page (or more, if it ran long) into the PDF. */
@@ -227,9 +250,9 @@ async function copySection(section: HTMLElement, pdf: PDFDocument, lib: PdfLib, 
     for (const m of text.matchAll(/\S+/g)) {
       range.setStart(n, m.index);
       range.setEnd(n, m.index + m[0].length);
-      const r = range.getClientRects()[0];
-      if (!r || r.width === 0) continue;
-      words.push({ text: m[0], x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, style });
+      for (const { text: part, rect: r } of linesOf(range, m[0])) {
+        words.push({ text: part, x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, style });
+      }
     }
   }
   type Fill = { x: number; y: number; w: number; h: number; color: [number, number, number, number] };

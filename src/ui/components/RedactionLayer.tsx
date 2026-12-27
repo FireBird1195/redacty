@@ -269,7 +269,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               data-testid="suggestion-outline"
               data-candidate-id={c.id}
               title={`${CATEGORY_LABELS[c.category]}: tap to redact`}
-              aria-label={`Redact suggested ${CATEGORY_LABELS[c.category]} on page ${page.index + 1}`}
+              aria-label={c.category === 'found' ? `Redact ${c.matchedText} on page ${page.index + 1}` : `Redact suggested ${CATEGORY_LABELS[c.category]} on page ${page.index + 1}`}
               // Tapping a suggestion is the user's explicit choice to redact it.
               // In Select mode a press can also start selecting the text under it.
               onPointerDown={(e) => {

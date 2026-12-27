@@ -4,10 +4,11 @@ import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { TextRun } from '../pdf/text';
 import type { DetectionCandidate } from '../types/detection';
-import type { PageInfo } from '../types/pdf';
+import type { PageInfo, Rotation } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
 import { detectOnPage } from './match';
 import { prepareForOcr } from '../ocr/prepare';
+import { isClearlyBetter, isUnreadable, turnedCopy, turnsToTry } from '../ocr/wayUp';
 import { extractPageText } from '../pdf/text';
 import { pageWords, type SelectableWord } from '../geometry/textSelect';
 import { backgroundTurn } from '../state/backgroundGate';
@@ -65,6 +66,40 @@ export interface OcrTarget {
   regions?: NormalizedRect[];
 }
 
+/** Reads one picture. The words come back in the picture's own pixels. */
+async function readPicture(picture: HTMLCanvasElement, sparse?: boolean, onProgress?: (f: number) => void): Promise<OcrWord[]> {
+  const prepared = prepareForOcr(picture);
+  try {
+    const raw = await recognizeWords(prepared.canvas, { sparse, onProgress });
+    // Back to the picture's own pixels if it was enlarged or straightened.
+    return raw.map((w) => ({ ...w, ...prepared.toSource(w) }));
+  } finally {
+    if (prepared.canvas !== picture) letGo(prepared.canvas);
+  }
+}
+
+/** Reads a picture the right way up: if it reads badly, the other ways up are tried too. */
+async function readUpright(picture: HTMLCanvasElement, opts: { sparse?: boolean; onProgress?: (f: number) => void; signal?: AbortSignal }) {
+  let best = { words: await readPicture(picture, opts.sparse, opts.onProgress), turn: 0 as Rotation, width: picture.width, height: picture.height };
+  for (const turn of turnsToTry(best.words)) {
+    if (opts.signal?.aborted) break;
+    const turned = turnedCopy(picture, turn);
+    try {
+      const words = await readPicture(turned, opts.sparse);
+      if (isClearlyBetter(words, best.words)) best = { words, turn, width: turned.width, height: turned.height };
+    } finally {
+      letGo(turned);
+    }
+  }
+  return best;
+}
+
+/** Gives a canvas's memory back at once (phones run out otherwise). */
+function letGo(canvas: HTMLCanvasElement) {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 /**
  * Renders each target page, reads it with OCR (whole page, or just its image
  * areas), and runs the normal detection rules on the result.
@@ -77,7 +112,7 @@ export async function ocrDetect(
     /** `within`: how far into page `done` (0-1), for a bar that moves while a page is read. */
     onProgress?: (done: number, total: number, within?: number) => void;
     /** Each page's finds and words as soon as that page is read, so they can be shown right away. */
-    onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[]) => void;
+    onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[], /** There is writing the reader couldn't make out. */ unsure: boolean) => void;
     deep?: boolean;
   } = {},
 ): Promise<DetectionCandidate[]> {
@@ -112,6 +147,18 @@ export async function ocrDetect(
       const H = canvas.height;
       const areas = (regions ?? [{ x: 0, y: 0, width: 1, height: 1 }]).map((r) => toDisplayedRect(r, page.rotation));
       const runs: TextRun[] = [];
+      const pageFound: DetectionCandidate[] = [];
+      const words: SelectableWord[] = [];
+      let unsure = false;
+      const idPrefix = opts.deep ? 'deep' : 'ocr';
+      /** Runs the rules on text whose places are in `view`, and puts what they find where it is on the stored page. */
+      const check = (text: TextRun[], width: number, height: number, prefix: string, toPage: (r: NormalizedRect) => NormalizedRect) => {
+        const view: [number, number, number, number] = [0, 0, width, height];
+        const place = (r: NormalizedRect) => toUnrotatedRect(toPage(r), page.rotation);
+        for (const c of detectOnPage(text, view, page.index, prefix)) pageFound.push({ ...c, rects: c.rects.map(place), fromImage: true });
+        const from = words.length ? words[words.length - 1].line + 1 : 0;
+        for (const w of pageWords(text, view)) words.push({ ...w, line: from + w.line, rect: place(w.rect) });
+      };
       for (let ai = 0; ai < areas.length; ai++) {
         const a = areas[ai];
         if (opts.signal?.aborted) throw new DOMException('OCR cancelled', 'AbortError');
@@ -128,41 +175,28 @@ export async function ocrDetect(
           crop.height = sh;
           crop.getContext('2d')!.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
         }
-        const prepared = prepareForOcr(crop);
         try {
-          const raw = await recognizeWords(prepared.canvas, {
-            sparse: opts.deep,
-            onProgress: (f) => opts.onProgress?.(t, targets.length, (ai + f) / areas.length),
-          });
-          // Back to the crop's own pixels if it was enlarged or straightened.
-          const words = raw.map((w) => ({ ...w, ...prepared.toSource(w) }));
-          runs.push(...wordsToRuns(words, H, sx, sy));
-          if (runs.length) runs[runs.length - 1].hasEOL = true;
+          const read = await readUpright(crop, { sparse: opts.deep, signal: opts.signal, onProgress: (f) => opts.onProgress?.(t, targets.length, (ai + f) / areas.length) });
+          unsure ||= isUnreadable(read.words);
+          if (read.turn === 0) {
+            runs.push(...wordsToRuns(read.words, H, sx, sy));
+            if (runs.length) runs[runs.length - 1].hasEOL = true;
+          } else {
+            // Turned: its lines run another way than the page's, so it is checked on its own.
+            check(wordsToRuns(read.words, read.height), read.width, read.height, `${idPrefix}-turned${ai}`, (r) => {
+              const c = toUnrotatedRect(r, read.turn);
+              return { x: (sx + c.x * sw) / W, y: (sy + c.y * sh) / H, width: (c.width * sw) / W, height: (c.height * sh) / H };
+            });
+          }
         } finally {
-          if (!whole) {
-            crop.width = 0;
-            crop.height = 0;
-          }
-          if (prepared.canvas !== crop) {
-            prepared.canvas.width = 0;
-            prepared.canvas.height = 0;
-          }
+          if (!whole) letGo(crop);
         }
       }
-      const view: [number, number, number, number] = [0, 0, W, H];
-      const pageFound: DetectionCandidate[] = [];
-      for (const c of detectOnPage(runs, view, page.index, opts.deep ? 'deep' : 'ocr')) {
-        // detectOnPage returns rects in displayed-image fractions; store them unrotated.
-        pageFound.push({ ...c, rects: c.rects.map((r) => toUnrotatedRect(r, page.rotation)), fromImage: true });
-      }
+      check(runs, W, H, idPrefix, (r) => r);
       out.push(...pageFound);
-      if (!opts.signal?.aborted) {
-        const words = pageWords(runs, view).map((w) => ({ ...w, rect: toUnrotatedRect(w.rect, page.rotation) }));
-        opts.onPage?.(pageFound, page.index, words);
-      }
+      if (!opts.signal?.aborted) opts.onPage?.(pageFound, page.index, words, unsure);
     } finally {
-      canvas.width = 0;
-      canvas.height = 0;
+      letGo(canvas);
       pdfPage.cleanup();
     }
   }

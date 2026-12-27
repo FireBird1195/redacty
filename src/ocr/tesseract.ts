@@ -80,7 +80,7 @@ async function recognizeNow(canvas: HTMLCanvasElement, opts: { sparse?: boolean 
             x1: w.bbox.x1,
             y1: w.bbox.y1,
             endOfLine: i === line.words.length - 1,
-            confidence: w.confidence,
+            confidence: w.confidence / 100, // 0 to 1, like the main reader's
           });
         });
       }
