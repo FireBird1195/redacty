@@ -26,7 +26,7 @@ PAN, Aadhaar, bank details, names, addresses, QR codes and more. You decide what
 page as an image and checks its own work before you can download anything.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="Opening the sample payslip, redacting the suggested details, exporting, and the six-check verification report" width="860">
+  <img src="docs/assets/demo.gif" alt="Opening the sample payslip, redacting the suggested details, the Export screen, and the six-check verification report" width="860">
 </p>
 
 ## Why this exists
@@ -62,11 +62,40 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 Want to try it without your own documents? The home page has a sample payslip and bank statement full of made-up
 details.
 
+### On a computer
+
 <table>
   <tr>
-    <td width="68%"><img src="docs/screenshots/verification-report.png" alt="The verification report: six of six checks passed next to a preview of the redacted payslip"></td>
-    <td width="16%"><img src="docs/screenshots/phone-editor.png" alt="The editor on a phone with suggestions highlighted"></td>
-    <td width="16%"><img src="docs/screenshots/phone-review.png" alt="Reviewing suggestions one at a time on a phone"></td>
+    <td width="50%"><img src="docs/screenshots/many-files.png" alt="Six payslips open side by side, all redacted in one press, with a button to undo it for all of them"></td>
+    <td width="50%"><img src="docs/screenshots/export.png" alt="The Export screen: six files going into one PDF, with a list of page sizes and their dimensions"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Redact one, then all of them.</b> One press undoes it.</td>
+    <td align="center"><b>One Export screen.</b> See the pages before you make the file.</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/verification-report.png" alt="The verification report: six of six checks passed next to a preview of the redacted payslip" width="860">
+  <br><b>Nothing downloads until the new file passes.</b>
+</p>
+
+### On a phone
+
+Scroll for pages. Tap for files. Every open file sits in a strip above the tools, so nothing is hidden behind a menu.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/phone-editor.png" alt="The editor on a phone with suggestions highlighted"></td>
+    <td width="25%"><img src="docs/screenshots/phone-review.png" alt="Reviewing suggestions one at a time on a phone"></td>
+    <td width="25%"><img src="docs/screenshots/phone-files.png" alt="Four open files in a strip above the tools, and a card for the next file under the page"></td>
+    <td width="25%"><img src="docs/screenshots/phone-export.png" alt="The Export screen on a phone, with a switch between all four files and only the open one"></td>
+  </tr>
+  <tr>
+    <td align="center">Spot</td>
+    <td align="center">Decide</td>
+    <td align="center">Switch files</td>
+    <td align="center">Export</td>
   </tr>
 </table>
 
@@ -127,7 +156,7 @@ The interesting problems, and how they were solved. Each links to the code.
   hiding one of each covered [every private detail in the rest](tests/unit/layoutScorecard.test.ts).
 - **Built for cheap phones.** Export runs one page at a time inside a [memory budget](src/export/exportPipeline.ts)
   sized to the device, and stays under iOS Safari's silent canvas limit. Heavy parts (editor, OCR, PDF writer) load
-  lazily, so the start screen is about 75 KB gzipped.
+  lazily, so the start screen is about 105 KB of code, gzipped.
 
 More detail, including the threat model: [architecture](docs/architecture.md) and [spec](docs/phase-1-spec.md).
 New to the code? Start with the [code tour](docs/code-tour.md).
@@ -158,8 +187,9 @@ src/
 tests/
   unit/       Vitest: rules, checksums, geometry, export, reducers, scorecard
   e2e/        Playwright: privacy, security, editing, mobile, accessibility
+  phones/     the phone journey in Safari's, Chrome's and Firefox's engines
   fixtures/   30 synthetic documents, all fake data
-scripts/      asset copying, fixture generators, name-model training
+scripts/      asset copying, fixture generators, name-model training, the pictures on this page
 docs/         architecture, spec, reports, review history, screenshots
 ```
 
@@ -212,9 +242,9 @@ security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
 
 ## About the author
 
-<img src="docs/assets/author.jpg" alt="Photo of the author" width="96" align="left" style="border-radius:50%; margin-right:16px">
+<img src="docs/assets/author.jpg" alt="Photo of Tejas Pande" width="96" align="left" style="border-radius:50%; margin-right:16px">
 
-Curious by default. I take technology apart to see why it works, then ask what the person using it actually needs.
+**Tejas Pande.** Curious by default. I take technology apart to see why it works, then ask what the person using it actually needs.
 I'm an aspiring product manager, and I want to spend my career on the best products in the world.
 
 [Connect on LinkedIn](https://in.linkedin.com/in/tejaspande24)

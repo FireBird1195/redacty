@@ -31,9 +31,9 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 
 | # | Do this | You should see |
 |---|---------|----------------|
-| 1 | Open the site | "Share what's needed. Nothing more.", one big "Choose a PDF" box, no sideways scrolling |
-| 2 | Tap "sample payslip" | The payslip opens. Top bar: Undo and Redo on the left; Review (red 10) and the gold download icon on the right. Tools at the bottom |
-| 3 | Tap Review | The page scrolls to the first suggestion and outlines it; a card at the bottom says what it is, "1 of 10" |
+| 1 | Open the site | "Share what's needed. Nothing more.", one big "Pick a file" box, no sideways scrolling |
+| 2 | Tap "sample payslip" | The payslip opens. Top bar: Undo and Redo on the left; Review (red 13) and the gold download icon on the right. Tools at the bottom |
+| 3 | Tap Review | The page scrolls to the first suggestion and outlines it; a card at the bottom says what it is, "1 of 13" |
 | 3b | Tap "Black it out", then "Keep visible", then swipe the card sideways | Each choice moves to the next one; the page follows the card. Then tap "Redact all" and the tick |
 | 4 | Drag a finger sideways across "Senior Associate" (no mode to switch on) | A new box appears |
 | 4b | Swipe up and down on the page itself | The pages scroll; nothing is drawn |
