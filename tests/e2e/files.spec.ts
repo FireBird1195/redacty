@@ -233,7 +233,7 @@ test('a few files download as separate PDFs, and files with nothing hidden start
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
   await page.getByRole('button', { name: 'All 3 files' }).click();
-  await expect(page.getByTestId('sweep-note')).toContainText('1 looks different, left alone');
+  await expect(page.getByTestId('sweep-note')).toContainText('1 looks different, skipped');
   await expect(previews(page).nth(2)).toHaveAttribute('data-status', 'Looks different');
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('2 files');
