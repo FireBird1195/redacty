@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { canvasPixelRatio } from '../../geometry/viewport';
 import { MAX_CANVAS_PIXELS } from '../../lib/limits';
 import { releaseCanvas, renderPageToCanvas } from '../../pdf/render';
@@ -68,6 +68,7 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       next = document.createElement('canvas');
       next.className = 'absolute inset-0 h-full w-full';
       next.setAttribute('aria-hidden', 'true');
+      next.dataset.rotation = String(page.rotation);
       const ratio = canvasPixelRatio(cssWidth, cssHeight, window.devicePixelRatio, MAX_CANVAS_PIXELS);
       setStatus((s) => (s === 'done' && el.querySelector('canvas') ? s : 'rendering'));
       handle = renderPageToCanvas(proxy, page.index, next, scale, ratio, page.rotation);
@@ -92,6 +93,17 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       releaseCanvas(next);
     };
   }, [nearViewport, proxy, page.index, page.rotation, scale, cssWidth, cssHeight]);
+
+  // Just turned, and not drawn again yet: turn the picture there is, instead of
+  // stretching it into the new shape. The next render replaces it.
+  useLayoutEffect(() => {
+    host.current?.querySelectorAll('canvas').forEach((c) => {
+      const turned = (page.rotation - Number(c.dataset.rotation) + 360) % 360;
+      if (turned === 0) return c.removeAttribute('style');
+      const sideways = turned !== 180;
+      c.style.cssText = `inset:auto;left:50%;top:50%;width:${sideways ? cssHeight : cssWidth}px;height:${sideways ? cssWidth : cssHeight}px;max-width:none;transform:translate(-50%,-50%) rotate(${turned}deg)`;
+    });
+  }, [page.rotation, cssWidth, cssHeight]);
 
   return (
     <div

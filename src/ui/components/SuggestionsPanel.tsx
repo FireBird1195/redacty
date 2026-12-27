@@ -404,6 +404,9 @@ function SuggestionRow(props: {
   onToggleReveal: () => void;
 }) {
   const { c, status } = props;
+  // Marked while the list is open: the value is struck out here as its box is drawn on the page.
+  const [first] = useState(status);
+  const strike = first === 'accepted' ? '' : 'strike-in';
   return (
     <li
       data-testid="suggestion"
@@ -425,7 +428,7 @@ function SuggestionRow(props: {
             // Once marked, the value is hidden here too (screen sharing, people
             // looking over a shoulder). "Show" brings it back.
             <>
-              <span aria-hidden className="rounded-[1px] bg-redact text-transparent select-none">
+              <span aria-hidden className={`rounded-[1px] bg-redact text-transparent select-none ${strike}`}>
                 {c.matchedText.replace(/\S/g, 'x')}
               </span>
               <span className="sr-only">Hidden</span>
