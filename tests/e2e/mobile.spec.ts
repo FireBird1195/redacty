@@ -162,6 +162,8 @@ test('on a phone, Review goes through suggestions one at a time, showing each on
   await page.getByRole('button', { name: /^Review 7 left/ }).tap();
   const carousel = page.getByTestId('review-carousel');
   await expect(carousel).toBeVisible();
+  // Once it has slid up. Tapped on its way, Playwright scrolls the button into view, which swipes to another card.
+  await carousel.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
   await expect(carousel.getByTestId('review-count')).toHaveText('1 of 7');
   // The one being looked at is outlined on the page and scrolled into view.
   const target = page.locator('[data-testid="suggestion-outline"].is-target').first();
@@ -415,8 +417,8 @@ test('on a phone, several files: every one is a tap away, the list has them all,
   await expect.poll(async () => (await note.boundingBox())!.y + (await note.boundingBox())!.height).toBeLessThanOrEqual((await page.getByTestId('file-strip').boundingBox())!.y);
   await note.getByRole('button', { name: 'Not now' }).tap();
   await expect(page.getByTestId('sweep-note')).toBeVisible();
-  // One slim row: what happened, Undo all, and the cross, side by side.
-  expect((await page.getByTestId('sweep-note').boundingBox())!.height).toBeLessThanOrEqual(60);
+  // One row: what happened, Undo, and the cross, side by side.
+  await expect.poll(async () => (await page.getByTestId('sweep-note').boundingBox())!.height).toBeLessThanOrEqual(60);
 
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('3 files');

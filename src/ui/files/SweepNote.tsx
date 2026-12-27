@@ -18,24 +18,30 @@ export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: B
     waiting ? `${waiting} still being read` : '',
     locked ? `${locked} locked` : '',
     look ? `${be(look, 'needs', 'need')} a look` : '',
-    different ? `${be(different, 'looks', 'look')} different, left alone` : '',
+    different ? `${be(different, 'looks', 'look')} different, skipped` : '',
   ].filter(Boolean);
   return (
     <div className={`pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center max-ed:bottom-3 ${giveWay ? 'max-ed:hidden' : ''}`}>
-      <div data-testid="sweep-note" className="sheet-in pointer-events-auto flex max-w-lg items-center border-l-4 border-gold bg-paper py-1.5 pr-1.5 pl-4 text-ink shadow-[0_12px_36px_rgb(0_0_0/0.5)] max-ed:w-full max-ed:py-1 max-ed:pr-0.5 max-ed:pl-3">
-        <p role="status" className="min-w-0 flex-1 pr-3 leading-tight">
-          <span className="block text-[15px] font-semibold">
+      {/* Dark, so it stands off the white page. One bright button: the way back. */}
+      <div data-testid="sweep-note" className="ed-dark sheet-in pointer-events-auto flex max-w-lg items-center gap-3 rounded-[10px] bg-night py-2 pr-1 pl-3 text-chalk shadow-[0_0_0_1px_var(--color-case-ink-2),0_14px_36px_rgb(0_0_0/0.5)] max-ed:w-full">
+        <span aria-hidden className="pop flex size-8 shrink-0 max-[359px]:hidden items-center justify-center rounded-full bg-gold text-case-ink">
+          <Icon name="check" className="size-5" />
+        </span>
+        <p role="status" className="min-w-0 flex-1 pr-1 leading-tight">
+          <span className="block text-[16px] font-bold whitespace-nowrap text-white">
             {n} {n === 1 ? 'file' : 'files'} redacted
           </span>
-          {parts.length > 0 && <span className="mt-0.5 block text-[13px] text-ink-2">{parts.join(' · ')}</span>}
+          {parts.length > 0 && <span className="mt-0.5 block text-[13px] text-chalk-dim">{parts.join(' · ')}</span>}
         </p>
-        <button type="button" onClick={onUndo} className={`${btn.quiet} shrink-0 whitespace-nowrap max-ed:h-11`}>
-          <Icon name="undo" className="size-4" />
-          Undo all
-        </button>
-        <button type="button" onClick={onClose} aria-label="Dismiss" className={`${btn.icon} shrink-0 max-ed:size-11`}>
-          <Icon name="close" className="size-4" />
-        </button>
+        <div className="flex shrink-0 items-center">
+          <button type="button" onClick={onUndo} aria-label="Undo all" data-tip="Undo for all files" className={`${btn.gold} h-10! gap-1.5 px-3!`}>
+            <Icon name="undo" className="size-[18px]" />
+            Undo
+          </button>
+          <button type="button" onClick={onClose} aria-label="Dismiss" className="flex size-10 items-center justify-center rounded-[var(--radius-ctl)] text-chalk-dim hover:bg-white/10 hover:text-chalk max-ed:size-11">
+            <Icon name="close" className="size-[18px]" />
+          </button>
+        </div>
       </div>
     </div>
   );

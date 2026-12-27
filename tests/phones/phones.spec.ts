@@ -182,7 +182,10 @@ test('taps answer quickly while a long file is still being checked', async ({ pa
   console.log(`${test.info().project.name}: 9 file changes took ${times.join(', ')} ms`);
   // The middle one: a busy test machine can hold up one or two, but work that
   // blocks the page (as the QR code check once did) slows most of them.
-  expect(times[4]).toBeLessThan(300);
+  // An iPad's screen is four times a phone's, and a test machine draws it without
+  // a graphics chip. (With the check back on the page, the middle one is over 600
+  // even on a fast machine.)
+  expect(times[4]).toBeLessThan(test.info().project.name === 'ipad' ? 600 : 300);
 });
 
 for (const [width, height] of [[320, 568], [360, 640], [430, 932], [844, 390], [768, 1024]]) {
