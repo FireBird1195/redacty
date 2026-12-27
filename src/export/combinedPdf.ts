@@ -15,10 +15,10 @@ import { QUALITY_DPI, QUALITY_JPEG, type ExportProgress, type ExportQuality, typ
 import type { PageInfo } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
 import { addSheet, createOutputDocument, saveOutput } from './build';
-import { burnRedactions } from './burn';
+import { burnRedactions, makeGrey } from './burn';
 import { confirmBurned, exportBudgetBytes, ExportError, exportScale, memoryBudget } from './exportPipeline';
 import { tidyFileName } from './outputName';
-import { layOut, PAPERS, type PageSetup, type Place, type Shape } from './pageSetup';
+import { dimensions, layOut, PAPERS, type PageSetup, type Place, type Shape } from './pageSetup';
 import { drawRedacted, encodeCanvas, freeCanvas, stopIfCancelled, type PhotoToRedact } from './photo';
 import { verifyOutput } from './verify';
 
@@ -37,7 +37,7 @@ export const photoPiece = (photo: PhotoToRedact, shape: Shape, name: string): Pi
 });
 
 /** A page of an open PDF. `info` has the turn to give it. */
-export function pagePiece(open: () => Promise<PDFDocumentProxy>, info: PageInfo, boxes: NormalizedRect[], name: string): Piece {
+export function pagePiece(open: () => Promise<PDFDocumentProxy>, info: PageInfo, boxes: NormalizedRect[], name: string, grey = false): Piece {
   const shape = { ...displayedSizePt(info), photo: false };
   return {
     shape,
@@ -65,6 +65,7 @@ export function pagePiece(open: () => Promise<PDFDocumentProxy>, info: PageInfo,
           page.cleanup();
         }
         stopIfCancelled(signal);
+        if (grey) makeGrey(ctx);
         const pixelRects = boxes.map((r) => toCanvasPixels(r, info, scale * (canvas.width / viewport.width)));
         burnRedactions(ctx, pixelRects);
         confirmBurned(ctx, pixelRects, name);
@@ -151,7 +152,7 @@ export async function exportPdf({ pieces, setup, quality, outputName, signal, on
     format: 'pdf',
     fileName: tidyFileName(outputName ?? ''),
     pageCount: sheets.length,
-    ...(setup.paper === 'same' ? {} : { paper: PAPERS[setup.paper].name }),
+    ...(setup.paper === 'same' ? {} : { paper: setup.paper === 'custom' ? dimensions('custom', setup.custom, setup.custom.unit) : PAPERS[setup.paper].name }),
     minDpi,
     askedDpi: asked,
     verification,

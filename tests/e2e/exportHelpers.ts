@@ -17,7 +17,7 @@ export async function openExport(page: Page): Promise<Locator> {
 /** Picks from one of the dropdowns. */
 export async function choose(page: Page, field: string, option: string) {
   await page.getByRole('combobox', { name: field }).click();
-  await page.getByRole('option', { name: option }).click();
+  await page.getByRole('option', { name: new RegExp(`^${option}`) }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 

@@ -57,6 +57,8 @@ export interface BatchFile {
   convertedFrom?: 'photo' | 'word';
   /** A photo on its own, which can come back as a photo: the kind it comes back as. */
   photo?: 'jpg' | 'png';
+  /** A photo's size in pixels, before any turn. */
+  pixels?: { width: number; height: number };
   /** Why it isn't open. A password problem is a locked file; anything else can't be opened. */
   problem?: LoadErrorKind;
   /** Wrong passwords tried, so the popup can shake each time. */

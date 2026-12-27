@@ -23,7 +23,7 @@ export const FAQS: { q: string; a: string[] }[] = [
   {
     q: 'Can I put several photos in one PDF?',
     a: [
-      'Yes, like the front and back of a card. Open the photos together and press Export: they go into one PDF by default. PDFs and Word files can go in too. Pick the page size and how many go on each page, and drag them into order. You see the pages before you make the file.',
+      'Yes, like the front and back of a card. Open the photos together and press Export: they go into one PDF by default. PDFs and Word files can go in too. Pick the page size and how many go on each page (up to 9), and drag them into order. You see the pages before you make the file.',
     ],
   },
   {

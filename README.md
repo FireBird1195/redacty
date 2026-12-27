@@ -53,7 +53,8 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 | **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
 | **Learns the layout** | Redact one payslip and the same spots are suggested in every similar file. Redact them all in one press, undo it in one press, and save the layout for next month. |
 | **Exports safely** | Every page becomes a flat image with the boxes burned in. No text layer, no metadata, no hidden content. Photos come back as photos (JPG or PNG) without their location or camera details, or as PDFs. |
-| **Joins files** | Photos, PDFs and Word files go into one PDF, in the order you drag them: original page sizes, A4 or US Letter, 1, 2 or 4 to a page, with a live preview. Or each comes back on its own. |
+| **Joins files** | Photos, PDFs and Word files go into one PDF, in the order you drag them: with a live preview. Or each comes back on its own. |
+| **Fits what you need** | Nine page sizes with their dimensions, or your own. Four quality levels with their exact DPI and pixels. One to nine pages on a sheet, margins, a page range, greyscale. |
 | **Proves it** | Re-opens the new file and checks it (six checks for a PDF, five for a photo). If any check fails, you don't get a file. You get the reason. |
 | **Downloads together** | A few files come separately, more come as one zip, or save them straight into a folder. |
 | **Shares** | Straight to WhatsApp, Gmail or email from your phone's share menu. |

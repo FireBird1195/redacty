@@ -28,13 +28,15 @@ interface Props<T extends string> {
   onPick: (value: T) => void;
   /** One quiet line under the closed field. */
   hint?: ReactNode;
+  /** Stays at the bottom of the open list, reached with Tab. */
+  footer?: ReactNode;
 }
 
 /** Narrower than this, it's a sheet from the bottom. */
 const PHONE = 640;
 const ROOM = 12;
 
-export function Dropdown<T extends string>({ label, value, options, onPick, hint }: Props<T>) {
+export function Dropdown<T extends string>({ label, value, options, onPick, hint, footer }: Props<T>) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const chosen = Math.max(0, options.findIndex((o) => o.value === value));
@@ -45,6 +47,7 @@ export function Dropdown<T extends string>({ label, value, options, onPick, hint
   const button = useRef<HTMLButtonElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: '', at: 0 });
 
   function show(key = false) {
@@ -122,7 +125,13 @@ export function Dropdown<T extends string>({ label, value, options, onPick, hint
       e.preventDefault();
       e.stopPropagation();
       setOpen(false);
-    } else if (e.key === 'Tab') setOpen(false);
+    } else if (e.key === 'Tab') {
+      const next = e.shiftKey ? null : foot.current?.querySelector<HTMLElement>('input:checked, button');
+      if (!next) return setOpen(false);
+      e.preventDefault();
+      e.stopPropagation();
+      next.focus();
+    }
   }
 
   return (
@@ -207,6 +216,22 @@ export function Dropdown<T extends string>({ label, value, options, onPick, hint
                 );
               })}
             </ul>
+            {footer && (
+              <div
+                ref={foot}
+                data-keeps-escape
+                className="shrink-0 border-t border-rule px-[18px] py-2.5"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape' && e.key !== 'Tab') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  button.current?.focus();
+                  if (e.key === 'Escape') setOpen(false);
+                }}
+              >
+                {footer}
+              </div>
+            )}
           </div>
         </div>
       )}

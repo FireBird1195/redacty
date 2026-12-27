@@ -249,3 +249,84 @@ test('a PDF, a Word file and a photo come back as what they were, except Word; o
     for (const s of sizes) expect([...s].sort()).toEqual([595, 842]);
   }
 });
+
+test('every option reaches the file: paper, inches, custom size, layout, greyscale and page range', async ({ page }) => {
+  await openFiles(page, ['02-multi-page.pdf']);
+  await expectPageRendered(page, 1);
+  await drawBox(page, 1, { x: 0.1, y: 0.05 }, { x: 0.5, y: 0.12 });
+  const dialog = await openExport(page);
+  const start = page.getByTestId('export-start');
+  await dialog.getByRole('button', { name: 'More options' }).click();
+
+  // A range that can't be read stops the export, and stays there to correct.
+  await dialog.getByRole('radio', { name: 'Some' }).check();
+  const range = dialog.getByRole('textbox', { name: 'Which pages' });
+  await range.fill('2-9');
+  await expect(dialog).toContainText('This document has 5 pages.');
+  await expect(start).toBeDisabled();
+  await range.fill('1-3, 5');
+  await expect(dialog.getByTestId('export-page')).toHaveCount(4);
+
+  // Inches, then a size of its own.
+  await dialog.getByRole('combobox', { name: 'Page size' }).click();
+  await page.getByRole('radio', { name: 'inches' }).check();
+  await expect(page.getByRole('option', { name: 'US Legal' })).toContainText('8.5 × 14 in');
+  await page.getByRole('option', { name: 'Custom' }).click();
+  await dialog.getByRole('textbox', { name: 'Width' }).fill('90');
+  await expect(dialog.getByRole('alert')).toContainText('1 to 47 in');
+  await expect(start).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Width' }).fill('10');
+  await dialog.getByRole('textbox', { name: 'Height' }).fill('5');
+  await dialog.getByRole('radio', { name: '4', exact: true }).check();
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 page,');
+  await scan(page, 'More options', ['[data-testid=export-screen]']);
+  const custom = await exportOnePdf(page);
+  if (hasTool('pdfinfo')) expect(pageSizes(custom.path)).toEqual([[720, 360]]);
+  await expect(page.getByTestId('verification')).toContainText('10 × 5 in');
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+
+  await openExport(page);
+  await choose(page, 'Page size', 'US Legal');
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByRole('radio', { name: 'Open page' }).check();
+  await dialog.getByRole('radio', { name: '1', exact: true }).check();
+  const legal = await exportOnePdf(page);
+  if (hasTool('pdfinfo')) expect(pageSizes(legal.path)).toEqual([[612, 1008]]);
+});
+
+test('greyscale takes the colour out and leaves the boxes black, in a PDF and in a photo; a photo can be made smaller', async ({ page }) => {
+  await page.goto('/');
+  const buffer = await quarters(page, 3000, 2000, 'image/png');
+  await page.getByTestId('file-input').setInputFiles({ name: 'chart.png', mimeType: 'image/png', buffer });
+  await expectPageRendered(page, 1);
+  await drawBox(page, 1, { x: 0.05, y: 0.1 }, { x: 0.3, y: 0.4 }); // in the red quarter
+  const dialog = await openExport(page);
+  await expect(dialog).toContainText('3,000 × 2,000 pixels');
+  await choose(page, 'Photo size', 'Small');
+  await expect(dialog).toContainText('1,024 × 682 pixels');
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByRole('radio', { name: 'Greyscale' }).check();
+  await page.getByTestId('export-start').click();
+  await expect(page.getByRole('heading', { name: 'Your photo is ready to share.' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('shrunk-note')).toHaveCount(0);
+  const { bytes } = await downloadOutput(page);
+  const points: [number, number][] = [[0.15, 0.25], [0.4, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+  const out = await look(page, bytes, 'image/png', points);
+  expect([out.width, out.height]).toEqual([1024, 682]);
+  const isGrey = (c: number[]) => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) <= 3;
+  expect(black(out.colours[0])).toBe(true);
+  expect(out.colours.every(isGrey)).toBe(true);
+  // Green is lighter than red, red than blue: it's a grey picture, not a flat one.
+  const [, red, green, blue] = out.colours.map((c) => c[0]);
+  expect(green).toBeGreaterThan(red);
+  expect(red).toBeGreaterThan(blue);
+
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  await openExport(page);
+  await dialog.getByRole('radio', { name: 'PDF', exact: true }).check();
+  await exportOnePdf(page);
+  await expect(page.locator('[data-testid=preview-page-1] [data-status=done]')).toBeVisible();
+  const shown = await page.locator('[data-testid=preview-page-1] canvas').evaluate((c: HTMLCanvasElement, at) => at.map(([x, y]) => [...c.getContext('2d')!.getImageData(c.width * x, c.height * y, 1, 1).data]), points);
+  expect(black(shown[0])).toBe(true);
+  expect(shown.every(isGrey)).toBe(true);
+});

@@ -298,13 +298,18 @@ test('the dropdown works from the keyboard, and Escape closes only the list', as
   const size = dialog.getByRole('combobox', { name: 'Page size' });
   await size.focus();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('option')).toHaveCount(3);
+  await expect(page.getByRole('option')).toHaveCount(10);
+  // Tab goes to the unit switch at the bottom, and back.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('radio', { name: 'mm' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(size).toBeFocused();
   await scan(page, 'An open dropdown');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(size).toBeFocused();
-  await page.keyboard.type('us l');
+  await page.keyboard.type('us le');
   await page.keyboard.press('Enter');
   await expect(size).toHaveText('US Letter');
   await expect(dialog).toContainText('216 × 279 mm');

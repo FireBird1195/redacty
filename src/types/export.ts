@@ -1,11 +1,15 @@
 import type { PageIndex, Rotation } from './pdf';
 
-export type ExportQuality = 'balanced' | 'high';
+export type ExportQuality = 'smallest' | 'standard' | 'high' | 'print';
 
 /** Dots per inch for each setting. PDF pages are measured at 72 points per inch. */
-export const QUALITY_DPI: Record<ExportQuality, number> = { balanced: 150, high: 300 };
+export const QUALITY_DPI: Record<ExportQuality, number> = { smallest: 100, standard: 150, high: 220, print: 300 };
 /** JPEG quality (0..1). Higher keeps text crisper at the cost of size. */
-export const QUALITY_JPEG: Record<ExportQuality, number> = { balanced: 0.85, high: 0.92 };
+export const QUALITY_JPEG: Record<ExportQuality, number> = { smallest: 0.75, standard: 0.85, high: 0.9, print: 0.92 };
+
+/** A photo that stays a photo: as big as it was, or at most this many pixels on its longer side. */
+export type PhotoSize = 'full' | 'medium' | 'small';
+export const PHOTO_LONGEST: Record<PhotoSize, number> = { full: Infinity, medium: 2048, small: 1024 };
 
 /** What comes back. Photos can come back as photos; everything else is a PDF. */
 export type OutputFormat = 'pdf' | 'jpg' | 'png';

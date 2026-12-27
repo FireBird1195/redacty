@@ -14,6 +14,8 @@ export interface Source {
    * no browser can write HEIC, Safari can't write WebP, and JPG opens anywhere.
    */
   photo?: 'jpg' | 'png';
+  /** Its size in pixels, the right way up. */
+  pixels?: { width: number; height: number };
 }
 
 const why = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -36,7 +38,8 @@ export async function readSource(file: File, signal: AbortSignal): Promise<Sourc
   if (isImageKind(kind)) {
     const { imageToPdf } = await import('../pdf/fromImages');
     try {
-      return { bytes: await imageToPdf(bytes, kind, signal), convertedFrom: 'photo', photo: kind === 'png' ? 'png' : 'jpg' };
+      const { pdf, pixels } = await imageToPdf(bytes, kind, signal);
+      return { bytes: pdf, convertedFrom: 'photo', photo: kind === 'png' ? 'png' : 'jpg', pixels };
     } catch (err) {
       if (err instanceof LoadError && err.kind === 'cancelled') throw err;
       throw new LoadError('image-unreadable', why(err));

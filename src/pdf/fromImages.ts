@@ -85,12 +85,13 @@ function toJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   );
 }
 
-/** Makes a PDF with one page: the picture. */
-export async function imageToPdf(bytes: Uint8Array, kind: FileKind, signal?: AbortSignal): Promise<Uint8Array> {
+/** Makes a PDF with one page: the picture. Also says how many pixels the picture has, the right way up. */
+export async function imageToPdf(bytes: Uint8Array, kind: FileKind, signal?: AbortSignal): Promise<{ pdf: Uint8Array; pixels: { width: number; height: number } }> {
   const { PDFDocument } = await import('@cantoo/pdf-lib');
   const pdf = await PDFDocument.create({ updateMetadata: false });
   if (signal?.aborted) throw new LoadError('cancelled');
   const img = await decodePhoto(bytes, kind);
+  const pixels = { width: img.width, height: img.height };
   try {
     const k = Math.min(1, MAX_PIXELS_LONG / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas');
@@ -115,5 +116,5 @@ export async function imageToPdf(bytes: Uint8Array, kind: FileKind, signal?: Abo
   } finally {
     img.close();
   }
-  return pdf.save({ useObjectStreams: false });
+  return { pdf: await pdf.save({ useObjectStreams: false }), pixels };
 }

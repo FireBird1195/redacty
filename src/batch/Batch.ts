@@ -184,7 +184,7 @@ export class Batch {
       if (source.convertedFrom) {
         ({ convertedFrom, photo } = source);
         this.converted.set(file.id, new Blob([bytes as BlobPart]));
-        this.patch(file.id, { convertedFrom, photo });
+        this.patch(file.id, { convertedFrom, photo, pixels: source.pixels });
       }
     }
     const options = { fileName: convertedFrom && !photo ? pdfNameFor(file.name) : file.name, signal, fingerprint: rememberEnabled() };

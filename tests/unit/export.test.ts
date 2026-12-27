@@ -62,18 +62,18 @@ describe('whole-document memory ceiling', () => {
     expect(exportBudgetBytes({ phone: false })).toBe(400 * MB);
   });
   it('stops the export on the page that passes the budget, with advice', () => {
-    const spend = memoryBudget(100 * MB, 10, 'high');
+    const spend = memoryBudget(100 * MB, 10, 'print');
     spend(40 * MB, 0);
     spend(40 * MB, 1);
-    expect(() => spend(40 * MB, 2)).toThrow(/too big to export on this device.*100 MB by page 3 of 10.*Try Standard quality/);
+    expect(() => spend(40 * MB, 2)).toThrow(/too big to export on this device.*100 MB by page 3 of 10.*Try a lower quality/);
     try {
-      memoryBudget(1, 1, 'balanced')(2, 0);
+      memoryBudget(1, 1, 'standard')(2, 0);
     } catch (err) {
       expect((err as { kind: string }).kind).toBe('too-large');
     }
   });
   it('lets an export that fits run to the end', () => {
-    const spend = memoryBudget(100 * MB, 3, 'balanced');
+    const spend = memoryBudget(100 * MB, 3, 'standard');
     expect(() => [0, 1, 2].forEach((i) => spend(33 * MB, i))).not.toThrow();
   });
 });

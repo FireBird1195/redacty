@@ -51,7 +51,7 @@ export function memoryBudget(budget: number, pageCount: number, quality: ExportQ
     if (used <= budget) return;
     const mb = Math.round(budget / (1024 * 1024));
     throw new ExportError(
-      `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${pageIndex + 1} of ${pageCount}). ${quality === 'high' ? 'Try Standard quality, or ' : 'Try '}leaving some pages out and exporting in parts.`,
+      `This document is too big to export on this device in one go (the images pass ${mb} MB by page ${pageIndex + 1} of ${pageCount}). ${quality === 'smallest' ? 'Try ' : 'Try a lower quality, or '}leaving some pages out and exporting in parts.`,
       'too-large',
     );
   };

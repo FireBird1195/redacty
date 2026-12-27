@@ -198,6 +198,8 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | 10.12 | Pick 2 photos of a card, then Export | No question on opening. Both on one A4 page, front above back. Page size, direction and number per page change the preview at once. Drag a photo, or tap it, to move it or leave it out |
 | 10.13 | Pick a PDF, a Word file and a photo > Export > One PDF | One PDF with every page, each its own size unless you pick a paper |
 | 10.14 | Page size, on a computer and on a phone | Name on the left, dimensions on the right, a line underneath, a tick on the chosen one. Arrow keys, typing "us", Enter and Escape work. On a phone it's a sheet from the bottom |
+| 10.15 | More options: pages "1-3, 5", 6 on each page, margins, Actual size, Greyscale | The preview follows each one at once. A range or custom size that can't be used says why, and Export waits |
+| 10.16 | One JPG > Photo size | Full, medium and small, each with its pixels. Small photos only offer what makes them smaller |
 
 ## 11. Known limits (not bugs)
 

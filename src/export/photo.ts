@@ -10,7 +10,7 @@ import { sniffKind } from '../pdf/sniff';
 import type { Rotation } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
 import { FORMATS, type ExportProgress, type ExportResult, type VerificationCheck, type VerificationResult } from '../types/export';
-import { burnRedactions, mostlyBlack } from './burn';
+import { burnRedactions, makeGrey, mostlyBlack } from './burn';
 import { confirmBurned, ExportError, MAX_EXPORT_PIXELS } from './exportPipeline';
 import { tidyFileName } from './outputName';
 import { extraParts, onlyPicture, type PictureFormat } from './pictureBytes';
@@ -20,6 +20,7 @@ export interface PhotoToRedact {
   file: File;
   boxes: NormalizedRect[];
   rotation: Rotation;
+  grey?: boolean;
 }
 
 /** Close to what a phone camera saves, and the same as the "Print" PDF. */
@@ -60,7 +61,8 @@ export async function drawRedacted(
     const [w, h] = sideways ? [img.height, img.width] : [img.width, img.height];
     const most = room(w / h);
     const limit = Math.sqrt(MAX_EXPORT_PIXELS / (w * h));
-    const scale = Math.min(1, limit, most ? Math.max(most.width / w, most.height / h) : 1);
+    const asked = Math.min(1, most ? Math.max(most.width / w, most.height / h) : 1);
+    const scale = Math.min(limit, asked);
     canvas.width = Math.max(1, Math.floor(w * scale));
     canvas.height = Math.max(1, Math.floor(h * scale));
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -77,11 +79,13 @@ export async function drawRedacted(
     ctx.drawImage(img.source, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
 
+    if (photo.grey) makeGrey(ctx);
+
     const page = { index: 0, widthPt: dw, heightPt: dh, rotation: photo.rotation };
     const pixelRects = photo.boxes.map((r) => toCanvasPixels(r, page, 1));
     burnRedactions(ctx, pixelRects);
     confirmBurned(ctx, pixelRects, name);
-    return { canvas, pixelRects, shrunk: limit < 1 };
+    return { canvas, pixelRects, shrunk: limit < asked };
   } catch (err) {
     freeCanvas(canvas);
     throw err;
@@ -103,22 +107,34 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, format: PictureFor
   return onlyPicture(new Uint8Array(await blob.arrayBuffer()), format);
 }
 
+/** The room a photo of this shape has when its longer side is limited. */
+const within = (longest = Infinity, aspect: number) =>
+  Number.isFinite(longest) ? { width: longest * Math.min(1, aspect), height: longest * Math.min(1, 1 / aspect) } : null;
+
+/** The size a photo comes out at, in pixels. */
+export function photoPixels(size: { width: number; height: number }, longest = Infinity): { width: number; height: number } {
+  const scale = Math.min(1, Math.sqrt(MAX_EXPORT_PIXELS / (size.width * size.height)), longest / Math.max(size.width, size.height));
+  return { width: Math.max(1, Math.floor(size.width * scale)), height: Math.max(1, Math.floor(size.height * scale)) };
+}
+
 export interface PhotoExportOptions {
   photo: PhotoToRedact;
   format: PictureFormat;
+  /** Most pixels on the longer side. */
+  longest?: number;
   outputName?: string;
   signal?: AbortSignal;
   onProgress?: (p: ExportProgress) => void;
 }
 
-/** One photo in, one redacted photo out, at the photo's own size. Like the PDF export, it never hands over an unchecked file. */
+/** One photo in, one redacted photo out, at the photo's own size unless asked for less. Like the PDF export, it never hands over an unchecked file. */
 export async function exportRedactedPhoto(o: PhotoExportOptions): Promise<ExportResult> {
   const step = (phase: ExportProgress['phase'], done: number) => {
     stopIfCancelled(o.signal);
     o.onProgress?.({ phase, done, total: 1 });
   };
   step('rendering', 0);
-  const { canvas, pixelRects, shrunk } = await drawRedacted(o.photo, 'This photo', () => null, o.signal);
+  const { canvas, pixelRects, shrunk } = await drawRedacted(o.photo, 'This photo', (aspect) => within(o.longest, aspect), o.signal);
   const { width, height } = canvas;
   let bytes: Uint8Array;
   try {
