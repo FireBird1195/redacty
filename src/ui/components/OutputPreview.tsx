@@ -9,6 +9,7 @@ import { Icon } from '../Icon';
 import type { VerificationCheck } from '../../types/export';
 import { ShareBar } from './ShareBar';
 import { useFocusTrap } from '../useFocusTrap';
+import { Backdrop } from './Backdrop';
 import { Wordmark } from '../brand/Wordmark';
 
 interface Props {
@@ -237,11 +238,12 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
       </div>
       <div className="flex min-h-0 flex-1 flex-col ed:flex-row">
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
+        {reportOpen && <Backdrop onClose={() => setReportOpen(false)} className="z-50" />}
         <section
           aria-labelledby="report-title"
           className={[
             'overflow-y-auto bg-manila ed:relative ed:block ed:w-[400px] ed:shrink-0 ed:border-r ed:border-manila-edge ed:px-6 ed:py-6',
-            reportOpen ? 'fade-in fixed inset-0 z-50 block px-4 pb-6' : 'hidden',
+            reportOpen ? 'slide-up fixed inset-x-0 bottom-0 z-50 block px-4 pb-6 max-ed:top-14 max-ed:rounded-t-xl max-ed:short:top-9' : 'hidden',
           ].join(' ')}
           data-testid="verification"
         >

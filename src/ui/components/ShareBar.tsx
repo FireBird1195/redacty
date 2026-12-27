@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import { openingExternalApp } from '../../lib/leaveGuard';
+import { Backdrop } from './Backdrop';
 
 type App = 'whatsapp' | 'gmail' | 'email';
 
@@ -119,16 +120,17 @@ export function ShareBar({ file, onSave, onHint: setHint }: Props) {
       >
         <Icon name="share" className="size-5" />
       </button>
+      {open && <Backdrop onClose={() => setOpen(false)} className="z-40" />}
       {open && (
         <div
           role="group"
           aria-labelledby="share-title"
-          className="fade-in absolute top-full left-1/2 z-50 mt-2 w-max -translate-x-1/2 rounded-xl bg-night p-3 shadow-[0_18px_48px_rgb(0_0_0/0.55)] ring-1 ring-chalk/20"
+          className="fade-in absolute top-full left-1/2 z-50 mt-2 w-max -translate-x-1/2 rounded-xl bg-night p-3 max-ed:-right-11 max-ed:left-auto max-ed:translate-x-0 shadow-[0_18px_48px_rgb(0_0_0/0.55)] ring-1 ring-chalk/20"
         >
           <h3 id="share-title" className="tw-label text-ink-2">
             Send it
           </h3>
-          <ul className="mt-2 flex gap-x-4">
+          <ul className="mt-2 flex gap-x-4 max-ed:gap-x-1">
             <li>
               <Tile label="WhatsApp" onClick={() => openApp('whatsapp')} mark={<Mark app="whatsapp" className="size-12" />} />
             </li>

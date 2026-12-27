@@ -22,6 +22,7 @@ import { Segments } from '../components/Segments';
 import { calm } from '../calm';
 import { Icon } from '../Icon';
 import { btn, field, fieldLabel, link, notice } from '../kit';
+import { BEHIND } from '../components/Backdrop';
 import { useFocusTrap } from '../useFocusTrap';
 import { AllSaved } from './AllSaved';
 import { AddTile, FileTiles, PdfPages } from './ExportPages';
@@ -736,19 +737,25 @@ function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'f
   );
 }
 
-/** A sheet of paper over the desk. Phones get the whole screen while there are choices to make. */
+/** A sheet of paper over the desk. On phones it leaves a strip of the page above it, to tap to get back. */
 function Shell({ title, small = false, passed = false, onClose, children }: { title: string; small?: boolean; passed?: boolean; onClose?: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLDivElement>(null);
   useFocusTrap(box, { onEscape: onClose, initial: start });
   return (
-    <div className={`fixed inset-0 z-40 flex justify-center bg-night/80 sm:items-center sm:p-4 ${small ? 'items-end' : ''}`} role="presentation" data-testid="export-screen">
+    <div
+      className={`fade-in fixed inset-0 z-40 flex items-end justify-center bg-night/80 sm:items-center sm:p-4 ${BEHIND}`}
+      role="presentation"
+      data-testid="export-screen"
+      // Phones: a tap outside closes it, like every other window. The choices made so far are kept.
+      onClick={(e) => e.target === e.currentTarget && window.innerWidth < 1024 && onClose?.()}
+    >
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-title"
-        className={`sheet-in flex w-full flex-col border-t-[6px] bg-paper shadow-[0_24px_60px_rgb(0_0_0/0.5)] ${passed ? 'border-teal' : 'border-manila'} ${small ? 'max-h-[94dvh] max-w-md overflow-y-auto' : 'max-w-5xl max-sm:h-dvh sm:h-[min(760px,94dvh)]'}`}
+        className={`sheet-in flex w-full flex-col border-t-[6px] bg-paper shadow-[0_24px_60px_rgb(0_0_0/0.5)] ${passed ? 'border-teal' : 'border-manila'} ${small ? 'max-h-[94dvh] max-w-md overflow-y-auto' : 'max-w-5xl max-sm:h-[calc(100dvh-3.5rem)] sm:h-[min(760px,94dvh)] short:w-[calc(100%-6rem)]'}`}
       >
         <div ref={start} tabIndex={-1} className={`flex shrink-0 items-center justify-between gap-3 px-5 outline-none md:px-6 ${small ? 'pt-5 pb-2' : 'h-15 border-b border-rule'}`}>
           <h2 id="export-title" className="text-[22px] leading-tight font-bold tracking-[-0.012em]">

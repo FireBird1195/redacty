@@ -45,6 +45,7 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 | 6d | Scroll past the last page | A "Next file" card with its name. The last file has none |
 | 6e | Tap "3 files" at the left of the strip, then press the phone's Back button | The full list slides up; Back puts it away and stays in Redacty |
 | 6f | With several files open, tap the download icon and switch between "All 3 files" and "Only the open file" | The side in use is filled and ticked, and the pages below match it |
+| 6g | Open any window (the file list, Review, Export, a dropdown, the zoom sizes) and tap outside it | The page behind is a little darker; the tap closes the window and does nothing else. Export remembers your choices |
 | 7 | Tap the gold download icon, then "Export" | Three steps tick off, then "Ready to share" |
 | 8 | Nothing to tap: the file saves itself. Scroll down the pages; tap the 6/6 shield, then the share icon | The file is in Downloads; the pages scroll down; the report opens full screen; share opens the phone's share menu |
 | 9 | Open a scan (Adobe Scan or a photo PDF of a fake document) | "Reading text in images" progress, then suggestions marked "read from an image" |

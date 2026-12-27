@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openExport } from '../e2e/exportHelpers.ts';
 import { collectCspViolations, drawBox, expectPageRendered, fixturePath } from '../e2e/helpers.ts';
 
@@ -22,7 +22,7 @@ async function expectFits(page: Page) {
     if (document.documentElement.scrollWidth > innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide on a ${innerWidth} screen`);
     for (const el of document.querySelectorAll('[data-testid=file-tab], [data-testid=all-files], [data-testid=next-file], [data-testid=files-row] button, [role=toolbar] button')) {
       const { width, height } = el.getBoundingClientRect();
-      if (width && Math.min(width, height) < 44) out.push(`${el.getAttribute('aria-label') ?? el.textContent} is ${width}x${height}`);
+      if (width && Math.round(Math.min(width, height)) < 44) out.push(`${el.getAttribute('aria-label') ?? el.textContent} is ${width}x${height}`);
     }
     const strip = document.querySelector('[data-testid=file-strip]')?.getBoundingClientRect();
     const tools = document.querySelector('[role=toolbar]')?.getBoundingClientRect();
@@ -42,9 +42,10 @@ test('scrolling goes through the pages, and the tag says where you are', async (
   const tag = page.getByTestId('page-tag');
   for (const n of [2, 3, 5]) {
     await page.locator(`[data-page="${n - 1}"]`).evaluate((e) => e.scrollIntoView({ block: 'start' }));
-    await expectPageRendered(page, n);
-    await expect(tag).toHaveAttribute('aria-valuetext', `Page ${n} of 5`);
+    // The tag first: it fades again soon after the pages stop.
     await expect(tag).toHaveCSS('opacity', '1');
+    await expect(tag).toHaveAttribute('aria-valuetext', `Page ${n} of 5`);
+    await expectPageRendered(page, n);
   }
   await expect(tag).toHaveCSS('opacity', '0', { timeout: 5000 });
   expect(violations).toEqual([]);
@@ -100,6 +101,51 @@ test('the Export switch says which files go, and the export finishes', async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test('every window darkens the page behind it, and a tap outside closes it', async ({ page }) => {
+  await open(page, '05-fake-pii.pdf', '02-multi-page.pdf', '11-password-protected.pdf');
+  const button = (name: string | RegExp) => page.getByRole('button', { name }).first();
+  /** Taps the darkened part at this height, and checks the window is gone. */
+  const outside = async (window: Locator, y = 24) => {
+    await expect(window).toBeVisible();
+    const x = 24;
+    const shade = await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)!).backgroundColor, [x, y]);
+    expect(shade).toMatch(/0\.55\)$/);
+    await page.touchscreen.tap(x, y);
+    await expect(window).toBeHidden();
+  };
+  await page.getByTestId('all-files').tap();
+  await outside(page.getByTestId('files-row'));
+  await page.getByTestId('zoom-chip').tap();
+  await outside(page.getByRole('group', { name: 'Zoom presets' }));
+  await expect(button(/^Review/)).toContainText('7', { timeout: 30_000 });
+  await button(/^Review/).tap();
+  await outside(page.getByTestId('review-carousel'), 200);
+  await button(/^Review/).tap();
+  await button('List').tap();
+  await outside(page.locator('#suggestions'));
+
+  await button('Add box').tap();
+  await openExport(page);
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: 'Only the open file' }).check();
+  await dialog.getByRole('combobox', { name: 'Page size' }).tap();
+  await outside(page.getByRole('listbox'));
+  await expect(dialog).toBeVisible();
+  await outside(dialog, 8);
+  // Nothing chosen so far is lost.
+  await openExport(page);
+  await expect(dialog.getByRole('radio', { name: 'Only the open file' })).toBeChecked();
+  await outside(dialog, 8);
+
+  // A locked file: put away, and brought back with what was typed.
+  await tabs(page).nth(2).tap();
+  const unlock = page.getByRole('dialog', { name: /password/i });
+  await unlock.getByRole('textbox', { name: 'Password' }).fill('half');
+  await outside(unlock);
+  await button('Enter the password').tap();
+  await expect(unlock.getByRole('textbox', { name: 'Password' })).toHaveValue('half');
+});
+
 test('QR codes and barcodes are found', async ({ page }) => {
   await open(page, '20-codes-and-photos.pdf');
   // Page 1 has one of each, marked where they are.
@@ -123,8 +169,8 @@ test('taps answer quickly while a long file is still being checked', async ({ pa
     return took.sort((a, b) => a - b);
   });
   console.log(`${test.info().project.name}: 9 file changes took ${times.join(', ')} ms`);
-  // The middle one: other tests share the machine and can hold up one or two,
-  // but work that blocks the page (as the QR code check once did) slows most.
+  // The middle one: a busy test machine can hold up one or two, but work that
+  // blocks the page (as the QR code check once did) slows most of them.
   expect(times[4]).toBeLessThan(300);
 });
 

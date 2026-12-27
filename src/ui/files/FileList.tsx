@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Icon } from '../Icon';
+import { Backdrop } from '../components/Backdrop';
 import { btn } from '../kit';
 import { useBackToClose } from '../useBackToClose';
 import { useFocusTrap } from '../useFocusTrap';
@@ -12,7 +13,7 @@ export function FileList({ count, onAdd, onClose, children }: { count: number; o
   useBackToClose(onClose);
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end ed:hidden">
-      <div data-testid="files-backdrop" onClick={onClose} className="fade-in absolute inset-0 bg-night/60" />
+      <Backdrop onClose={onClose} className="" />
       <section
         ref={box}
         role="dialog"

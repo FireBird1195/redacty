@@ -5,6 +5,7 @@ import type { BatchState } from '../../batch/types';
 import { LONGEST_NAME } from '../../layouts/store';
 import type { Layout } from '../../layouts/types';
 import { Icon } from '../Icon';
+import { Backdrop } from '../components/Backdrop';
 import { btn, link } from '../kit';
 
 interface Props {
@@ -94,6 +95,8 @@ function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HT
   }, [anchor]);
   if (!place) return null;
   return createPortal(
+    <>
+    <Backdrop onClose={onClose} className="z-24" />
     <section
       aria-label={label}
       data-testid="layouts-note"
@@ -108,7 +111,8 @@ function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HT
     >
       <span aria-hidden style={place.tip} className={`absolute size-3.5 rotate-45 ${place.above ? '-bottom-1.5 bg-paper' : '-top-3 bg-gold'}`} />
       {children}
-    </section>,
+    </section>
+    </>,
     document.body,
   );
 }

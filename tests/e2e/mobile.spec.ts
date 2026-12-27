@@ -197,6 +197,40 @@ test('on a phone, Review goes through suggestions one at a time, showing each on
   await expect(page.getByTestId('suggestions-panel')).toBeVisible();
 });
 
+test('on a phone, the pages darken during Review except the suggestion shown; they still scroll, and a tap ends it', async ({ page }) => {
+  // Small enough that the page doesn't fit above the card.
+  await page.setViewportSize({ width: 360, height: 560 });
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const review = page.getByRole('button', { name: /^Review/ }).first();
+  await expect(review).toContainText('7', { timeout: 30_000 });
+  await review.tap();
+  const carousel = page.getByTestId('review-carousel');
+  await expect(carousel).toBeVisible();
+  const shade = page.getByTestId('review-shade');
+  await expect(shade).toHaveCSS('clip-path', /polygon/);
+  // A swipe on the darkened page scrolls it and draws nothing.
+  const scroller = page.getByTestId('page-scroller');
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
+  await touch('touchStart', 300);
+  for (let y = 290; y >= 230; y -= 10) await touch('touchMove', y);
+  await touch('touchEnd');
+  await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(before);
+  await expect(carousel).toBeVisible();
+  await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
+  // The suggestion in the clear part can still be tapped to black it out.
+  await page.locator('.is-target').first().tap();
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+  await expect(page.getByTestId('review-count')).toHaveText('1 of 6');
+  // Anywhere else ends the review, and does nothing more.
+  await page.touchscreen.tap(30, 300);
+  await expect(carousel).toBeHidden();
+  await expect(shade).toHaveCount(0);
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+});
+
 test('on a phone, Share hands the redacted PDF to the phone share menu', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { shared: { name: string; type: string; size: number; head: string }[] };
@@ -449,7 +483,7 @@ test("on a phone, Back puts the file list away instead of leaving, and so do the
   await list.getByRole('button', { name: 'Close files' }).tap();
   await expect(list).toBeHidden();
   await open();
-  await page.getByTestId('files-backdrop').tap({ position: { x: 100, y: 40 } });
+  await page.getByTestId('backdrop').tap({ position: { x: 100, y: 40 } });
   await expect(list).toBeHidden();
   await expect(page.getByTestId('box-count')).toHaveText('1 box');
   // Nothing extra is left in the history.

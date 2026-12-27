@@ -33,6 +33,8 @@ import { RememberSetting } from './RememberSetting';
 import { loadWork, purgeExpired, saveWork, type SavedWork } from '../../state/rememberBoxes';
 import { Thumbnails } from './Thumbnails';
 import { ReviewCarousel } from './ReviewCarousel';
+import { ReviewShade } from './ReviewShade';
+import { Backdrop } from './Backdrop';
 import { gesture } from '../gesture';
 import { ConfirmDialog } from './ConfirmDialog';
 import { btn } from '../kit';
@@ -209,6 +211,11 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
       const el = document.querySelector(`[data-candidate-id="${CSS.escape(c.id)}"], [data-detection-id="${CSS.escape(c.id)}"]`);
       el?.scrollIntoView({ block: 'center', inline: 'center' });
     });
+  }
+
+  function endReview() {
+    setHighlightId(null);
+    setSheet(null);
   }
 
   const toolStrip = useScrollHint();
@@ -668,7 +675,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           }}
         >
           {columnWidth > 0 && (
-            <div ref={column} className={`flex w-max min-w-full flex-col overflow-x-clip items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
+            <div ref={column} className={`relative flex w-max min-w-full flex-col overflow-x-clip items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
               {savedWork && (
                 <div
                   role="region"
@@ -770,6 +777,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                 );
               })}
               {files?.next && <div className="ed:hidden" style={{ width: columnWidth }}>{files.next}</div>}
+              {sheet === 'review' && <ReviewShade column={column} current={pendingCount > 0 ? highlightId : null} onClose={endReview} />}
             </div>
           )}
         </div>
@@ -777,14 +785,15 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         {files?.stage}
         </div>
 
-        {/* Review: a side column on larger screens, full screen on phones. */}
+        {/* Review: a side column on larger screens, a sheet on phones. */}
+        {sheet === 'findings' && <Backdrop onClose={() => setSheet(null)} />}
         <aside
           id="suggestions"
           aria-label="Suggested redactions"
           className={[
             'flex-col border-rule bg-paper ed:static ed:flex ed:shrink-0 ed:border-l',
             reviewOpen ? 'ed:w-[380px]' : FOLDED,
-            sheet === 'findings' ? 'slide-up fixed inset-0 z-30 flex' : 'hidden',
+            sheet === 'findings' ? 'slide-up fixed inset-x-0 top-14 bottom-0 z-30 flex overflow-hidden max-ed:rounded-t-xl max-ed:short:top-9' : 'hidden',
           ].join(' ')}
         >
           <SheetHeader title="Review" onClose={() => setSheet(null)} />
@@ -832,10 +841,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             setHighlightId(null);
             setSheet('findings');
           }}
-          onClose={() => {
-            setHighlightId(null);
-            setSheet(null);
-          }}
+          onClose={endReview}
         />
       )}
       {confirmClear && (
@@ -959,6 +965,7 @@ function ZoomChip({ zoom, onZoom, onIn, onOut }: { zoom: number; onZoom: (zoom: 
           <Icon name="zoomIn" className="size-[18px]" />
         </button>
       </div>
+      {open && <Backdrop onClose={() => setOpen(false)} className="-z-1" />}
       {open && (
         <div role="group" aria-label="Zoom presets" className="fade-in flex flex-col overflow-hidden rounded-lg bg-paper shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
           {presets.map((p) => (

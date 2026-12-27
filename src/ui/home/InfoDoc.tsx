@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { useFocusTrap } from '../useFocusTrap';
+import { Backdrop } from '../components/Backdrop';
 import { BRAND, contactHref } from '../../brand';
 import { Tag } from './caseKit';
 import { Icon } from '../Icon';
@@ -16,7 +17,9 @@ export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose:
 
   const title = doc === 'policy' ? 'Privacy policy' : 'Credits';
   return (
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="info-doc">
+    <>
+      <Backdrop onClose={onClose} className="z-50" />
+    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="info-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-night max-ed:top-14 max-ed:rounded-t-xl max-ed:short:top-9" data-testid="info-doc">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
           <div className="flex items-start justify-between gap-4">
@@ -40,6 +43,7 @@ export function InfoDoc({ doc, onClose }: { doc: 'policy' | 'licences'; onClose:
         </div>
       </div>
     </div>
+    </>
   );
 }
 

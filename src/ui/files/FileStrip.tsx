@@ -40,7 +40,7 @@ export function FileStrip({ batch, state, onGo, listOpen, onList }: Props) {
     <nav
       aria-label="Files"
       data-testid="file-strip"
-      className="ed-dark flex h-15 shrink-0 items-stretch border-t border-black/40 bg-night max-ed:order-2 short:h-12 ed:hidden group-has-[[data-review]]/desk:hidden"
+      className="ed-dark flex h-15 shrink-0 items-stretch border-t border-black/40 bg-night max-ed:order-2 short:h-12 ed:hidden group-has-[[data-review]]/desk:hidden group-has-[[data-over-page]]/desk:relative group-has-[[data-over-page]]/desk:z-21"
     >
       <button
         type="button"

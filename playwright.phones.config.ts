@@ -11,6 +11,8 @@ export default defineConfig({
   ...base,
   testDir: 'tests/phones',
   timeout: 90_000,
+  // One at a time: side by side they slow each other down, and one test times taps.
+  workers: 1,
   // CHROME_PATH (see the main settings) is for Chromium only.
   use: { ...base.use, launchOptions: {} },
   projects: [

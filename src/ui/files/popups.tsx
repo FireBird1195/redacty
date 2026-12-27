@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { MAX_FILES } from '../../lib/limits';
 import { describeLoadError } from '../../pdf/loadErrors';
 import type { LoadErrorKind } from '../../types/pdf';
+import { Backdrop, BEHIND } from '../components/Backdrop';
 import { btn } from '../kit';
 import { useFocusTrap } from '../useFocusTrap';
 import { BlankPage } from './FilePreviews';
@@ -18,7 +19,7 @@ function Modal({ label, onClose, children }: { label: string; onClose: () => voi
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, { onEscape: onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/80 sm:items-center sm:p-4" role="presentation" onClick={onClose}>
+    <div className={`fixed inset-0 z-50 flex items-end justify-center bg-night/80 sm:items-center sm:p-4 ${BEHIND}`} role="presentation" onClick={onClose}>
       <div
         ref={box}
         role="dialog"
@@ -90,15 +91,26 @@ export function RedactAllChoice({ count, onAll, onOne, onClose }: { count: numbe
 /**
  * Over the page of the file it's about. Not modal: with several files, the
  * previews and the arrows still work, so one locked file never blocks the rest.
+ * (The strip of files is at z-21: over the darkening, under the popup.)
+ * Phones: a tap outside puts it away, and a button in its place brings it back
+ * as it was, so a stray tap never loses a half-typed password.
  */
-function OverPage({ label, alert = false, tone = 'manila', shake, children }: { label: string; alert?: boolean; tone?: 'manila' | 'stamp'; shake?: number; children: ReactNode }) {
+function OverPage({ label, back, alert = false, tone = 'manila', shake, children }: { label: string; /** On the button that brings it back. */ back: string; alert?: boolean; tone?: 'manila' | 'stamp'; shake?: number; children: ReactNode }) {
+  const [away, setAway] = useState(false);
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
+    <div data-over-page className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-y-auto p-4">
+      {away ? (
+        <button type="button" onClick={() => setAway(false)} className={`${btn.gold} fade-in pointer-events-auto z-22 h-12 shadow-[0_8px_24px_rgb(0_0_0/0.4)]`}>
+          {back}
+        </button>
+      ) : (
+        <Backdrop onClose={() => setAway(true)} className="pointer-events-auto z-20" />
+      )}
       <div
         role={alert ? 'alertdialog' : 'dialog'}
         aria-labelledby={label}
         aria-describedby={`${label}-more`}
-        className={`${sheet} pointer-events-auto max-w-md ${tone === 'stamp' ? 'border-stamp' : 'border-manila'}`}
+        className={`${sheet} ${away ? 'hidden' : 'relative z-22'} pointer-events-auto max-w-md ${tone === 'stamp' ? 'border-stamp' : 'border-manila'}`}
       >
         {/* A new key restarts the shake for each wrong try. */}
         <div key={shake} className={shake ? 'shake' : ''}>
@@ -128,7 +140,7 @@ export function UnlockPopup({ fileName, wrongTries, several, onSubmit, onSkip }:
     input.current?.select();
   }, [wrongTries]);
   return (
-    <OverPage label="unlock-title" shake={wrongTries}>
+    <OverPage label="unlock-title" back="Enter the password" shake={wrongTries}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -187,7 +199,7 @@ export function ProblemPopup({ kind, fileName, onNext, onRemove, onChoose }: Pro
   const main = useRef<HTMLButtonElement>(null);
   useEffect(() => main.current?.focus({ preventScroll: true }), []);
   return (
-    <OverPage label="problem-title" alert tone="stamp">
+    <OverPage label="problem-title" back="What’s wrong with this file?" alert tone="stamp">
       <div className="flex items-start gap-4">
         <TornPage />
         <div role="alert" className="min-w-0 flex-1">
