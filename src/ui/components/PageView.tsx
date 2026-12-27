@@ -15,6 +15,8 @@ interface Props {
   scrollRoot: RefObject<HTMLDivElement | null>;
   /** Overlay drawn on top of the page (the redaction layer). */
   children?: ReactNode;
+  /** A small picture of the page, already drawn: shown until the sharp one is ready, so opening a file never flashes white. */
+  picture?: string;
   /** Small preview in the thumbnails list: different test id and label, no loading text. */
   thumbnail?: boolean;
 }
@@ -33,7 +35,7 @@ const RERENDER_DELAY_MS = 120;
  *   The old canvas stays visible (stretched by CSS) during zoom, so there is
  *   no flash of blank page.
  */
-export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, children, thumbnail = false }: Props) {
+export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, children, picture, thumbnail = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [nearViewport, setNearViewport] = useState(false);
   const [renderStatus, setStatus] = useState<'idle' | 'rendering' | 'done' | 'error'>('idle');
@@ -115,7 +117,9 @@ export function PageView({ proxy, page, cssWidth, cssHeight, scale, scrollRoot, 
       className="relative overflow-hidden bg-white"
       style={{ width: cssWidth, height: cssHeight }}
     >
-      {status !== 'done' && !thumbnail && (
+      {status !== 'done' && status !== 'error' && picture ? (
+        <img src={picture} alt="" draggable={false} className="absolute inset-0 size-full" />
+      ) : status !== 'done' && !thumbnail && (
         <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-2">
           {status === 'error' ? `Page ${page.index + 1} could not be displayed` : `Loading page ${page.index + 1}…`}
         </div>

@@ -178,13 +178,13 @@ export function FileTiles({ batch, files, included, grey, nameOf, onTick, need, 
             <span className={`absolute inset-0 block overflow-hidden motion-safe:transition-opacity ${on ? '' : 'opacity-35'}`}>{f.info ? <Picture batch={batch} p={page} need={need} url={pictureOf(page)} /> : <BlankPage />}</span>
             {onTick && (
               <span aria-hidden className={`absolute top-2 left-2 flex size-6 items-center justify-center rounded-full ring-2 ${on ? 'bg-case-ink text-cream ring-white' : 'bg-white/80 text-transparent ring-case-ink/50'}`}>
-                <Icon name="check" className="size-4" />
+                {on && <Icon name="check" className="pop size-4" />}
               </span>
             )}
           </span>
         );
         return (
-          <li key={f.id} className={TILE} data-testid="export-file">
+          <li key={f.id} className={TILE} data-testid="export-file" data-file={f.id}>
             {onTick ? (
               <label className="relative mx-auto block cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-chalk">
                 <input type="checkbox" checked={on} onChange={(e) => onTick(f, e.target.checked)} aria-label={`File ${f.number}, ${f.name}`} className="absolute inset-0 z-10 size-full cursor-pointer appearance-none outline-none" />

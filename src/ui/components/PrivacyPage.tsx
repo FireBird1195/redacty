@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useFocusTrap } from '../useFocusTrap';
+import { Backdrop } from './Backdrop';
 import { Tag } from '../home/caseKit';
 import { BRAND } from '../../brand';
 import { Icon } from '../Icon';
@@ -15,7 +16,9 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
   useFocusTrap(root, { onEscape: onClose, initial: closeBtn });
 
   return (
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto bg-night" data-testid="privacy-page">
+    <>
+      <Backdrop onClose={onClose} className="z-50" />
+    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="privacy-title" className="on-dark fade-in fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-night max-ed:top-14 max-ed:rounded-t-xl max-ed:short:top-9" data-testid="privacy-page">
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
        <div className="bg-cream px-6 py-8 text-[16px] leading-relaxed text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10 sm:py-10">
         <div className="mb-8 flex items-start justify-between gap-4">
@@ -108,6 +111,7 @@ export function PrivacyPage({ onClose }: { onClose: () => void }) {
        </div>
       </div>
     </div>
+    </>
   );
 }
 

@@ -7,8 +7,6 @@ import type { RedactionRect } from '../../types/redaction';
 import { PageView } from './PageView';
 
 const THUMB_WIDTH = 96;
-/** Smaller pages when they sit in a row (the phone page picker). */
-const ROW_THUMB_WIDTH = 56;
 
 interface Props {
   proxy: PDFDocumentProxy;
@@ -17,8 +15,6 @@ interface Props {
   removed: (page: number) => boolean;
   current: number;
   onGo: (page: number) => void;
-  /** Lay the pages out side by side, scrolling sideways. */
-  row?: boolean;
   /** Inside another list that scrolls (the previews panel), so no scrolling of its own. */
   inline?: boolean;
 }
@@ -28,15 +24,15 @@ interface Props {
  * you can see at a glance which pages are done; removed pages are faded.
  * Thumbnails render lazily like full pages, so 100 pages stay cheap.
  */
-export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = false, inline = false }: Props) {
+export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, inline = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} className={row ? 'relative h-full overflow-x-auto px-3 py-2' : inline ? 'relative py-1' : 'relative h-full overflow-y-auto p-3'} data-testid={row ? 'thumbnail-row' : 'thumbnails'}>
-      <ol className={row ? 'flex w-max flex-row items-end gap-2' : 'flex flex-col items-center gap-3'}>
+    <div ref={root} className={inline ? 'relative py-1' : 'relative h-full overflow-y-auto p-3'} data-testid="thumbnails">
+      <ol className="flex flex-col items-center gap-3">
         {pages.map((page) => {
           const size = displayedSizePt(page);
-          const scale = (row ? ROW_THUMB_WIDTH : THUMB_WIDTH) / size.width;
+          const scale = THUMB_WIDTH / size.width;
           const isRemoved = removed(page.index);
           const count = boxes.filter((b) => b.page === page.index).length;
           return (
@@ -77,7 +73,7 @@ export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, row = 
                 </div>
                 <span className={['mt-1 block', current === page.index ? 'font-semibold text-ink' : 'text-ink-2'].join(' ')}>
                   {page.index + 1}
-                  {isRemoved ? (row ? ' · out' : ' · removed') : ''}
+                  {isRemoved ? ' · removed' : ''}
                 </span>
               </button>
             </li>

@@ -4,6 +4,8 @@ import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { DetectionCandidate } from '../types/detection';
 import type { PageInfo, Rotation } from '../types/pdf';
 import type { NormalizedRect } from '../types/redaction';
+import type { Code, Pt } from './barcodeReader';
+import type { FromBarcodeWorker, ToBarcodeWorker } from './barcodeWorker';
 
 /**
  * Pages are read at about 288 DPI, then again at half that. In our tests
@@ -17,15 +19,6 @@ import type { NormalizedRect } from '../types/redaction';
 const BARCODE_SCALE = 4;
 const BARCODE_MAX_SIDE = 4096;
 
-/**
- * The reader turns the page by quarter turns itself, but a barcode tilted
- * by 15 to 45 degrees is read along the wrong lines and missed. Two extra
- * reads of the page turned by 30 and 60 degrees cover those. They look only
- * for bar codes and PDF417, the kinds that need it in our tests.
- */
-const TILTS = [30, 60];
-const TILTED_FORMATS = ['AllLinear', 'PDF417'] as const;
-
 /** 2D codes can hold a lot (an Aadhaar QR holds the whole card), so we name them apart. */
 const TWO_D = new Set(['QRCode', 'MicroQRCode', 'rMQRCode', 'DataMatrix', 'Aztec', 'PDF417', 'MaxiCode']);
 
@@ -33,11 +26,6 @@ export function describeFormat(format: string): string {
   if (format === 'QRCode' || format === 'MicroQRCode' || format === 'rMQRCode') return 'QR code';
   if (TWO_D.has(format)) return `2D code (${format})`;
   return `Barcode (${format})`;
-}
-
-export interface Pt {
-  x: number;
-  y: number;
 }
 
 /**
@@ -67,78 +55,59 @@ export function previewContent(text: string): string {
   return flat.length > 40 ? `${flat.slice(0, 40)}…` : flat;
 }
 
-type Reader = typeof import('zxing-wasm/reader');
-let readerPromise: Promise<Reader> | null = null;
-
-/**
- * Loads the barcode reader on first use. Its WebAssembly file is served from
- * our own site (public/barcode); the library's default is a CDN, which we
- * must never contact.
- */
-function getReader(): Promise<Reader> {
-  readerPromise ??= import('zxing-wasm/reader').then((mod) => {
-    mod.prepareZXingModule({
-      overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? new URL('barcode/zxing_reader.wasm', document.baseURI).href : prefix + path) },
-      fireImmediately: false,
-    });
-    return mod;
-  }).catch((err) => {
-    // Don't keep a failed download: the next file tries again (after a dropped connection, say).
-    readerPromise = null;
-    throw err;
-  });
-  return readerPromise;
-}
-
 /** Downloads and starts the reader early (small: about 1 MB), so it also works if the connection drops later. */
 export async function warmBarcodeReader(): Promise<void> {
-  await readWithRetry((r) => r.readBarcodes(new ImageData(1, 1), {}));
+  await readOffThread(whiteCanvas(1, 1));
 }
 
 /**
- * The reader's WebAssembly file is fetched on first use, and the library
- * remembers a failed fetch for good. So after a failure, throw that reader
- * away and try once more with a fresh one (a dropped connection shouldn't
- * break QR codes for the rest of the visit). If the second try fails too, the
- * page is reported as not checked.
+ * The reading happens on its own thread. On a phone one page takes a second
+ * or two, and on the page's own thread every tap in that time would wait.
+ * Older browsers that can't draw off the page's thread read on it instead.
  */
-async function readWithRetry<T>(read: (r: Reader) => Promise<T>): Promise<T> {
-  const attempt = async () => {
-    const reader = await getReader();
-    try {
-      return await read(reader);
-    } catch (err) {
-      reader.purgeZXingModule();
-      readerPromise = null;
-      throw err;
-    }
+let thread: Worker | null = null;
+let asked = 0;
+const waiting = new Map<number, { resolve: (codes: Code[]) => void; reject: (err: Error) => void }>();
+
+function getThread(): Worker {
+  if (thread) return thread;
+  const w = new Worker(new URL('./barcodeWorker.ts', import.meta.url), { type: 'module', name: 'barcode-reader' });
+  w.onmessage = ({ data }: MessageEvent<FromBarcodeWorker>) => {
+    const job = waiting.get(data.id);
+    waiting.delete(data.id);
+    if ('codes' in data) job?.resolve(data.codes);
+    else job?.reject(new Error(data.message));
   };
-  try {
-    return await attempt();
-  } catch {
-    return attempt();
-  }
+  // The thread didn't start or has died (a dropped connection, too little memory). The next read starts a new one.
+  w.onerror = () => {
+    w.terminate();
+    thread = null;
+    for (const job of waiting.values()) job.reject(new Error('The barcode reader stopped.'));
+    waiting.clear();
+  };
+  return (thread = w);
 }
 
-/** One read: where the code is (corners in the given image's pixels), and what it says. */
+/** Every code in the picture, some perhaps more than once (see mergeReads). */
+async function readOffThread(canvas: HTMLCanvasElement): Promise<Code[]> {
+  const base = document.baseURI;
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    const { readPicture } = await import('./barcodeReader');
+    return readPicture(canvas, base, whiteCanvas);
+  }
+  const picture = await createImageBitmap(canvas);
+  const id = ++asked;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve, reject });
+    getThread().postMessage({ id, picture, base } satisfies ToBarcodeWorker, [picture]);
+  });
+}
+
+/** One read: where the code is on the page, and what it says. */
 interface Found {
   format: string;
   text: string;
   rect: NormalizedRect;
-}
-
-type ReadOptions = Parameters<Reader['readBarcodes']>[1];
-
-async function readImage(canvas: HTMLCanvasElement, options: ReadOptions, unrotate: (p: Pt) => Pt, rotation: Rotation, origW: number, origH: number): Promise<Found[]> {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const results = await readWithRetry((r) => r.readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 32, ...options }));
-  return results
-    .filter((r) => r.isValid)
-    .map((r) => {
-      const { topLeft, topRight, bottomLeft, bottomRight } = r.position;
-      return { format: r.format, text: r.text, rect: cornersToRect([topLeft, topRight, bottomLeft, bottomRight].map(unrotate), origW, origH, rotation) };
-    });
 }
 
 function whiteCanvas(w: number, h: number): HTMLCanvasElement {
@@ -179,46 +148,12 @@ export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo):
   const [wPt, hPt] = sideways ? [page.heightPt, page.widthPt] : [page.widthPt, page.heightPt];
   const scale = Math.min(BARCODE_SCALE, BARCODE_MAX_SIDE / Math.max(wPt, hPt));
   const pdfPage = await doc.getPage(page.index + 1);
-  const canvases: HTMLCanvasElement[] = [];
-  const same = (p: Pt) => p;
+  const viewport = pdfPage.getViewport({ scale, rotation: page.rotation });
+  const canvas = whiteCanvas(Math.floor(viewport.width), Math.floor(viewport.height));
   try {
-    const viewport = pdfPage.getViewport({ scale, rotation: page.rotation });
-    const full = whiteCanvas(Math.floor(viewport.width), Math.floor(viewport.height));
-    canvases.push(full);
-    await pdfPage.render({ canvas: full, canvasContext: full.getContext('2d')!, viewport, annotationMode: RENDER_ANNOTATIONS }).promise;
-    const W = full.width;
-    const H = full.height;
-    const reads = await readImage(full, {}, same, page.rotation, W, H);
-
-    // The same page at half size, drawn smoothly.
-    const half = whiteCanvas(Math.max(1, Math.round(W / 2)), Math.max(1, Math.round(H / 2)));
-    canvases.push(half);
-    const hctx = half.getContext('2d')!;
-    hctx.imageSmoothingQuality = 'high';
-    hctx.drawImage(full, 0, 0, half.width, half.height);
-    const toFull = (p: Pt) => ({ x: (p.x * W) / half.width, y: (p.y * H) / half.height });
-    reads.push(...(await readImage(half, {}, toFull, page.rotation, W, H)));
-
-    // The half-size page turned by each tilt, read for bar codes only.
-    for (const deg of TILTS) {
-      const a = (deg * Math.PI) / 180;
-      const [c, s] = [Math.cos(a), Math.sin(a)];
-      const [w, h] = [half.width, half.height];
-      const tw = Math.ceil(w * c + h * s);
-      const th = Math.ceil(w * s + h * c);
-      const turned = whiteCanvas(tw, th);
-      canvases.push(turned);
-      const tctx = turned.getContext('2d')!;
-      tctx.translate(tw / 2, th / 2);
-      tctx.rotate(a);
-      tctx.drawImage(half, -w / 2, -h / 2);
-      // Back from the turned picture to the half-size page, then to full size.
-      const back = (p: Pt) => {
-        const [dx, dy] = [p.x - tw / 2, p.y - th / 2];
-        return toFull({ x: dx * c + dy * s + w / 2, y: -dx * s + dy * c + h / 2 });
-      };
-      reads.push(...(await readImage(turned, { formats: [...TILTED_FORMATS] }, back, page.rotation, W, H)));
-    }
+    await pdfPage.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport, annotationMode: RENDER_ANNOTATIONS }).promise;
+    const codes = await readOffThread(canvas);
+    const reads = codes.map(({ format, text, corners }) => ({ format, text, rect: cornersToRect(corners, canvas.width, canvas.height, page.rotation) }));
 
     return mergeReads(reads).map((r, k) => {
       const preview = previewContent(r.text);
@@ -232,10 +167,8 @@ export async function findBarcodesOnPage(doc: PDFDocumentProxy, page: PageInfo):
       };
     });
   } finally {
-    for (const cv of canvases) {
-      cv.width = 0;
-      cv.height = 0;
-    }
+    canvas.width = 0;
+    canvas.height = 0;
     pdfPage.cleanup();
   }
 }

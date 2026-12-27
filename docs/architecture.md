@@ -16,7 +16,7 @@ sequenceDiagram
   W-->>App: page sizes, rotation
   App->>W: text + positions, image areas (per page)
   App->>App: rules + checksums -> suggestions
-  App->>App: render each page, read QR/barcodes (zxing-wasm)
+  App->>App: render each page, read QR/barcodes (zxing-wasm, in a worker)
   U->>App: accept / ignore / draw / move boxes
   U->>App: Export
   loop each page

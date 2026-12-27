@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { btn } from '../kit';
 import { useFocusTrap } from '../useFocusTrap';
+import { BEHIND } from './Backdrop';
 
 interface Props {
   title: string;
@@ -20,7 +21,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
   useFocusTrap(box, { onEscape: onCancel, initial: keep });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/80 p-0 sm:items-center sm:p-4" role="presentation" onClick={onCancel}>
+    <div className={`fixed inset-0 z-50 flex items-end justify-center bg-night/80 p-0 sm:items-center sm:p-4 ${BEHIND}`} role="presentation" onClick={onCancel}>
       <div
         ref={box}
         role="alertdialog"
