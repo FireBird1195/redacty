@@ -377,6 +377,8 @@ test('on a phone, several files: every one is a tap away, the list has them all,
   await expect(note).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('sweep-note')).toBeHidden();
   await scan(page, 'The phone layout note', ['[data-testid=layouts-note]', '[role=toolbar]', '[data-testid=file-strip]']);
+  // It leaves the other files in reach.
+  await expect.poll(async () => (await note.boundingBox())!.y + (await note.boundingBox())!.height).toBeLessThanOrEqual((await page.getByTestId('file-strip').boundingBox())!.y);
   await note.getByRole('button', { name: 'Not now' }).tap();
   await expect(page.getByTestId('sweep-note')).toBeVisible();
 

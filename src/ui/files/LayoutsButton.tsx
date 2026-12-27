@@ -63,7 +63,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
   );
 }
 
-/** A small card pointing at the tool. On phones it sits just above the tools, the full width. */
+/** A small card pointing at the tool. On phones it sits just above the tools (and the files), the full width. */
 function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void; label: string; children: React.ReactNode }) {
   const [place, setPlace] = useState<{ card: CSSProperties; tip: CSSProperties; above: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -73,7 +73,11 @@ function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HT
       const middle = r.left + r.width / 2;
       if (window.innerWidth < 1024) {
         const x = Math.max(24, Math.min(window.innerWidth - 24, middle));
-        setPlace({ above: true, card: { left: 12, right: 12, bottom: window.innerHeight - r.top + 12 }, tip: { left: x - 12 - 7 } });
+        // Above the other files too: they stay one tap away. There it's too far from the tool to point at it.
+        const files = document.querySelector('[data-testid=file-strip]')?.getBoundingClientRect();
+        const strip = !!files?.height;
+        const top = strip ? files.top : r.top;
+        setPlace({ above: true, card: { left: 12, right: 12, bottom: window.innerHeight - top + 12 }, tip: strip ? { display: 'none' } : { left: x - 12 - 7 } });
       } else {
         const left = Math.max(12, Math.min(window.innerWidth - 340 - 12, middle - 60));
         setPlace({ above: false, card: { left, width: 340, top: r.bottom + 12 }, tip: { left: middle - left - 7 } });

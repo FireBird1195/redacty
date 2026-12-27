@@ -5,6 +5,9 @@ import { collectCspViolations, drawBox, expectPageRendered, fixturePath } from '
 /** Runs in every phone browser's engine (see playwright.phones.config.ts), so nothing here may rely on one of them. */
 
 async function open(page: Page, ...names: string[]) {
+  // A one-time offer that comes up after the first file. How soon depends on the browser, so it's put away whenever it shows.
+  const note = page.getByTestId('layouts-note');
+  await page.addLocatorHandler(note, () => note.getByRole('button', { name: 'Not now' }).tap());
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(names.map(fixturePath));
   await expectPageRendered(page, 1);
@@ -93,6 +96,8 @@ test('the Export switch says which files go, and the export finishes', async ({ 
   await expectFits(page);
   await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: /ready to share/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('next-after-download')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test('QR codes and barcodes are found', async ({ page }) => {
@@ -103,23 +108,24 @@ test('QR codes and barcodes are found', async ({ page }) => {
 
 test('taps answer quickly while a long file is still being checked', async ({ page }) => {
   await open(page, '12-large-100-pages.pdf', '05-fake-pii.pdf');
-  const slowest = await page.evaluate(async () => {
+  const times = await page.evaluate(async () => {
     const frame = () => new Promise(requestAnimationFrame);
-    let worst = 0;
-    for (let i = 0; i < 8; i++) {
+    const took: number[] = [];
+    for (let i = 0; i < 9; i++) {
       await new Promise((r) => setTimeout(r, 400));
       const start = performance.now();
       const tab = document.querySelectorAll<HTMLElement>('[data-testid=file-tab]')[(i + 1) % 2];
       tab.click();
       while (tab.getAttribute('aria-current') !== 'true') await frame();
       await frame();
-      worst = Math.max(worst, performance.now() - start);
+      took.push(Math.round(performance.now() - start));
     }
-    return Math.round(worst);
+    return took.sort((a, b) => a - b);
   });
-  console.log(`${test.info().project.name}: slowest of 8 file changes, ${slowest} ms`);
-  // 200 ms is the goal; test machines are slow and shared, so only a real freeze fails.
-  expect(slowest).toBeLessThan(600);
+  console.log(`${test.info().project.name}: 9 file changes took ${times.join(', ')} ms`);
+  // The middle one: other tests share the machine and can hold up one or two,
+  // but work that blocks the page (as the QR code check once did) slows most.
+  expect(times[4]).toBeLessThan(300);
 });
 
 for (const [width, height] of [[320, 568], [360, 640], [430, 932], [844, 390], [768, 1024]]) {
