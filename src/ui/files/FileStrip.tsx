@@ -11,7 +11,7 @@ import { Icon } from '../Icon';
 import { calm } from '../calm';
 import { PagePicture } from './FilePreviews';
 import { statusOf } from './fileStatus';
-import { shortName } from './shortName';
+import { splitName } from './splitName';
 
 interface Props {
   batch: Batch;
@@ -67,7 +67,7 @@ export function FileStrip({ batch, state, onGo, listOpen, onList }: Props) {
 
 const Tab = memo(function Tab({ batch, f, of, current, sweepAt, onGo }: { batch: Batch; f: BatchFile; of: number; current: boolean; sweepAt: number; onGo: (id: string) => void }) {
   const status = statusOf(batch, f);
-  const short = shortName(f.name);
+  const [start, end] = splitName(f.name);
   return (
     <li className="shrink-0">
       <button
@@ -75,7 +75,7 @@ const Tab = memo(function Tab({ batch, f, of, current, sweepAt, onGo }: { batch:
         onClick={() => onGo(f.id)}
         aria-current={current ? 'true' : undefined}
         // What is on the button first, for voice control; then the whole name.
-        aria-label={`${short} ${status.text}. File ${f.number} of ${of}, ${f.name}`}
+        aria-label={`${start}${end} ${status.text}. File ${f.number} of ${of}, ${f.name}`}
         data-testid="file-tab"
         className={[
           'press flex h-12 w-36 items-center gap-2 rounded-md pr-2 pl-1.5 text-left short:h-11',
@@ -88,7 +88,10 @@ const Tab = memo(function Tab({ batch, f, of, current, sweepAt, onGo }: { batch:
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-[13px] leading-tight ${current ? 'font-bold' : 'font-medium'}`}>{short}</span>{' '}
+          <span className={`flex text-[13px] leading-tight whitespace-nowrap ${current ? 'font-bold' : 'font-medium'}`}>
+            <span className="truncate">{start}</span>
+            {end && <span className="shrink-0">{end}</span>}
+          </span>{' '}
           <span className={`mt-0.5 flex items-center gap-1 text-[12px] leading-tight ${current ? 'text-case-ink-2' : 'text-chalk-dim'}`}>
             {status.icon && <Icon name={status.icon} className="size-3.5 shrink-0" />}
             <span className="truncate">{status.text}</span>

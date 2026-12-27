@@ -78,7 +78,9 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
         <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <ol>{items}</ol>
         </div>
-        <div className="flex shrink-0 items-center gap-2 border-t border-rule px-4 py-3 short:py-1.5">{redactAll}</div>
+        <div className="flex shrink-0 items-center gap-2 border-t border-rule px-4 py-3 short:py-1.5">
+          {canRedact || sweep ? redactAll : <p className="flex min-h-12 items-center text-[14px] text-ink-2">Cover something in this file, and you can do the same in all of them from here.</p>}
+        </div>
       </>
     );
   return (
