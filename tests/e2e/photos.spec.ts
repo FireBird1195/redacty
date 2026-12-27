@@ -193,6 +193,8 @@ test('pages can be dragged into order, and the paper changes the preview and the
   };
   // Each sheet turns to suit its photo: card, payslip, card.
   await expect.poll(wide).toEqual([true, false, true]);
+  // Hovering waits for the pages to stop moving, so the drag starts on the right one.
+  await dialog.getByRole('button', { name: 'Page 2' }).hover();
   const from = (await dialog.getByRole('button', { name: 'Page 2' }).boundingBox())!;
   const to = (await dialog.getByRole('button', { name: 'Page 1' }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -368,7 +370,7 @@ test('a password locks the PDFs and leaves the photos, and the finished file is 
   await page.getByRole('button', { name: 'Back to editing' }).click();
   await openExport(page);
   await dialog.getByRole('radio', { name: 'Separate files' }).check();
-  await dialog.getByRole('button', { name: 'All files' }).click();
+  await dialog.getByRole('radio', { name: /^All \d+ files$/ }).check();
   await dialog.getByRole('button', { name: 'More options' }).click();
   await expect(dialog).toContainText("Photos that stay photos can't be locked.");
   const files: Buffer[] = [];

@@ -78,6 +78,7 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
     <section
       aria-label="Review suggestions"
       data-testid="review-carousel"
+      data-review
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
       className="slide-up shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
     >

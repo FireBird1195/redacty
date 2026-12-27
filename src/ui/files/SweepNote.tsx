@@ -13,28 +13,35 @@ export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: B
   const locked = files.filter((f) => f.bulk === 'waiting' && isLocked(f)).length;
   const waiting = files.filter((f) => f.bulk === 'waiting' && !isLocked(f)).length;
   const be = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  // Short enough for one line on most phones.
   const parts = [
-    waiting ? `${be(waiting, 'is', 'are')} next, once ${waiting === 1 ? "it's" : "they're"} read.` : '',
-    locked ? `${be(locked, 'is', 'are')} locked, and will follow once you open ${locked === 1 ? 'it' : 'them'}.` : '',
-    look ? `${be(look, 'needs', 'need')} a look.` : '',
-    different ? `${be(different, "looks different, so we left it", "look different, so we left them")} alone.` : '',
+    waiting ? `${waiting} still being read` : '',
+    locked ? `${locked} locked` : '',
+    look ? `${be(look, 'needs', 'need')} a look` : '',
+    different ? `${be(different, 'looks', 'look')} different, skipped` : '',
   ].filter(Boolean);
   return (
-    <div className={`pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center ${giveWay ? 'max-ed:hidden' : ''}`}>
-      <div data-testid="sweep-note" className="sheet-in pointer-events-auto flex max-w-lg flex-wrap items-center gap-x-3 gap-y-2 border-l-4 border-gold bg-paper py-2.5 pr-2 pl-4 text-[14px] text-ink shadow-[0_12px_36px_rgb(0_0_0/0.5)]">
-        <p role="status" className={parts.length ? 'min-w-0 flex-1 basis-44' : 'whitespace-nowrap'}>
-          <span className="font-semibold">
-            {n} {n === 1 ? 'file' : 'files'} redacted.
-          </span>{' '}
-          {parts.join(' ')}
+    <div className={`pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center max-ed:bottom-3 ${giveWay ? 'max-ed:hidden' : ''}`}>
+      {/* Dark, so it stands off the white page. One bright button: the way back. */}
+      <div data-testid="sweep-note" className="ed-dark sheet-in pointer-events-auto flex max-w-lg items-center gap-3 rounded-[10px] bg-night py-2 pr-1 pl-3 text-chalk shadow-[0_0_0_1px_var(--color-case-ink-2),0_14px_36px_rgb(0_0_0/0.5)] max-ed:w-full">
+        <span aria-hidden className="pop flex size-8 shrink-0 max-[359px]:hidden items-center justify-center rounded-full bg-gold text-case-ink">
+          <Icon name="check" className="size-5" />
+        </span>
+        <p role="status" className="min-w-0 flex-1 pr-1 leading-tight">
+          <span className="block text-[16px] font-bold whitespace-nowrap text-white">
+            {n} {n === 1 ? 'file' : 'files'} redacted
+          </span>
+          {parts.length > 0 && <span className="mt-0.5 block text-[13px] text-chalk-dim">{parts.join(' · ')}</span>}
         </p>
-        <button type="button" onClick={onUndo} className={`${btn.secondary} ${btn.small} h-8`}>
-          <Icon name="undo" className="size-4" />
-          Undo for all files
-        </button>
-        <button type="button" onClick={onClose} aria-label="Dismiss" className={`${btn.icon} size-8`}>
-          <Icon name="close" className="size-4" />
-        </button>
+        <div className="flex shrink-0 items-center">
+          <button type="button" onClick={onUndo} aria-label="Undo all" data-tip="Undo for all files" className={`${btn.gold} h-10! gap-1.5 px-3!`}>
+            <Icon name="undo" className="size-[18px]" />
+            Undo
+          </button>
+          <button type="button" onClick={onClose} aria-label="Dismiss" className="flex size-10 items-center justify-center rounded-[var(--radius-ctl)] text-chalk-dim hover:bg-white/10 hover:text-chalk max-ed:size-11">
+            <Icon name="close" className="size-[18px]" />
+          </button>
+        </div>
       </div>
     </div>
   );

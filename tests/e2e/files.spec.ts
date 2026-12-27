@@ -63,11 +63,11 @@ test('the whole journey: redact one, redact them all, save the layout, check, do
   await scan(page, 'All files, or just this one');
   await page.getByRole('button', { name: 'All 6 files' }).click();
   const note = page.getByTestId('sweep-note');
-  await expect(note).toContainText('6 files redacted.');
+  await expect(note).toContainText('6 files redacted');
   for (let i = 0; i < 6; i++) await expect(previews(page).nth(i)).toHaveAttribute('data-status', /boxes|look/);
 
   // Undo for all files, in one press; then again.
-  await note.getByRole('button', { name: 'Undo for all files' }).click();
+  await note.getByRole('button', { name: 'Undo all' }).click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(0);
   await expect(previews(page).nth(3)).toHaveAttribute('data-status', /suggestion/);
   await redactAll(page);
@@ -210,7 +210,15 @@ test('"Only the open file" exports the one on screen, and Next file carries on',
   await page.getByRole('button', { name: 'All 2 files' }).click();
   await expect(previews(page).nth(1)).toHaveAttribute('data-status', /boxes|look/);
   const dialog = await openExport(page);
-  await dialog.getByRole('button', { name: 'Only the open file' }).click();
+  const all = dialog.getByRole('radio', { name: 'All 2 files' });
+  const only = dialog.getByRole('radio', { name: 'Only the open file' });
+  await expect(all).toBeChecked();
+  await only.check();
+  await expect(all).not.toBeChecked();
+  // Ticking a file by hand moves the switch too.
+  await dialog.getByRole('checkbox').nth(1).check();
+  await expect(all).toBeChecked();
+  await only.check();
   await expect(dialog.getByTestId('export-summary')).toContainText('1 file,');
   await expect(dialog.getByRole('textbox', { name: 'File name' })).toHaveValue('redacted-01.pdf');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-start').click()]);
@@ -225,7 +233,7 @@ test('a few files download as separate PDFs, and files with nothing hidden start
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
   await page.getByRole('button', { name: 'All 3 files' }).click();
-  await expect(page.getByTestId('sweep-note')).toContainText("looks different, so we left it alone");
+  await expect(page.getByTestId('sweep-note')).toContainText('1 looks different, skipped');
   await expect(previews(page).nth(2)).toHaveAttribute('data-status', 'Looks different');
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('2 files');
@@ -365,7 +373,7 @@ test('with reduced motion, everything works and nothing moves', async ({ page })
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
   await page.getByRole('button', { name: 'All 3 files' }).click();
-  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted.');
+  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted');
   await expect(previews(page).nth(2)).toHaveAttribute('data-status', /boxes|look/);
   const moving = await page.evaluate(
     () => document.getAnimations().filter((a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 50).map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty),

@@ -9,6 +9,7 @@ import { Icon } from '../Icon';
 import type { VerificationCheck } from '../../types/export';
 import { ShareBar } from './ShareBar';
 import { useFocusTrap } from '../useFocusTrap';
+import { Backdrop } from './Backdrop';
 import { Wordmark } from '../brand/Wordmark';
 
 interface Props {
@@ -148,8 +149,11 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
   return (
     <div ref={root} className="fixed inset-0 z-40 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label={isPdf ? 'Redacted PDF preview' : 'Redacted photo preview'}>
       {/* Phones: one compact row (back, title, report, send, download), then
-          the pages, scrolling down. Larger screens: the same, with words. */}
-      <div className="ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-ed:flex-nowrap max-ed:gap-x-1.5 max-ed:px-2 max-ed:py-2 sm:px-6">
+          the pages, scrolling down. "Next file" gets a row of its own there,
+          because beside the rest it left no room for the title. Larger screens: the same, with words. */}
+      <div
+        className={`ed-dark flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-black/40 bg-night px-4 py-3 max-ed:gap-x-1.5 max-ed:px-2 max-ed:py-2 sm:px-6 sm:max-ed:flex-nowrap ${next ? 'max-sm:gap-y-2' : 'max-sm:flex-nowrap'}`}
+      >
         <button type="button" onClick={onBack} className={`${btn.quiet} order-first shrink-0 max-ed:size-10 max-ed:justify-center max-ed:px-0 ed:order-none`}>
           <Icon name="chevronLeft" className="size-5 ed:hidden" />
           <span className="max-ed:sr-only">Back to editing</span>
@@ -226,7 +230,7 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
           </button>
         )}
         {next && (
-          <button type="button" onClick={next.onNext} data-testid="next-after-download" className={`${btn.gold} h-10 shrink-0 px-5 max-ed:px-3`}>
+          <button type="button" onClick={next.onNext} data-testid="next-after-download" className={`${btn.gold} h-10 shrink-0 px-5 max-ed:px-3 max-sm:h-11 max-sm:basis-full`}>
             {next.label}
             <Icon name="chevronRight" className="size-[18px]" />
           </button>
@@ -234,11 +238,12 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
       </div>
       <div className="flex min-h-0 flex-1 flex-col ed:flex-row">
         {/* The verification report reads like a receipt: what was checked, and what was found. */}
+        {reportOpen && <Backdrop onClose={() => setReportOpen(false)} className="z-50" />}
         <section
           aria-labelledby="report-title"
           className={[
             'overflow-y-auto bg-manila ed:relative ed:block ed:w-[400px] ed:shrink-0 ed:border-r ed:border-manila-edge ed:px-6 ed:py-6',
-            reportOpen ? 'fade-in fixed inset-0 z-50 block px-4 pb-6' : 'hidden',
+            reportOpen ? 'slide-up fixed inset-x-0 bottom-0 z-50 block px-4 pb-6 max-ed:top-14 max-ed:rounded-t-xl max-ed:short:top-9' : 'hidden',
           ].join(' ')}
           data-testid="verification"
         >

@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "test:phones": "npm run build && playwright test --config playwright.phones.config.ts",
     "fixtures": "node scripts/make-fixtures.ts",
     "sample": "node scripts/make-sample.ts",
     "og-image": "node scripts/make-og-image.mjs",

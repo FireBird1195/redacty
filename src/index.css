@@ -10,6 +10,9 @@
 @import "@fontsource/courier-prime/latin-400.css";
 @import "@fontsource/courier-prime/latin-700.css";
 
+/* A phone on its side: little height to spare. */
+@custom-variant short (@media (max-height: 480px));
+
 /*
  * Colour always means something:
  *   redact       pure black: redaction boxes and bars, nothing else
@@ -83,16 +86,19 @@ textarea,
 
 /* Even lines in headings, and no single word left alone on the last line of
    a paragraph ("…the whole / thing."). */
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
-p,
-li,
-figcaption,
-summary {
-  text-wrap: pretty;
+@layer base {
+  /* In a layer, so "truncate" on one of these still keeps it to one line. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  figcaption,
+  summary {
+    text-wrap: pretty;
+  }
 }
 
 :focus-visible {
@@ -269,6 +275,25 @@ html.editor-open body {
 @keyframes next-in { from { opacity: 0; transform: translateX(calc(var(--from, 1) * 40px)); } to { opacity: 1; transform: none; } }
 .next-in > * { animation: next-in 220ms ease-out; }
 
+/* Another file: its page comes in from the side its tab is on. */
+.arrive { animation: next-in 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* Under the finger: gives a little when pressed, springs back when let go. */
+.press { transition: scale 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4), background-color 160ms, color 160ms; }
+.press:active { scale: 0.96; transition-duration: 60ms; }
+
+/* The page tag slides out from the edge while the pages scroll. */
+.page-tag { opacity: 0; pointer-events: none; translate: 12px 0; transition: opacity 180ms ease-out, translate 180ms ease-out; }
+.page-tag[data-on], .page-tag:focus-visible { opacity: 1; pointer-events: auto; translate: none; }
+
+/* A tick that has just been put in. */
+@keyframes pop { from { scale: 0.6; } 60% { scale: 1.12; } to { scale: 1; } }
+.pop { animation: pop 200ms ease-out; }
+
+/* Rows that scroll sideways and already show there is more. */
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+
 /* Items that arrive one after another (checks ticking off). */
 @keyframes rise-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -307,7 +332,9 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
   .drop-target .doc-bar { transition: none; }
-  .stamp-in, .ink-wipe, .hl-wipe, .strike-in, .trace, .from-left, .from-right, .next-in > *, .rise-in, .marching, .scan-line, details[open] > summary + * { animation: none !important; }
+  .press:active { scale: none; }
+  .page-tag { translate: none; }
+  .stamp-in, .ink-wipe, .hl-wipe, .strike-in, .trace, .from-left, .from-right, .next-in > *, .arrive, .pop, .rise-in, .marching, .scan-line, details[open] > summary + * { animation: none !important; }
 }
 
 /* Scroll-triggered reveals (labour illusion on the receipt). Hidden until

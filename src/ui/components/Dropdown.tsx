@@ -170,7 +170,7 @@ export function Dropdown<T extends string>({ label, value, options, onPick, hint
         <div
           ref={layer}
           popover="manual"
-          className={`fixed inset-0 z-50 m-0 size-full max-h-none max-w-none border-0 bg-transparent p-0 text-ink ${place ? '' : 'fade-in !bg-night/60'}`}
+          className={`fixed inset-0 z-50 m-0 size-full max-h-none max-w-none border-0 bg-transparent p-0 text-ink fade-in ${place ? 'max-ed:!bg-night/55' : '!bg-night/55'}`}
           onPointerDown={(e) => e.preventDefault()}
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}
         >

@@ -19,8 +19,10 @@ import { Dropdown, type Option } from '../components/Dropdown';
 import { ExportSteps } from '../components/ExportSteps';
 import { OutputPreview } from '../components/OutputPreview';
 import { Segments } from '../components/Segments';
+import { calm } from '../calm';
 import { Icon } from '../Icon';
 import { btn, field, fieldLabel, link, notice } from '../kit';
+import { BEHIND } from '../components/Backdrop';
 import { useFocusTrap } from '../useFocusTrap';
 import { AllSaved } from './AllSaved';
 import { AddTile, FileTiles, PdfPages } from './ExportPages';
@@ -268,12 +270,14 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
   const keys = out.pages.map(keyOf);
   const at = picked === null ? -1 : keys.indexOf(picked);
   const chosen = at >= 0 ? picked : null;
-  const strip = 'ed-dark flex h-12 shrink-0 items-center justify-center gap-1 bg-night px-3 text-[14px]';
-  const only = files.length > 1 && !out.asPages && out.usable.some((f) => f.id === currentId);
+  const strip = 'ed-dark flex min-h-12 shrink-0 items-center justify-center gap-1 bg-night px-3 text-[14px]';
+  const tiles = useRef<HTMLDivElement>(null);
+  const ticked = out.included.length;
+  const only = out.usable.length > 1 && !out.asPages && out.usable.some((f) => f.id === currentId);
   const tickAll = (on: (f: BatchFile) => boolean) => onPlan({ ticked: Object.fromEntries(out.usable.map((f) => [f.id, on(f)])) });
 
   return (
-    <>
+    <div ref={tiles} className="contents">
       {out.asPages ? (
         <PdfPages
           {...pictures}
@@ -328,7 +332,7 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
         </div>
       ) : (
         (out.asPages ? keys.length > 1 || out.leftOut.length > 0 : only) && (
-          <div className={`${strip} text-chalk-dim`}>
+          <div className={`${strip} text-chalk-dim ${out.asPages ? '' : 'h-16'}`}>
             {out.asPages ? (
               <>
                 {keys.length > 1 && (
@@ -345,18 +349,26 @@ function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }
               </>
             ) : (
               <>
-                <button type="button" onClick={() => tickAll(() => true)} disabled={out.included.length === out.usable.length} className={btn.quiet}>
-                  All files
-                </button>
-                <button type="button" onClick={() => tickAll((f) => f.id === currentId)} disabled={out.included.length === 1 && out.included[0].id === currentId} className={btn.quiet}>
-                  Only the open file
-                </button>
+                <Segments
+                  strip
+                  label="Which files"
+                  value={ticked === out.usable.length ? 'all' : ticked === 1 && out.included[0].id === currentId ? 'open' : undefined}
+                  onPick={(which) => {
+                    tickAll((f) => which === 'all' || f.id === currentId);
+                    // It may be out of sight at the far end of the row.
+                    if (which === 'open') tiles.current?.querySelector(`[data-file="${currentId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm() ? 'auto' : 'smooth' });
+                  }}
+                  options={[
+                    ['all', `All ${out.usable.length} files`],
+                    ['open', 'Only the open file'],
+                  ]}
+                />
               </>
             )}
           </div>
         )
       )}
-    </>
+    </div>
   );
 }
 
@@ -725,19 +737,25 @@ function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'f
   );
 }
 
-/** A sheet of paper over the desk. Phones get the whole screen while there are choices to make. */
+/** A sheet of paper over the desk. On phones it leaves a strip of the page above it, to tap to get back. */
 function Shell({ title, small = false, passed = false, onClose, children }: { title: string; small?: boolean; passed?: boolean; onClose?: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLDivElement>(null);
   useFocusTrap(box, { onEscape: onClose, initial: start });
   return (
-    <div className={`fixed inset-0 z-40 flex justify-center bg-night/80 sm:items-center sm:p-4 ${small ? 'items-end' : ''}`} role="presentation" data-testid="export-screen">
+    <div
+      className={`fade-in fixed inset-0 z-40 flex items-end justify-center bg-night/80 sm:items-center sm:p-4 ${BEHIND}`}
+      role="presentation"
+      data-testid="export-screen"
+      // Phones: a tap outside closes it, like every other window. The choices made so far are kept.
+      onClick={(e) => e.target === e.currentTarget && window.innerWidth < 1024 && onClose?.()}
+    >
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-title"
-        className={`sheet-in flex w-full flex-col border-t-[6px] bg-paper shadow-[0_24px_60px_rgb(0_0_0/0.5)] ${passed ? 'border-teal' : 'border-manila'} ${small ? 'max-h-[94dvh] max-w-md overflow-y-auto' : 'max-w-5xl max-sm:h-dvh sm:h-[min(760px,94dvh)]'}`}
+        className={`sheet-in flex w-full flex-col border-t-[6px] bg-paper shadow-[0_24px_60px_rgb(0_0_0/0.5)] ${passed ? 'border-teal' : 'border-manila'} ${small ? 'max-h-[94dvh] max-w-md overflow-y-auto' : 'max-w-5xl max-sm:h-[calc(100dvh-3.5rem)] sm:h-[min(760px,94dvh)] short:w-[calc(100%-6rem)]'}`}
       >
         <div ref={start} tabIndex={-1} className={`flex shrink-0 items-center justify-between gap-3 px-5 outline-none md:px-6 ${small ? 'pt-5 pb-2' : 'h-15 border-b border-rule'}`}>
           <h2 id="export-title" className="text-[22px] leading-tight font-bold tracking-[-0.012em]">

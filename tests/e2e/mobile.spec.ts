@@ -10,55 +10,61 @@ test('on a phone, pages fit the screen width and navigation works', async ({ pag
   const viewport = page.viewportSize()!;
   expect(box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.width).toBeGreaterThan(viewport.width * 0.8);
-  // The page picker sits at the bottom, above the tools: arrows either side.
-  const picker = page.getByTestId('page-picker');
-  await expect(picker).toHaveText('Page 1 of 5');
-  await page.getByRole('button', { name: 'Next page' }).tap();
-  await expect(picker).toHaveText('Page 2 of 5');
-  // Tapping it slides up the pages with a "Go to page" box.
-  await picker.tap();
-  await expect(picker).toHaveAttribute('aria-expanded', 'true');
-  const panel = page.getByTestId('page-panel');
-  await expect(panel.getByTestId('thumbnail-row')).toBeVisible();
-  await scan(page, 'The phone page picker');
-  await panel.getByRole('spinbutton', { name: 'Go to page' }).fill('4');
-  await panel.getByRole('button', { name: 'Go', exact: true }).tap();
-  await expect(picker).toHaveText('Page 4 of 5');
-  // Tapping a page in the row goes there too.
-  await panel.getByRole('button', { name: 'Go to page 2' }).tap();
-  await expect(picker).toHaveText('Page 2 of 5');
-  await panel.getByRole('button', { name: 'Done' }).tap();
-  await expect(panel).toBeHidden();
-  // The tools come back at the bottom.
-  await expect(page.getByRole('button', { name: 'Add box' })).toBeVisible();
+  // Nothing to tap for the next page: scrolling is the only way, and there are no page buttons.
+  await expect(page.getByRole('button', { name: /^(Next|Previous) page$/ })).toHaveCount(0);
+  await expect(page.getByTestId('file-strip')).toHaveCount(0);
+  await expect(page.locator('[data-page="0"]')).toContainText('Page 1 of 5');
+  await page.getByTestId('page-scroller').evaluate((e) => {
+    e.scrollTop = (e.querySelector('[data-page="2"]') as HTMLElement).offsetTop;
+  });
+  const tag = page.getByTestId('page-tag');
+  await expect(tag).toHaveText(/^3\s*\/\s*5$/);
+  await expect(tag).toHaveCSS('opacity', '1');
+  await scan(page, 'The phone editor with the page tag');
+  // Then it gets out of the way, and touches go through to the page.
+  await expect(tag).toHaveCSS('opacity', '0', { timeout: 4000 });
+  await expect(tag).toHaveCSS('pointer-events', 'none');
 });
 
-test('on a phone, a page is removed (and put back) from the page picker, the one place to do it', async ({ page }) => {
+test('on a phone, the page tag is dragged to jump through a long file, and works from the keyboard', async ({ page }) => {
+  await openFixture(page, '12-large-100-pages.pdf');
+  await expectPageRendered(page, 1);
+  const scroller = page.getByTestId('page-scroller');
+  const tag = page.getByTestId('page-tag');
+  await scroller.evaluate((e) => e.scrollBy(0, 40));
+  await expect(tag).toHaveCSS('opacity', '1');
+  const box = (await tag.boundingBox())!;
+  const area = (await scroller.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 22);
+  await page.mouse.down();
+  await page.mouse.move(x, area.y + area.height / 2, { steps: 4 });
+  await expect.poll(async () => Number(await tag.getAttribute('aria-valuenow'))).toBeGreaterThan(35);
+  await page.mouse.move(x, area.y + area.height + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(tag).toHaveAttribute('aria-valuetext', 'Page 100 of 100');
+  await expectPageRendered(page, 100);
+  await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
+  await tag.focus();
+  await page.keyboard.press('Home');
+  await expect(tag).toHaveAttribute('aria-valuetext', 'Page 1 of 100');
+  await page.keyboard.press('ArrowDown');
+  await expect(tag).toHaveAttribute('aria-valuetext', 'Page 2 of 100');
+});
+
+test('on a phone, the page in view is removed (and put back) from the tools', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
-  // The tool strip has one remove choice: Clear all. No Clear page, no Remove page.
   const tools = page.getByRole('toolbar', { name: 'Redaction tools' });
   await expect(tools.getByRole('button', { name: 'Clear all boxes' })).toBeVisible();
   await expect(tools.getByRole('button', { name: /^Clear page/ })).toBeHidden();
-  await expect(tools.getByRole('button', { name: /^Remove page/ })).toBeHidden();
-  await page.getByRole('button', { name: 'Next page' }).tap();
-  await page.getByTestId('page-picker').tap();
-  const panel = page.getByTestId('page-panel');
-  await panel.getByRole('button', { name: 'Remove page 2' }).tap();
-  await expect(page.getByTestId('removed-2')).toBeVisible();
-  await expect(panel.getByRole('button', { name: /Go to page 2 \(removed\)/ })).toBeVisible();
-  await panel.getByRole('button', { name: 'Put back page 2' }).tap();
-  await expect(page.getByTestId('removed-2')).toBeHidden();
-});
-
-test('on a phone, scrolling the pages moves the page pill', async ({ page }) => {
-  await openFixture(page, '02-multi-page.pdf');
-  await expectPageRendered(page, 1);
   await page.getByTestId('page-scroller').evaluate((e) => {
-    const third = e.querySelector('[data-page="2"]') as HTMLElement;
-    e.scrollTop = third.offsetTop;
+    e.scrollTop = (e.querySelector('[data-page="1"]') as HTMLElement).offsetTop;
   });
-  await expect(page.getByTestId('page-picker')).toHaveText('Page 3 of 5');
+  await tools.getByRole('button', { name: 'Remove page 2' }).tap();
+  await expect(page.getByTestId('removed-2')).toBeVisible();
+  await tools.getByRole('button', { name: 'Put back page 2' }).tap();
+  await expect(page.getByTestId('removed-2')).toBeHidden();
 });
 
 test('no horizontal scrolling on the start screen', async ({ page }) => {
@@ -156,6 +162,8 @@ test('on a phone, Review goes through suggestions one at a time, showing each on
   await page.getByRole('button', { name: /^Review 7 left/ }).tap();
   const carousel = page.getByTestId('review-carousel');
   await expect(carousel).toBeVisible();
+  // Once it has slid up. Tapped on its way, Playwright scrolls the button into view, which swipes to another card.
+  await carousel.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
   await expect(carousel.getByTestId('review-count')).toHaveText('1 of 7');
   // The one being looked at is outlined on the page and scrolled into view.
   const target = page.locator('[data-testid="suggestion-outline"].is-target').first();
@@ -189,6 +197,40 @@ test('on a phone, Review goes through suggestions one at a time, showing each on
   // The full list is still there for anyone who wants it.
   await carousel.getByRole('button', { name: 'See the full list' }).tap();
   await expect(page.getByTestId('suggestions-panel')).toBeVisible();
+});
+
+test('on a phone, the pages darken during Review except the suggestion shown; they still scroll, and a tap ends it', async ({ page }) => {
+  // Small enough that the page doesn't fit above the card.
+  await page.setViewportSize({ width: 360, height: 560 });
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const review = page.getByRole('button', { name: /^Review/ }).first();
+  await expect(review).toContainText('7', { timeout: 30_000 });
+  await review.tap();
+  const carousel = page.getByTestId('review-carousel');
+  await expect(carousel).toBeVisible();
+  const shade = page.getByTestId('review-shade');
+  await expect(shade).toHaveCSS('clip-path', /polygon/);
+  // A swipe on the darkened page scrolls it and draws nothing.
+  const scroller = page.getByTestId('page-scroller');
+  const before = await scroller.evaluate((e) => e.scrollTop);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
+  await touch('touchStart', 300);
+  for (let y = 290; y >= 230; y -= 10) await touch('touchMove', y);
+  await touch('touchEnd');
+  await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(before);
+  await expect(carousel).toBeVisible();
+  await expect(page.getByTestId('box-count')).toHaveText('0 boxes');
+  // The suggestion in the clear part can still be tapped to black it out.
+  await page.locator('.is-target').first().tap();
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+  await expect(page.getByTestId('review-count')).toHaveText('1 of 6');
+  // Anywhere else ends the review, and does nothing more.
+  await page.touchscreen.tap(30, 300);
+  await expect(carousel).toBeHidden();
+  await expect(shade).toHaveCount(0);
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
 });
 
 test('on a phone, Share hands the redacted PDF to the phone share menu', async ({ page }) => {
@@ -329,37 +371,54 @@ test('on a phone, pinching zooms the pages (not the site) and draws nothing; the
   await expect(chip).toHaveText('150%');
 });
 
-test('on a phone, several files: previews slide up, arrows change file, and Redact all reaches every file', async ({ page }) => {
+test('on a phone, several files: every one is a tap away, the list has them all, and Redact all reaches every file', async ({ page }) => {
   const slips = await Promise.all([0, 1, 2].map((n) => makePayslip('columns', n)));
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(slips.map((s) => ({ name: s.name, mimeType: 'application/pdf', buffer: Buffer.from(s.bytes) })));
   await expectPageRendered(page, 1);
-  const pill = page.getByTestId('files-pill');
-  await expect(pill).toHaveText('File 1 of 3');
-  await page.getByRole('button', { name: 'Next file' }).tap();
-  await expect(pill).toHaveText('File 2 of 3');
-  await page.getByRole('button', { name: 'Previous file' }).tap();
-  await expect(pill).toHaveText('File 1 of 3');
+  // No arrows over the page: they looked like "next page".
+  await expect(page.getByRole('button', { name: 'Next file', exact: true })).toBeHidden();
+  const tabs = page.getByTestId('file-tab');
+  await expect(tabs).toHaveCount(3);
+  await tabs.nth(1).tap();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(tabs.nth(1)).toBeInViewport({ ratio: 1 });
+  await expectPageRendered(page, 1);
+  // After the last page, the next file is offered by name. After the last file, nothing is.
+  await page.getByTestId('page-scroller').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await expect(page.getByTestId('next-file')).toContainText(slips[2].name);
+  await page.getByTestId('next-file').tap();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-current', 'true');
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('next-file')).toHaveCount(0);
+  await tabs.first().tap();
+  await expect(tabs.first()).toHaveAttribute('aria-current', 'true');
+  await expectPageRendered(page, 1);
+  await scan(page, 'The phone file strip');
 
-  await pill.tap();
+  await page.getByTestId('all-files').tap();
   const row = page.getByTestId('files-row');
   await expect(row.getByTestId('file-preview')).toHaveCount(3);
   for (let i = 0; i < 3; i++) await expect(row.getByTestId('file-preview').nth(i)).toHaveAttribute('data-status', /suggestion/, { timeout: 30_000 });
-  await scan(page, 'The phone file row');
+  await scan(page, 'The phone file list');
   await row.getByTestId('redact-all-files').tap();
   for (let i = 0; i < 3; i++) await expect(row.getByTestId('file-preview').nth(i)).toHaveAttribute('data-status', /boxes|look/);
   // One note at a time: the layout note waits until the previews are put away.
   await expect(page.getByTestId('layouts-note')).toBeHidden();
   await row.getByTestId('file-preview').nth(1).getByRole('button').tap();
   await expect(row).toBeHidden();
-  await expect(pill).toHaveText('File 2 of 3');
-  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted.');
+  await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted');
   const note = page.getByTestId('layouts-note');
   await expect(note).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('sweep-note')).toBeHidden();
-  await scan(page, 'The phone layout note', ['[data-testid=layouts-note]', '[role=toolbar]', '[data-testid=files-pill]']);
+  await scan(page, 'The phone layout note', ['[data-testid=layouts-note]', '[role=toolbar]', '[data-testid=file-strip]']);
+  // It leaves the other files in reach.
+  await expect.poll(async () => (await note.boundingBox())!.y + (await note.boundingBox())!.height).toBeLessThanOrEqual((await page.getByTestId('file-strip').boundingBox())!.y);
   await note.getByRole('button', { name: 'Not now' }).tap();
   await expect(page.getByTestId('sweep-note')).toBeVisible();
+  // One row: what happened, Undo, and the cross, side by side.
+  await expect.poll(async () => (await page.getByTestId('sweep-note').boundingBox())!.height).toBeLessThanOrEqual(60);
 
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('3 files');
@@ -405,9 +464,57 @@ test('on a phone, files are added from the top bar, then from the file row', asy
     await chooser.setFiles(fixturePath(name));
   };
   await add(page.getByRole('button', { name: 'Add files' }), '01-one-page-text.pdf');
-  const pill = page.getByTestId('files-pill');
-  await expect(pill).toHaveText('File 1 of 2');
-  await pill.tap();
+  await expect(page.getByTestId('file-tab')).toHaveCount(2);
+  await page.getByTestId('all-files').tap();
   await add(page.getByTestId('files-row').getByRole('button', { name: 'Add files' }), '27-payslip-screenshot.png');
   await expect(page.getByTestId('files-row').getByTestId('file-preview')).toHaveCount(3);
+});
+
+test("on a phone, Back puts the file list away instead of leaving, and so do the cross and a tap outside", async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles([fixturePath('01-one-page-text.pdf'), fixturePath('02-multi-page.pdf')]);
+  await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Add box' }).tap();
+  const list = page.getByTestId('files-row');
+  const open = async () => {
+    await page.getByTestId('all-files').tap();
+    await expect(list).toBeVisible();
+  };
+  await open();
+  await page.goBack();
+  await expect(list).toBeHidden();
+  await open();
+  await list.getByRole('button', { name: 'Close files' }).tap();
+  await expect(list).toBeHidden();
+  await open();
+  await page.getByTestId('backdrop').tap({ position: { x: 100, y: 40 } });
+  await expect(list).toBeHidden();
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
+  // Nothing extra is left in the history.
+  await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+});
+
+test('on a phone, boxes, page and zoom are kept for each file while going back and forth', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles([fixturePath('02-multi-page.pdf'), fixturePath('01-one-page-text.pdf')]);
+  await expectPageRendered(page, 1);
+  await page.getByTestId('page-scroller').evaluate((e) => {
+    e.scrollTop = (e.querySelector('[data-page="3"]') as HTMLElement).offsetTop;
+  });
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
+  await page.getByRole('button', { name: 'Add box' }).tap();
+  await page.getByRole('button', { name: 'Zoom in' }).tap();
+  await expect(page.getByTestId('zoom-chip')).toHaveText('125%');
+  const tabs = page.getByTestId('file-tab');
+  await tabs.nth(1).tap();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('zoom-chip')).toHaveText('100%');
+  await tabs.first().tap();
+  // The page itself is on screen, not only its number on the tag.
+  await expect(page.locator('[data-page="3"]')).toBeInViewport({ ratio: 0.5 });
+  await expectPageRendered(page, 4);
+  await expect(page.getByTestId('page-tag')).toHaveAttribute('aria-valuenow', '4');
+  await expect(page.getByTestId('zoom-chip')).toHaveText('125%');
+  await expect(page.getByTestId('box-count')).toHaveText('1 box');
 });
