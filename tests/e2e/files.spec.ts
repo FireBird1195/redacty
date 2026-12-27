@@ -30,6 +30,23 @@ async function redactAll(page: Page) {
   await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact all/ }).click();
 }
 
+test('folded side panels stay folded from file to file', async ({ page }) => {
+  await open(page, slips.slice(0, 2).map(pdf));
+  await expectPageRendered(page, 1);
+  const filesToggle = page.getByTestId('files-panel').getByRole('button', { name: 'Files', exact: true });
+  const review = page.getByRole('complementary', { name: 'Suggested redactions' }).getByRole('button', { name: /^Review/ });
+  await filesToggle.click();
+  await review.click();
+  await expect(previews(page)).toHaveCount(0);
+  await page.getByRole('button', { name: /^Next file/ }).click();
+  await expect(page.getByText(/^File 2 of 2:/)).toBeAttached();
+  await expectPageRendered(page, 1);
+  await expect(review).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('suggestions-panel')).toBeHidden();
+  await filesToggle.click();
+  await expect(previews(page)).toHaveCount(2);
+});
+
 test('the whole journey: redact one, redact them all, save the layout, check, download a zip', async ({ page, baseURL }) => {
   const requests: Request[] = [];
   page.on('request', (r) => requests.push(r));

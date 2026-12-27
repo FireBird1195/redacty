@@ -14,6 +14,7 @@ import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
+import { FOLDED, PanelBar } from './PanelBar';
 import { RedactionLayer } from './RedactionLayer';
 import { extractPageText } from '../../pdf/text';
 import { pageWords, type SelectableWord } from '../../geometry/textSelect';
@@ -57,6 +58,9 @@ interface Props {
   onRedactAll: () => void;
   /** The file was just unlocked: its pages come into focus. */
   reveal: boolean;
+  /** The Review column on larger screens. Kept outside, so it stays as it was left from file to file. */
+  reviewOpen: boolean;
+  onReviewOpen: (open: boolean) => void;
   /** Only with several files. */
   files?: FilesControls;
   /** The Saved Layouts tool. */
@@ -66,7 +70,6 @@ interface Props {
 /** What the editor needs to know about the other files. */
 export interface FilesControls {
   open: boolean;
-  onToggle: () => void;
   /** Where this file's pages go, in the previews panel. */
   slot: HTMLElement | null;
   /** The arrows and messages over the pages. */
@@ -96,7 +99,7 @@ const ARROW_PADDING = 72;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, files, layouts }: Props) {
+export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, reviewOpen, onReviewOpen, files, layouts }: Props) {
   const { info, proxy } = doc;
   const [viewer, dispatch] = useReducer(viewerReducer, null, () => {
     const { page, zoom } = batch.viewOf(file.id);
@@ -115,7 +118,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const [drawMode, setDrawMode] = useState(true);
   // Side panels start open where there's room. On phones they are bottom sheets.
   const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -421,9 +423,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const sidePadding = files && availableWidth > 720 ? ARROW_PADDING : SIDE_PADDING;
   const columnWidth = Math.max(0, Math.min(availableWidth - sidePadding * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
-  // "Review (0)" read like "nothing found", so say what the number means.
-  const reviewLabel =
-    scan.status !== 'done' || candidates.length === 0 ? 'Review' : pendingCount > 0 ? `Review (${pendingCount} left)` : 'Review (all done)';
   const currentRemoved = isRemoved(viewer.currentPage);
 
   const thumbnails = (
@@ -647,7 +646,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         <span className={`ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only ${files ? 'max-xl:sr-only' : ''}`} aria-live="polite" data-testid="box-count">
           {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
         </span>
-        <div className="hidden items-center ed:flex" role="group" aria-label="Zoom">
+        <div className={`hidden items-center ed:flex ${files ? 'max-xl:ml-auto' : ''}`} role="group" aria-label="Zoom">
           <ToolbarButton icon="zoomOut" label="Zoom out" disabled={viewer.zoom <= MIN_ZOOM} onClick={() => dispatch({ type: 'zoomOut' })} small />
           <button
             type="button"
@@ -661,21 +660,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           </button>
           <ToolbarButton icon="zoomIn" label="Zoom in" disabled={viewer.zoom >= MAX_ZOOM} onClick={() => dispatch({ type: 'zoomIn' })} small />
         </div>
-        <span className="hidden ed:contents">
-          <ToolDivider />
-          {files ? (
-            <PanelToggle pressed={files.open} onClick={files.onToggle}>
-              Files
-            </PanelToggle>
-          ) : (
-            <PanelToggle pressed={thumbsOpen} onClick={() => setThumbsOpen((o) => !o)}>
-              Pages
-            </PanelToggle>
-          )}
-          <PanelToggle pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-            {reviewLabel}
-          </PanelToggle>
-        </span>
       </div>
 
       <div className="relative flex min-h-0 flex-1">
@@ -689,12 +673,17 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             from the page picker at the bottom. With several files, the pages
             are listed under this file in the previews panel instead. */}
         {files?.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
-        <aside
-          aria-label="Page thumbnails"
-          className={['hidden border-rule bg-paper', thumbsOpen && !files ? 'ed:flex ed:w-40 ed:shrink-0 ed:flex-col ed:border-r' : ''].join(' ')}
-        >
-          <div className="min-h-0 flex-1">{!files && thumbnails}</div>
-        </aside>
+        {!files && (
+          <aside
+            aria-label="Page thumbnails"
+            className={`hidden shrink-0 flex-col border-r border-rule bg-paper ed:flex ${thumbsOpen ? 'ed:w-40' : FOLDED}`}
+          >
+            <PanelBar side="left" name="Pages" open={thumbsOpen} onToggle={() => setThumbsOpen((o) => !o)} controls="pages-list" />
+            <div id="pages-list" className={thumbsOpen ? 'min-h-0 flex-1' : 'hidden'}>
+              {thumbnails}
+            </div>
+          </aside>
+        )}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
         <div
@@ -821,12 +810,22 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           id="suggestions"
           aria-label="Suggested redactions"
           className={[
-            'overflow-y-auto border-rule bg-paper',
-            panelOpen ? 'ed:relative ed:block ed:w-[340px] ed:shrink-0 ed:border-l lg:w-[380px]' : 'ed:hidden',
-            sheet === 'findings' ? 'fade-in fixed inset-0 z-30 block' : 'hidden',
+            'flex-col border-rule bg-paper ed:static ed:flex ed:shrink-0 ed:border-l',
+            reviewOpen ? 'ed:w-[380px]' : FOLDED,
+            sheet === 'findings' ? 'fade-in fixed inset-0 z-30 flex' : 'hidden',
           ].join(' ')}
         >
           <SheetHeader title="Review" onClose={() => setSheet(null)} />
+          <PanelBar
+            side="right"
+            name="Review"
+            open={reviewOpen}
+            onToggle={() => onReviewOpen(!reviewOpen)}
+            controls="review-list"
+            left={scan.status === 'done' ? pendingCount : 0}
+            done={scan.status === 'done' && candidates.length > 0 && pendingCount === 0}
+          />
+          <div id="review-list" className={`min-h-0 flex-1 overflow-y-auto ${reviewOpen ? '' : 'ed:hidden'}`}>
           <SuggestionsPanel
             scan={scan}
             barcodes={barcodes}
@@ -843,6 +842,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             onShow={showFinding}
           />
           <RememberSetting enabled={remember} onChange={onRemember} />
+          </div>
         </aside>
       </div>
 
@@ -925,7 +925,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             closeExport();
             goTo(Number(id));
             if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : null);
-            else setPanelOpen(true);
+            else onReviewOpen(true);
           }}
           onSaved={() => {
             batch.markSaved(file.id);
@@ -953,7 +953,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           onClose={closeExport}
           onReview={() => {
             closeExport();
-            setPanelOpen(true);
+            onReviewOpen(true);
             if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : 'findings');
           }}
         />
@@ -1036,22 +1036,6 @@ function SegmentButton(props: { pressed: boolean; onClick: () => void; title: st
     >
       <Icon name={props.icon} className="size-4" />
       <span className={props.compact ? 'max-xl:sr-only' : ''}>{props.children}</span>
-    </button>
-  );
-}
-
-function PanelToggle(props: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.pressed}
-      onClick={props.onClick}
-      className={[
-        'h-8 rounded-[var(--radius-ctl)] px-2.5 whitespace-nowrap text-[13px] font-medium',
-        props.pressed ? 'bg-shade text-ink ring-1 ring-rule ring-inset' : 'text-ink-2 hover:bg-shade',
-      ].join(' ')}
-    >
-      {props.children}
     </button>
   );
 }
@@ -1225,7 +1209,7 @@ function PagePanel(props: {
 
 function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-rule bg-paper px-4 ed:hidden">
+    <div className="flex h-12 shrink-0 items-center justify-between border-b border-rule bg-paper px-4 ed:hidden">
       <h2 className="font-semibold">{title}</h2>
       <button type="button" onClick={onClose} aria-label="Done" className={`${btn.secondary} ${btn.small} w-11 justify-center`}>
         <Icon name="check" className="size-5" />
