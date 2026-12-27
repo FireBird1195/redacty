@@ -13,7 +13,7 @@ documents, and that never claims more than it does.
   to compare. Sentence case, no all-caps labels.
 - **Shape.** 4 px corners on controls. The only shadow is under the page.
 - **One primary button per screen** (ink fill): Open PDF, Export redacted PDF, Create redacted PDF, Download.
-- **Motion only answers you.** No loops or idle animation; a 120 ms fade on sheets, off under reduced motion.
+- **Motion only answers you.** It shows what just changed, and never makes you wait for the change. Off under reduced motion.
 - **Wordmark.** "Red" followed by a black bar: the product's one job, shown rather than described.
 
 ## Screens
@@ -51,3 +51,23 @@ Each animation maps to one growth.design idea; all are off under reduced motion.
 | Review panel | Bar fills as findings are decided, turns teal at 100% | Goal gradient |
 | Export | The three real stages tick off in order | Labour illusion (honest: real stages only) |
 | Verification report | Rows print in turn, "Passed" stamp lands last; "Copied" confirms | Peak-end, feedback |
+
+### Round 3: showing what changed (Dec 2026)
+
+The rule, from [NN/g](https://www.nngroup.com/articles/animation-purpose-ux/) and Microsoft Research's
+[Phosphor](https://www.microsoft.com/en-us/research/?p=145436): the result is there at once, and what fades afterwards
+explains it. Everything here is over in about half a second.
+
+| Where | What moves | What it tells you |
+| --- | --- | --- |
+| Undo, delete, clear | A dashed trace of the box fades where it was | This spot is not covered any more |
+| Suggestions found | A highlighter stroke, from the top of the page down | These were just found, here |
+| Redacting a suggestion | Black drawn over the yellow, on the page and in the list together | This row is that box |
+| Jumping to a finding | A ring closes in on it | Look here |
+| Turning a page | The sheet turns, boxes and all | Which way it went, and that the boxes went with it |
+| Review on a phone | The next card slides in | That one is done; this is a different one |
+| Side panels, phone sheets | Slide from the edge their button is on | Where it came from, and where it goes |
+
+Left still on purpose: zoom, moving a box with the arrow keys, box counts and moving between files. People do these
+over and over, and motion there would only slow them down. Coming back to a file doesn't replay its boxes either: that
+would look like new work.

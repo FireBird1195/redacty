@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { downloadOutput, exportAndPreview, hasTool, run } from './exportHelpers.ts';
-import { drawBox, expectPageRendered, goToPage, openFixture, pageBox, storedRects } from './helpers.ts';
+import { atRest, drawBox, expectPageRendered, goToPage, openFixture, pageBox, storedRects } from './helpers.ts';
 
 test.setTimeout(90_000);
 const poppler = hasTool('pdfinfo');
@@ -36,6 +36,7 @@ test('turning a page changes its shape, keeps boxes on the content, and undo tur
 
   await page.getByRole('button', { name: 'Rotate right, page 1' }).click();
   await expectPageRendered(page, 1);
+  await atRest(page);
   const landscape = await pageBox(page, 1);
   expect(landscape.width).toBeGreaterThan(landscape.height);
   // Stored geometry is unchanged: the box is tied to the content, not the screen.
@@ -45,6 +46,7 @@ test('turning a page changes its shape, keeps boxes on the content, and undo tur
   expect(box.x - landscape.x).toBeGreaterThan(landscape.width * 0.7);
 
   await page.getByRole('button', { name: 'Undo' }).click();
+  await atRest(page);
   const back = await pageBox(page, 1);
   expect(back.height).toBeGreaterThan(back.width);
 });

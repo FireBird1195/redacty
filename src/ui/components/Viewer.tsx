@@ -14,6 +14,7 @@ import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageView } from './PageView';
+import { TurningPage } from './TurningPage';
 import { FOLDED, PanelBar } from './PanelBar';
 import { RedactionLayer } from './RedactionLayer';
 import { extractPageText } from '../../pdf/text';
@@ -118,6 +119,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const [drawMode, setDrawMode] = useState(true);
   // Side panels start open where there's room. On phones they are bottom sheets.
   const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
+  // A panel the person opens slides out from its edge. Ones already open just sit there.
+  const [usedPanels, setUsedPanels] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -159,7 +162,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   // Select mode redacts text dragged across. Each page's words are read once,
   // the first time that page is shown in Select mode, and kept for this file.
   const wordsOf = useMemo(() => wordLoaders(proxy), [proxy]);
-  // The finding the user just jumped to pulses so it's easy to spot.
+  // The finding the user just jumped to gets a ring so it's easy to spot.
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const highlightTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(highlightTimer.current), []);
@@ -678,8 +681,17 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             aria-label="Page thumbnails"
             className={`hidden shrink-0 flex-col border-r border-rule bg-paper ed:flex ${thumbsOpen ? 'ed:w-40' : FOLDED}`}
           >
-            <PanelBar side="left" name="Pages" open={thumbsOpen} onToggle={() => setThumbsOpen((o) => !o)} controls="pages-list" />
-            <div id="pages-list" className={thumbsOpen ? 'min-h-0 flex-1' : 'hidden'}>
+            <PanelBar
+              side="left"
+              name="Pages"
+              open={thumbsOpen}
+              onToggle={() => {
+                setThumbsOpen((o) => !o);
+                setUsedPanels(true);
+              }}
+              controls="pages-list"
+            />
+            <div id="pages-list" className={thumbsOpen ? `min-h-0 flex-1 ${usedPanels ? 'from-left' : ''}` : 'hidden'}>
               {thumbnails}
             </div>
           </aside>
@@ -702,7 +714,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           }}
         >
           {columnWidth > 0 && (
-            <div ref={column} className={`flex w-max min-w-full flex-col items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
+            <div ref={column} className={`flex w-max min-w-full flex-col overflow-x-clip items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
               {savedWork && (
                 <div
                   role="region"
@@ -742,7 +754,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                     className="scroll-mt-4"
                   >
                     <p className="mb-1.5 font-mono text-[12px] tracking-[0.14em] text-chalk-dim uppercase">Page {page.index + 1}</p>
-                    <div className="relative shadow-[0_2px_4px_rgb(0_0_0/0.3),0_14px_32px_rgb(0_0_0/0.4)]">
+                    <TurningPage rotation={page.rotation} width={size.width * scale} height={size.height * scale}>
                       <PageView
                         proxy={proxy}
                         page={page}
@@ -783,7 +795,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                       {isRemoved(page.index) && (
                         <div
                           data-testid={`removed-${page.index + 1}`}
-                          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-paper/95 text-sm"
+                          className="fade-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-paper/95 text-sm"
                         >
                           <p className="font-semibold">Removed from the export</p>
                           <button
@@ -795,7 +807,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                           </button>
                         </div>
                       )}
-                    </div>
+                    </TurningPage>
                   </div>
                 );
               })}
@@ -812,7 +824,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           className={[
             'flex-col border-rule bg-paper ed:static ed:flex ed:shrink-0 ed:border-l',
             reviewOpen ? 'ed:w-[380px]' : FOLDED,
-            sheet === 'findings' ? 'fade-in fixed inset-0 z-30 flex' : 'hidden',
+            sheet === 'findings' ? 'slide-up fixed inset-0 z-30 flex' : 'hidden',
           ].join(' ')}
         >
           <SheetHeader title="Review" onClose={() => setSheet(null)} />
@@ -820,12 +832,15 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             side="right"
             name="Review"
             open={reviewOpen}
-            onToggle={() => onReviewOpen(!reviewOpen)}
+            onToggle={() => {
+              onReviewOpen(!reviewOpen);
+              setUsedPanels(true);
+            }}
             controls="review-list"
             left={scan.status === 'done' ? pendingCount : 0}
             done={scan.status === 'done' && candidates.length > 0 && pendingCount === 0}
           />
-          <div id="review-list" className={`min-h-0 flex-1 overflow-y-auto ${reviewOpen ? '' : 'ed:hidden'}`}>
+          <div id="review-list" className={`min-h-0 flex-1 overflow-y-auto ${reviewOpen ? (usedPanels ? 'from-right' : '') : 'ed:hidden'}`}>
           <SuggestionsPanel
             scan={scan}
             barcodes={barcodes}
@@ -1153,7 +1168,7 @@ function PagePanel(props: {
       aria-label="Pages"
       data-testid="page-panel"
       onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
-      className="fade-in shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
+      className="slide-up shrink-0 border-t border-manila-edge bg-paper pb-[env(safe-area-inset-bottom)] max-ed:order-3 ed:hidden"
     >
       <form
         className="flex items-center gap-2 px-3 pt-2.5"
