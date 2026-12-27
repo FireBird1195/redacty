@@ -570,8 +570,11 @@ export class Batch {
   }
 }
 
-const needsImageReader = (r: Reading) =>
-  r.scan.status === 'done' && r.scan.result.pageText.some((s, i) => s !== 'has-text' || readableImages(r, i).length > 0);
+const needsImageReader = (r: Reading) => {
+  if (r.scan.status !== 'done') return false;
+  const { pageText, alsoReadAsPicture } = r.scan.result;
+  return pageText.some((s, i) => s !== 'has-text' || alsoReadAsPicture?.[i] || readableImages(r, i).length > 0);
+};
 
 const boxesFor = (list: DetectionCandidate[]): RedactionRect[] =>
   list.flatMap((c) => c.rects.map((rect) => ({ id: newId(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })));

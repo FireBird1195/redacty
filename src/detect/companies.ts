@@ -104,6 +104,12 @@ function personName(w: string): boolean {
   return parts.every((p) => (GLOBAL_SURNAMES.has(p) || SURNAMES.has(p) || GLOBAL_GIVEN.has(p) || GIVEN_NAMES.has(p)) && !COMMON_WORDS.has(p));
 }
 
+/** "Eleanor Whitcombe": a first name that isn't an everyday word, then a capitalised word. */
+function isPersonBefore(first: Tok, second: Tok): boolean {
+  const given = first.bare.toLowerCase();
+  return isCap(first) && isCap(second) && (GLOBAL_GIVEN.has(given) || GIVEN_NAMES.has(given)) && !COMMON_WORDS.has(given) && !COMMON_WORDS.has(second.bare.toLowerCase());
+}
+
 let last: { text: string; hits: CompanyHit[] } | null = null;
 
 export function findCompanies(text: string): CompanyHit[] {
@@ -171,6 +177,8 @@ export function findCompanies(text: string): CompanyHit[] {
       if (allCaps && isCap(p) && /[a-z]/.test(p.raw)) break;
       // "X Interiors and Asha Kiran Hospital": a connector after another company's suffix starts a new name.
       if (CONNECTORS.has(p.raw) && j - 2 >= 0 && (isOrgWord(toks[j - 2]) || isLegal(toks[j - 2]))) break;
+      // "Eleanor Whitcombe and Harrowgate Logistics Ltd": a person and a company, the two sides of a contract.
+      if (/^(?:and|&)$/i.test(p.raw) && n > 0 && j - 3 >= 0 && spaceGap(j - 1) && spaceGap(j - 2) && isPersonBefore(toks[j - 3], toks[j - 2])) break;
       if (isCap(p) || (CONNECTORS.has(p.raw) && j - 1 > 0 && n > 0)) {
         j--;
         n++;
@@ -180,6 +188,8 @@ export function findCompanies(text: string): CompanyHit[] {
     }
     // Don't start on a connector ("and Globex Corporation"), but "The" in capitals is part of a name ("THE UNIVERSAL INSURANCE COMPANY").
     while (j < suffixStart && CONNECTORS.has(toks[j].raw.toLowerCase()) && !(toks[j].raw === 'THE' || (toks[j].raw === 'The' && j + 1 < suffixStart))) j++;
+    // "Bank HDFC Bank": the label of a table row, then the name.
+    if (i - j >= 2 && toks[j].bare === t.bare && j < suffixStart - 1) j++;
     const core = toks.slice(j, suffixStart).filter((x) => !CONNECTORS.has(x.raw.toLowerCase()));
     // A label at the start of the line ("Insurer Globex Ltd" never happens; "Employer: X" stops at the colon).
     // Only suffix words ("CONSULTING", "Mutual Insurance Company"): a kind of business, not a name.

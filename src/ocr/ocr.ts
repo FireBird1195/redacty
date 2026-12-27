@@ -11,6 +11,10 @@
  * the page loads (see main.tsx); on phones, the first time an image needs
  * reading. Nothing is put in browser storage, and no image leaves the device.
  *
+ * Words in Hindi are read by a third network (4 MB more), fetched the first
+ * time a page has words the main reader can't make out. The older reader
+ * below has no Hindi.
+ *
  * Browsers whose WebAssembly can't run it (no vector maths: iOS 16.3 and
  * older) get the old Tesseract reader instead (tesseract.ts).
  */
@@ -47,6 +51,7 @@ let lastDownload: [number, number] | null = null;
 let worker: Worker | null = null;
 let ready: Promise<ReaderKind> | null = null;
 let nextId = 1;
+let hindiMissing = false;
 const pending = new Map<number, { resolve: (w: OcrWord[]) => void; reject: (e: Error) => void; onProgress?: (f: number) => void }>();
 
 /** For tests: which reader a browser gets. Set by ?reader=fallback on the page address. */
@@ -74,6 +79,7 @@ function startWorker(): Promise<void> {
         reject(err);
       } else if (m.type === 'progress') pending.get(m.id)?.onProgress?.(m.fraction);
       else if (m.type === 'words') {
+        hindiMissing ||= m.hindiMissing;
         pending.get(m.id)?.resolve(m.words);
         pending.delete(m.id);
       } else if (m.type === 'read-failed') {
@@ -134,6 +140,18 @@ export function prepareReader(onDownload?: DownloadListener): Promise<ReaderKind
     if (onDownload) downloadListeners.delete(onDownload);
   });
   return p;
+}
+
+/** Fetches the Hindi word reader (4 MB) ahead of time. Without this it is fetched by the first page that needs it. */
+export async function prepareHindiReader(): Promise<void> {
+  if ((await prepareReader()) === 'main') worker?.postMessage({ type: 'load-hindi' } satisfies ToWorker);
+}
+
+/** True, once, if a page read since the last call seems to have Hindi that couldn't be read because its reader didn't download. */
+export function takeHindiMissing(): boolean {
+  const missing = hindiMissing;
+  hindiMissing = false;
+  return missing;
 }
 
 /**

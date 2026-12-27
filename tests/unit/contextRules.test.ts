@@ -38,7 +38,7 @@ describe('names (only after a name label)', () => {
     ['a label followed by another label', 'Name\nDate of Birth'],
     ['a single word (too ambiguous)', 'Name: Asha'],
     ['lowercase words', 'file name: report final'],
-    ['"name" inside another word', 'Username: Asha Testuser'],
+    ['"name" inside another word', 'Username: ASHA TESTUSER'],
   ])('ignores %s', (_label, text) => {
     expect(found(text)).toEqual([]);
   });

@@ -33,7 +33,7 @@ export type OcrState =
       foundSoFar?: number;
     }
   | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
+  | { status: 'error'; message: string; offline?: boolean; deep?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: number[] };
 
 /** What the automatic checks know about one file so far. */
 export interface Reading {

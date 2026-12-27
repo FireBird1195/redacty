@@ -24,7 +24,7 @@ const STATES =
 // "Springfield, IL 62704", "Salt Lake City, UT 84130-0555", "New York NY 10001".
 const US_TAIL = new RegExp(`(?<![A-Za-z])([A-Z][A-Za-z.'’-]*(?:[ \\t][A-Z][A-Za-z.'’-]*){0,3}),?[ \\t]+(?:${STATES.split(' ').join('|')})[ \\t]+\\d{5}(?:-\\d{4})?(?![\\d-])`, 'g');
 // UK postcode, with the town before it if there is one: "London NW1 6XE", "M1 4BT".
-const UK_TAIL = /(?<![A-Za-z0-9])(?:([A-Z][A-Za-z'’-]*(?:[ \t][A-Z][A-Za-z'’-]*){0,2}),?[ \t]+)?((?:GIR ?0AA)|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})(?![A-Za-z0-9])/g;
+const UK_TAIL = /(?<![A-Za-z0-9])(?:([A-Z][A-Za-z'’-]*(?:[ \t][A-Z][A-Za-z'’-]*){0,2}),?(?:[ \t]+|[ \t]*\n[ \t]*))?((?:GIR ?0AA)|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})(?![A-Za-z0-9])/g;
 
 const STREET_SUFFIX =
   'Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Place|Pl|Way|Terrace|Ter|Circle|Cir|Parkway|Pkwy|Highway|Hwy|Square|Sq|Trail|Trl|Crescent|Cres|Close|Gardens|Grove|Row|Mews|Walk|Alley|Pike|Loop|Plaza|Expressway|Turnpike|Broadway|Kingsway';
@@ -55,14 +55,47 @@ function streetLine(line: string): boolean {
 
 let last: { text: string; hits: IntlAddressHit[] } | null = null;
 
+/**
+ * Running text wrapped in the middle of an address ("... of 18 Larkspur\n
+ * Close, Bristol BS6 5QT"): a long line that doesn't end a sentence carries on
+ * below, so its line break is read as a space. Positions stay the same.
+ */
+function unwrapped(text: string): string {
+  return text.replace(/(?<=[^\n\t]{45}[^\n.:;!?])\n(?=[A-Z0-9])/g, ' ');
+}
+
 export function findIntlAddresses(text: string): IntlAddressHit[] {
   if (last?.text === text) return last.hits;
+  const joined = unwrapped(text);
+  const hits = joined === text ? find(text) : longestOf([...find(text), ...find(joined)]);
+  last = { text, hits };
+  return hits;
+}
+
+/** Overlapping hits (a UK and a US reading of the same text) become one. */
+function longestOf(hits: IntlAddressHit[]): IntlAddressHit[] {
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: IntlAddressHit[] = [];
+  for (const h of hits) {
+    const prev = out[out.length - 1];
+    if (prev && h.start < prev.end) {
+      if (h.end > prev.end) prev.end = h.end;
+      continue;
+    }
+    out.push({ ...h });
+  }
+  return out;
+}
+
+function find(text: string): IntlAddressHit[] {
   const hits: IntlAddressHit[] = [];
   const tails: { start: number; end: number; town: number }[] = [];
   for (const m of text.matchAll(US_TAIL)) tails.push({ start: m.index, end: m.index + m[0].length, town: m.index });
   for (const m of text.matchAll(UK_TAIL)) {
-    // A postcode alone ("M1 4BT") is too short to trust without a town or a street before it.
-    tails.push({ start: m.index, end: m.index + m[0].length, town: m[1] ? m.index : -1 });
+    // A postcode alone ("M1 4BT") is too short to trust without a town or a
+    // street before it. A word on the line above may be a town or a heading,
+    // so it needs a street too.
+    tails.push({ start: m.index, end: m.index + m[0].length, town: m[1] && !m[0].includes('\n') ? m.index : -1 });
   }
   for (const tail of tails) {
     const lineStart = text.lastIndexOf('\n', tail.start - 1) + 1;
@@ -115,19 +148,7 @@ export function findIntlAddresses(text: string): IntlAddressHit[] {
     // names where someone is; it is kept, but only when its town is real words.
     hits.push({ start, end: tail.end });
   }
-  // Overlapping hits (a UK and a US reading of the same text): keep the longest.
-  hits.sort((a, b) => a.start - b.start || b.end - a.end);
-  const out: IntlAddressHit[] = [];
-  for (const h of hits) {
-    const prev = out[out.length - 1];
-    if (prev && h.start < prev.end) {
-      if (h.end > prev.end) prev.end = h.end;
-      continue;
-    }
-    out.push({ ...h });
-  }
-  last = { text, hits: out };
-  return out;
+  return longestOf(hits);
 }
 
 // "1428 Elm Street", "350 Bay Street, Suite 600, Toronto", "99126 W 42nd St., Apt. 272".
@@ -143,5 +164,7 @@ const STREET_LINE = new RegExp(
  * an address. A town after a comma is taken in.
  */
 export function findStreetAddresses(text: string): IntlAddressHit[] {
-  return [...text.matchAll(STREET_LINE)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  const joined = unwrapped(text);
+  const hits = [...new Set([text, joined])].flatMap((t) => [...t.matchAll(STREET_LINE)].map((m) => ({ start: m.index, end: m.index + m[0].length })));
+  return longestOf(hits);
 }

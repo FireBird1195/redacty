@@ -2,7 +2,7 @@
 /**
  * The image reader's own thread, so reading never freezes the page.
  *
- * It runs two small neural networks with ONNX Runtime's WebAssembly build.
+ * It runs two small neural networks (and a third for Hindi words) with ONNX Runtime's WebAssembly build.
  * The runtime and both networks come from Redacty's own site (about 27 MB the
  * first time, then the browser's normal cache), are kept in this thread's
  * memory only, and see nothing but the pixels the page sends here. Nothing is
@@ -12,16 +12,17 @@ import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import findUrl from './models/find-words.onnx?url';
 import readUrl from './models/read-words.onnx?url';
+import hindiUrl from './models/read-hindi.onnx?url';
 import { readImage, type Runner } from './read';
 
-export type ToWorker = { type: 'load' } | { type: 'read'; id: number; image: ImageData; thorough: boolean };
+export type ToWorker = { type: 'load' } | { type: 'load-hindi' } | { type: 'read'; id: number; image: ImageData; thorough: boolean };
 
 export type FromWorker =
   | { type: 'download'; loaded: number; total: number }
   | { type: 'ready' }
   | { type: 'load-failed'; message: string; network: boolean }
   | { type: 'progress'; id: number; fraction: number }
-  | { type: 'words'; id: number; words: { text: string; x0: number; y0: number; x1: number; y1: number; endOfLine: boolean; confidence: number }[] }
+  | { type: 'words'; id: number; words: { text: string; x0: number; y0: number; x1: number; y1: number; endOfLine: boolean; confidence: number }[]; hindiMissing: boolean }
   | { type: 'read-failed'; id: number; message: string };
 
 const post = (m: FromWorker) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
@@ -47,9 +48,10 @@ function report() {
   post({ type: 'download', loaded, total });
 }
 
-async function fetchBytes(url: string, expected: number): Promise<Uint8Array> {
+async function fetchBytes(url: string, expected: number, quiet = false): Promise<Uint8Array> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download failed (${res.status})`);
+  if (quiet) return new Uint8Array(await res.arrayBuffer());
   const total = Number(res.headers.get('content-length')) || expected;
   progress.set(url, { loaded: 0, total });
   if (!res.body) {
@@ -78,6 +80,22 @@ async function fetchBytes(url: string, expected: number): Promise<Uint8Array> {
   progress.set(url, { loaded, total: loaded });
   report();
   return out;
+}
+
+let hindi: Promise<ort.InferenceSession> | null = null;
+
+/**
+ * The Hindi word reader (4 MB) is only fetched when a page has words the main
+ * reader can't make out, or early on a computer (see main.tsx).
+ */
+function loadHindi(): Promise<ort.InferenceSession> {
+  hindi ??= fetchBytes(new URL(hindiUrl, self.location.href).href, 3_989_000, true).then((bytes) =>
+    ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }),
+  );
+  hindi.catch(() => {
+    hindi = null;
+  });
+  return hindi;
 }
 
 let runner: Promise<Runner> | null = null;
@@ -109,6 +127,14 @@ function load(): Promise<Runner> {
         logits.dispose();
         return res;
       },
+      async hindi(input, n, width) {
+        const session = await loadHindi();
+        const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [n, 3, 48, width]) });
+        const probs = out[session.outputNames[0]];
+        const res = { data: probs.data as Float32Array, steps: probs.dims[1], classes: probs.dims[2] };
+        probs.dispose();
+        return res;
+      },
     };
   })();
   runner.catch(() => {
@@ -132,15 +158,22 @@ if (!isHelperThread) self.onmessage = async (e: MessageEvent<ToWorker>) => {
     }
     return;
   }
+  if (msg.type === 'load-hindi') {
+    // Only a head start: if it fails, the first page that needs it asks again.
+    await load().then(loadHindi).catch(() => {});
+    return;
+  }
   if (msg.type === 'read') {
     try {
       const run = await load();
       const { data, width, height } = msg.image;
+      let hindiMissing = false;
       const words = await readImage({ data, width, height }, run, {
         thorough: msg.thorough,
         onProgress: (fraction) => post({ type: 'progress', id: msg.id, fraction }),
+        onHindiMissing: () => (hindiMissing = true),
       });
-      post({ type: 'words', id: msg.id, words });
+      post({ type: 'words', id: msg.id, words, hindiMissing });
     } catch (err) {
       post({ type: 'read-failed', id: msg.id, message: err instanceof Error ? err.message : String(err) });
     }

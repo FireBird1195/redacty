@@ -4,6 +4,12 @@ import {
   detAreas,
   detBoxes,
   detInput,
+  HINDI_LIKELY,
+  HINDI_NEIGHBOUR,
+  HINDI_SUSPECT,
+  hindiDecode,
+  hindiInput,
+  isHindiReading,
   joinOverlapping,
   keepJoined,
   mergeParts,
@@ -24,6 +30,8 @@ export interface Runner {
   det(input: Float32Array): Promise<Float32Array>;
   /** Input: n x 3 x 32 x 128. Output: n x steps x classes logits. */
   rec(input: Float32Array, n: number): Promise<{ data: Float32Array; steps: number; classes: number }>;
+  /** The Hindi word reader, fetched the first time a page needs it. Input: n x 3 x 48 x width. Output: n x steps x classes probabilities. */
+  hindi?(input: Float32Array, n: number, width: number): Promise<{ data: Float32Array; steps: number; classes: number }>;
 }
 
 export interface ReadOptions {
@@ -31,9 +39,64 @@ export interface ReadOptions {
   thorough?: boolean;
   /** Called with a fraction 0-1 as the read moves on. */
   onProgress?: (fraction: number) => void;
+  /** Called when the page seems to have Hindi but its reader couldn't be fetched. The other words are still returned. */
+  onHindiMissing?: () => void;
 }
 
 const REC_BATCH = 32;
+const HINDI_BATCH = 8;
+/** How many of the most doubtful words are tried first, to learn whether the page has any Hindi. */
+const HINDI_PROBE = 8;
+
+/**
+ * Reads the Hindi words on a page and puts them in place of the first
+ * reader's guesses. Most pages have none, so it starts with the few words the
+ * first reader was least sure of, and stops there if none of them is Hindi.
+ */
+export async function readHindi<W extends ReadWord & { endOfLine: boolean }>(img: RgbaImage, words: W[], run: Runner): Promise<W[]> {
+  if (!run.hindi) return words;
+  const lineOf: number[] = [];
+  let line = 0;
+  for (const w of words) {
+    lineOf.push(line);
+    if (w.endOfLine) line++;
+  }
+  const suspects = words
+    .map((_, i) => i)
+    .filter((i) => words[i].confidence < HINDI_SUSPECT)
+    .sort((a, b) => words[a].confidence - words[b].confidence);
+  // One doubtful word is a smudge or a logo far more often than Hindi.
+  if (suspects.length < 2) return words;
+  const out = [...words];
+  const hindiLines = new Set<number>();
+  const tried = new Set<number>();
+  const read = async (list: number[]) => {
+    // Words of like width together, so short ones aren't padded to the longest.
+    const todo = list.filter((i) => !tried.has(i)).sort((a, b) => shape(words[a]) - shape(words[b]));
+    for (let k = 0; k < todo.length; k += HINDI_BATCH) {
+      const batch = todo.slice(k, k + HINDI_BATCH);
+      const { data, width } = hindiInput(img, batch.map((i) => words[i]));
+      const res = await run.hindi!(data, batch.length, width);
+      hindiDecode(res.data, batch.length, res.steps, res.classes).forEach((r, j) => {
+        const i = batch[j];
+        tried.add(i);
+        const text = r.text.trim();
+        if (!isHindiReading({ text, confidence: r.confidence })) return;
+        out[i] = { ...words[i], text, confidence: r.confidence };
+        hindiLines.add(lineOf[i]);
+      });
+    }
+  };
+  await read(suspects.slice(0, HINDI_PROBE));
+  if (hindiLines.size === 0) return words;
+  // There is Hindi here, so every doubtful word on the page is worth a try.
+  await read(words.map((_, i) => i).filter((i) => words[i].confidence < HINDI_LIKELY));
+  // Short Hindi words can look like sure Latin ones ("सिंह" as "Rig"), so the rest of a Hindi line is tried too.
+  await read(words.map((_, i) => i).filter((i) => hindiLines.has(lineOf[i]) && words[i].confidence < HINDI_NEIGHBOUR));
+  return out;
+}
+
+const shape = (w: PixelBox) => (w.x1 - w.x0) / Math.max(1, w.y1 - w.y0);
 
 export async function readImage(img: RgbaImage, run: Runner, opts: ReadOptions = {}): Promise<(ReadWord & { endOfLine: boolean })[]> {
   const areas = detAreas(img.width, img.height, !!opts.thorough);
@@ -76,6 +139,12 @@ export async function readImage(img: RgbaImage, run: Runner, opts: ReadOptions =
     add(pieces[2 * k], merged[base]);
     add(pieces[2 * k + 1], merged[base + 1]);
   });
+  let read = toLines(words);
+  try {
+    read = await readHindi(img, read, run);
+  } catch {
+    opts.onHindiMissing?.();
+  }
   opts.onProgress?.(1);
-  return toLines(words);
+  return read;
 }

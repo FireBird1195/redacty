@@ -8,6 +8,7 @@ import type { TextRun } from '../pdf/text';
 import type { DetectionCandidate } from '../types/detection';
 import type { NormalizedRect } from '../types/redaction';
 import { buildPageText, type CharSource } from './normalize';
+import { findNameMentions, type KnownName } from './nameMentions';
 import { RULES } from './rules';
 import { conservativeCharSpan } from './charWidths';
 
@@ -132,6 +133,19 @@ function mergeSameLine(rects: NormalizedRect[]): NormalizedRect[] {
   return out;
 }
 
+/** Weaker name checks: a word of such a name is not looked for on its own. */
+const WEAK_NAME = /^(?:Capitals on a card|Looks like)/;
+
+/** The names among some findings, to look for their other mentions. */
+export function knownNames(found: { category: DetectionCandidate['category']; matchedText: string; evidence?: string }[]): KnownName[] {
+  return found.filter((c) => c.category === 'name').map((c) => ({ text: c.matchedText, weak: WEAK_NAME.test(c.evidence ?? '') }));
+}
+
+/** Mentions of known people in this text that no finding covers yet ([start, end] pairs in `taken`). */
+export function newMentions(text: string, names: KnownName[], taken: readonly (readonly [number, number])[]): { start: number; end: number }[] {
+  return findNameMentions(text, names).filter((m) => !taken.some(([start, end]) => m.start < end && start < m.end));
+}
+
 export function detectOnPage(
   runs: TextRun[],
   view: [number, number, number, number],
@@ -139,18 +153,76 @@ export function detectOnPage(
   /** Ids are stable across scans (same file, same match), so "Scan again" keeps decisions. */
   idPrefix = 'text',
 ): DetectionCandidate[] {
+  return readPage(runs, view, page, idPrefix).candidates;
+}
+
+export interface PageFindings {
+  candidates: DetectionCandidate[];
+  /** The page's text, and the part of it each finding covers. */
+  text: string;
+  taken: [number, number][];
+}
+
+/** Everything found on one page, with other mentions of the people named on it. */
+export function readPage(runs: TextRun[], view: [number, number, number, number], page: number, idPrefix = 'text'): PageFindings {
   const { text, sources } = buildPageText(runs);
   // Text read from images gets extra rules that forgive look-alike characters.
   const ocr = runs.some((r) => r.isWord);
-  return findMatches(text, { ocr }).map((m) => ({
+  let matches = findMatches(text, { ocr });
+  // The same person in full, where only part of the name was found: "Prasad
+  // Qureshi" grows to "Babulal Prasad Qureshi" when the Hindi line above has all of it.
+  const names = knownNames(matches.map((m) => ({ category: m.rule.category, matchedText: m.text, evidence: m.rule.evidence })));
+  const fuller = findNameMentions(text, names).filter((n) => {
+    const inside = matches.filter((m) => m.start < n.end && n.start < m.end);
+    return inside.length > 0 && inside.every((m) => m.rule.category === 'name' && n.start <= m.start && m.end <= n.end) && inside.some((m) => m.end - m.start < n.end - n.start);
+  });
+  matches = matches.filter((m) => !fuller.some((n) => m.start < n.end && n.start < m.end));
+  const candidates: DetectionCandidate[] = matches.map((m) => ({
     id: `${idPrefix}-${page}-${m.start}-${m.end}`,
     page,
     category: m.rule.category,
     // A value wrapped onto the next line joins up ("ABCPT" + "1234Q"); the
-    // lines of an address keep a space between them.
-    matchedText: m.rule.category === 'address' ? m.text.replace(/\s*\n\s*/g, ' ') : m.text.replace(/\n/g, ''),
+    // lines of an address or a name keep a space between them.
+    matchedText: m.rule.category === 'address' || m.rule.category === 'name' ? m.text.replace(/\s*\n\s*/g, ' ') : m.text.replace(/\n/g, ''),
     rects: matchToRects(sources, m.start, m.end, runs, view),
     validation: m.validation,
     ...(m.rule.evidence ? { evidence: m.rule.evidence } : {}),
   }));
+  const taken = matches.map((m): [number, number] => [m.start, m.end]);
+  const mentions = newMentions(text, names, taken);
+  candidates.push(...mentions.map((m) => mentionCandidate(m, text, sources, runs, view, page, idPrefix)));
+  taken.push(...mentions.map((m): [number, number] => [m.start, m.end]));
+  return { candidates, text, taken };
+}
+
+/** Boxes for mentions of people who are named on other pages. */
+export function mentionsOnPage(
+  mentions: { start: number; end: number }[],
+  runs: TextRun[],
+  view: [number, number, number, number],
+  page: number,
+  idPrefix = 'text',
+): DetectionCandidate[] {
+  const { text, sources } = buildPageText(runs);
+  return mentions.map((m) => mentionCandidate(m, text, sources, runs, view, page, idPrefix));
+}
+
+function mentionCandidate(
+  m: { start: number; end: number },
+  text: string,
+  sources: (CharSource | null)[],
+  runs: TextRun[],
+  view: [number, number, number, number],
+  page: number,
+  idPrefix: string,
+): DetectionCandidate {
+  return {
+    id: `${idPrefix}-${page}-${m.start}-${m.end}`,
+    page,
+    category: 'name',
+    matchedText: text.slice(m.start, m.end).replace(/\s*\n\s*/g, ' '),
+    rects: matchToRects(sources, m.start, m.end, runs, view),
+    validation: 'format-only',
+    evidence: 'A name found elsewhere in this file',
+  };
 }

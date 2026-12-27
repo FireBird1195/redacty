@@ -29,8 +29,15 @@ export interface PageText {
 const DASHES = /[‐-―−﹘﹣－]/g;
 const SPACES = /[  -​  　]/g;
 
+/** Hindi digits ०-९, one for one. */
+const HINDI_DIGIT = /[\u0966-\u096f]/g;
+
 export function normalizeChar(ch: string): string {
-  return ch.normalize('NFKC').replace(DASHES, '-').replace(SPACES, ' ');
+  return ch
+    .normalize('NFKC')
+    .replace(DASHES, '-')
+    .replace(SPACES, ' ')
+    .replace(HINDI_DIGIT, (d) => String(d.charCodeAt(0) - 0x966));
 }
 
 /** Same line if their vertical centres are close relative to font size. */
@@ -75,6 +82,35 @@ export function buildPageText(runs: TextRun[]): PageText {
   });
 
   return { text, sources };
+}
+
+/** Everyday words as Kruti Dev and similar old Hindi fonts store them: के, का, की, है, में, और, नाम, पता... */
+const OLD_HINDI_FONT = new Set(['ds', 'dk', 'dh', 'dks', 'gS', 'gSa', 'esa', 'vkSj', 'ls', 'uke', 'irk', 'firk', 'tUe', 'frfFk', 'Jh', 'Jherh', 'izek.k', 'fnukad', 'eksckby']);
+
+/**
+ * True if the page's text can't be trusted on its own, though it has some.
+ *
+ * Hindi in a PDF is stored as shapes, and many programs don't store which
+ * letters the shapes stand for, or store them in the wrong order. Old Hindi
+ * fonts store English letters that only look like Hindi on the page. Such a
+ * page is read from its text and also as a picture.
+ */
+export function needsPictureReading(runs: TextRun[]): boolean {
+  let letters = 0;
+  let hindi = 0;
+  let unknown = 0;
+  const old = new Set<string>();
+  for (const run of runs) {
+    for (const c of run.str) {
+      if (/\s/.test(c)) continue;
+      letters++;
+      if (c >= '\u0900' && c <= '\u097f') hindi++;
+      else if (c === '\ufffd' || c < ' ' || (c >= '\ue000' && c <= '\uf8ff')) unknown++;
+    }
+    for (const w of run.str.split(/[\s,:]+/)) if (OLD_HINDI_FONT.has(w)) old.add(w);
+  }
+  // A few unknown shapes are bullets and logos.
+  return hindi >= 5 || (unknown >= 10 && unknown > letters * 0.05) || old.size >= 3;
 }
 
 /** True if the page has essentially no extractable text (likely a scan). */
