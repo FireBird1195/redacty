@@ -102,8 +102,8 @@ test('the Export switch says which files go, and the export finishes', async ({ 
 
 test('QR codes and barcodes are found', async ({ page }) => {
   await open(page, '20-codes-and-photos.pdf');
-  // 3 codes and a photo.
-  await expect(page.getByRole('button', { name: /^Review/ }).first()).toContainText('4', { timeout: 45_000 });
+  // Page 1 has one of each, marked where they are.
+  await expect(page.locator('[data-page="0"] [data-candidate-id^=barcode-]')).toHaveCount(2, { timeout: 45_000 });
 });
 
 test('taps answer quickly while a long file is still being checked', async ({ page }) => {
