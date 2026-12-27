@@ -3,8 +3,8 @@
  *
  * The boxes, undo history and suggestions belong to the set of files (Batch),
  * so they are still there when the person comes back to this file. This
- * component owns what is only about looking at it: zoom, the page in view,
- * open panels, and the export of this one file.
+ * component owns what is only about looking at it: zoom, the page in view and
+ * open panels.
  */
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,13 +26,6 @@ import type { Batch } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
 import { acceptedIds, readableImages } from '../../batch/combine';
 import { shownPages } from '../../batch/same';
-import { exportOne } from '../../batch/exportOne';
-import { holdBackground } from '../../state/backgroundGate';
-import { CombinePhotos } from '../files/CombinePhotos';
-import { usePagePhotos } from '../files/photoItems';
-import { ExportDialog } from './ExportDialog';
-import { OutputPreview } from './OutputPreview';
-import type { ExportProgress, ExportQuality, ExportResult, OutputFormat } from '../../types/export';
 import type { DetectionCandidate } from '../../types/detection';
 import { boxesOnPage, canRedo, canUndo, NO_EDIT, type RedactionAction } from '../../state/redactionReducer';
 import { RememberSetting } from './RememberSetting';
@@ -59,6 +52,12 @@ interface Props {
   onRedactAll: () => void;
   /** The file was just unlocked: its pages come into focus. */
   reveal: boolean;
+  /** Opens the Export screen. */
+  onExport: () => void;
+  /** With one file open, the button to add more is here; with several, it's in the previews. */
+  onAdd?: () => void;
+  /** Sent back from the Export screen to look at this page. */
+  check: { page: number } | null;
   /** The Review column on larger screens. Kept outside, so it stays as it was left from file to file. */
   reviewOpen: boolean;
   onReviewOpen: (open: boolean) => void;
@@ -77,12 +76,6 @@ export interface FilesControls {
   stage: ReactNode;
   /** Phones: opens the row of files. */
   pill: ReactNode;
-  /** The download menu; "This file" opens this editor's own export. */
-  download: (thisFile: () => void) => ReactNode;
-  /** The name suggested for this file's redacted copy. */
-  outputName: string;
-  /** What comes after downloading this one. */
-  next: { label: string; onNext: () => void };
 }
 
 type Sheet = 'findings' | 'review' | 'pages' | null;
@@ -100,7 +93,7 @@ const ARROW_PADDING = 72;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, reviewOpen, onReviewOpen, files, layouts }: Props) {
+export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, onExport, onAdd, check, reviewOpen, onReviewOpen, files, layouts }: Props) {
   const { info, proxy } = doc;
   const [viewer, dispatch] = useReducer(viewerReducer, null, () => {
     const { page, zoom } = batch.viewOf(file.id);
@@ -176,55 +169,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text' ? readableImages(reading, pageIndex) : [];
 
   const pendingCount = candidates.filter((c) => statusOf(c) === 'pending').length;
-
-  // Export state. The result lives only in memory until the user downloads it.
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
-  // Several photos opened as one document: they are laid out on paper at the end.
-  const joined = file.convertedFrom === 'photo' && file.source.length > 1;
-  const pagePhotos = usePagePhotos(batch, file, proxy, keptPages, joined && exportOpen);
-  const exportLabel = file.photo ? 'Export redacted photo' : 'Export redacted PDF';
-  const exportAbort = useRef<AbortController | null>(null);
-
-  async function startExport(quality: ExportQuality, outputName: string, format: OutputFormat) {
-    // The QR code check and the image reader wait while the file is made.
-    const release = holdBackground();
-    const controller = new AbortController();
-    exportAbort.current = controller;
-    setExportError(null);
-    setExportProgress({ phase: 'rendering', done: 0, total: keptPages.length });
-    try {
-      const result = await exportOne(file, async () => doc, {
-        format,
-        quality,
-        outputName,
-        signal: controller.signal,
-        onProgress: setExportProgress,
-      });
-      setExportResult(result);
-      setExportOpen(false);
-      setExportProgress(null);
-    } catch (err) {
-      if ((err as { kind?: string } | null)?.kind === 'cancelled') {
-        setExportProgress(null);
-        setExportOpen(false);
-        return;
-      }
-      setExportError(err instanceof Error ? err.message : 'Export failed.');
-    } finally {
-      exportAbort.current = null;
-      release();
-    }
-  }
-
-  function closeExport() {
-    exportAbort.current?.abort();
-    setExportOpen(false);
-    setExportProgress(null);
-    setExportError(null);
-  }
 
   // Keyboard and switch users can't drag, so "Add box" places a box they can
   // then move with the arrow keys. Focus goes to the new box.
@@ -423,6 +367,18 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     window.setTimeout(() => (scrollingToPage.current = false), 150);
   }
 
+  // Back from the Export screen: straight to the page, with its suggestions open.
+  useEffect(() => {
+    if (!check || !laidOut) return;
+    const frame = requestAnimationFrame(() => {
+      goTo(check.page);
+      if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : null);
+      else onReviewOpen(true);
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [check, laidOut]);
+
   const sidePadding = files && availableWidth > 720 ? ARROW_PADDING : SIDE_PADDING;
   const columnWidth = Math.max(0, Math.min(availableWidth - sidePadding * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
@@ -486,14 +442,11 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             How privacy works
           </button>
         </span>
-        <span className="hidden shrink-0 ed:contents">
-          {!files && (
-            <button type="button" onClick={() => setExportOpen(true)} className={btn.gold}>
-              <Icon name="download" className="size-[18px]" />
-              {exportLabel}
-            </button>
-          )}
-        </span>
+        {onAdd && <ToolbarButton icon="addFile" label="Add files" onClick={onAdd} />}
+        <button type="button" onClick={onExport} className={`${btn.gold} max-ed:hidden`}>
+          <Icon name="download" className="size-[18px]" />
+          Export
+        </button>
         {/* Phones: Review and Export (download) top right. */}
         <span className="flex shrink-0 items-center gap-1 ed:hidden">
           <button
@@ -525,12 +478,11 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           </button>
           <button
             type="button"
-            hidden={!!files}
-            onClick={() => setExportOpen(true)}
+            onClick={onExport}
             className="relative inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
           >
             <Icon name="download" className="size-5" />
-            <span className="sr-only">{exportLabel}</span>
+            <span className="sr-only">Export</span>
             {/* The box count, here instead of at the cut-off end of the bottom bar. */}
             {boxCount > 0 && (
               <>
@@ -543,7 +495,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             )}
           </button>
         </span>
-        {files?.download(() => setExportOpen(true))}
         <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
         <button type="button" onClick={() => onClose()} aria-label="Close" data-tip="Close this file" data-tip-align="end" className={`${btn.icon} shrink-0`}>
           <Icon name="close" className="size-5" />
@@ -931,66 +882,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         </PagePanel>
       )}
 
-      {exportOpen && joined && (
-        <CombinePhotos
-          photos={pagePhotos}
-          defaultName={files?.outputName}
-          onClose={closeExport}
-          onCheck={(id) => {
-            closeExport();
-            goTo(Number(id));
-            if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : null);
-            else onReviewOpen(true);
-          }}
-          onSaved={() => {
-            batch.markSaved(file.id);
-            batch.finishCurrent();
-          }}
-          next={files?.next}
-          onHome={(saved) => {
-            if (!saved) closeExport();
-            onClose(saved);
-          }}
-        />
-      )}
-      {exportOpen && !joined && (
-        <ExportDialog
-          defaultName={files?.outputName}
-          fromWord={file.convertedFrom === 'word'}
-          photo={file.photo && { format: file.photo, name: file.name }}
-          pageCount={keptPages.length}
-          boxCount={boxCount}
-          pendingSuggestions={pendingCount}
-          progress={exportProgress}
-          error={exportError}
-          onStart={startExport}
-          onCancel={() => exportAbort.current?.abort()}
-          onClose={closeExport}
-          onReview={() => {
-            closeExport();
-            onReviewOpen(true);
-            if (window.innerWidth < 1024) setSheet(pendingCount > 0 ? 'review' : 'findings');
-          }}
-        />
-      )}
-      {exportResult && (
-        <OutputPreview
-          result={exportResult}
-          onBack={() => setExportResult(null)}
-          onSaved={() => {
-            batch.markSaved(file.id);
-            batch.finishCurrent();
-          }}
-          next={files?.next}
-          // Saved: the work is in their downloads, so straight home (unless
-          // other files still have work in them). Not saved: back to the
-          // editor, which asks before throwing the boxes away.
-          onHome={(saved) => {
-            if (!saved) setExportResult(null);
-            onClose(saved);
-          }}
-        />
-      )}
       {confirmClear && (
         <ConfirmDialog
           title={`Remove all ${boxCount} ${boxCount === 1 ? 'box' : 'boxes'}?`}

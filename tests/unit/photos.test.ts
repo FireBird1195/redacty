@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { outputNames, tidyFileName } from '../../src/export/outputName';
-import { cellsOf, fitIn, intoPages, paperSize, usualSetup, type PageSetup } from '../../src/export/pageSetup';
+import { cellsOf, intoPages, layOut, PAPERS, usualSetup, type Shape } from '../../src/export/pageSetup';
 import { extraParts, onlyPicture, partsOf } from '../../src/export/pictureBytes';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
@@ -43,36 +43,47 @@ describe('what a photo file holds besides the picture', () => {
   });
 });
 
-describe('page setup for photos in one PDF', () => {
-  const setup = (perPage: PageSetup['perPage'], landscape = false): PageSetup => ({ paper: 'a4', landscape, perPage });
+const photo = (width: number, height: number): Shape => ({ width, height, photo: true });
+const page = (width: number, height: number): Shape => ({ width, height, photo: false });
+
+describe('page setup', () => {
+  const { a4 } = PAPERS;
 
   it('puts two photos one above the other on an upright page, side by side on a wide one', () => {
-    const [front, back] = cellsOf(setup(2));
+    const [front, back] = cellsOf(a4, 2);
     expect(front.x).toBe(back.x);
     expect(front.y + front.height).toBeLessThan(back.y);
-    const [l, r] = cellsOf(setup(2, true));
+    const [l, r] = cellsOf({ width: a4.height, height: a4.width }, 2);
     expect(l.y).toBe(r.y);
     expect(l.x + l.width).toBeLessThan(r.x);
   });
 
   it('keeps every photo inside the margins, whole and in shape', () => {
     for (const paper of ['a4', 'letter'] as const)
-      for (const landscape of [false, true])
-        for (const perPage of [1, 2, 4] as const) {
-          const s = { paper, landscape, perPage };
-          const page = paperSize(s);
-          expect(page.width > page.height).toBe(landscape);
-          expect(cellsOf(s)).toHaveLength(perPage);
-          for (const cell of cellsOf(s))
-            for (const aspect of [0.4, 1, 1.6, 5]) {
-              const at = fitIn(cell, aspect);
+      for (const direction of ['portrait', 'landscape'] as const)
+        for (const perPage of [1, 2, 4] as const)
+          for (const aspect of [0.4, 1, 1.6, 5]) {
+            const [sheet] = layOut(Array.from({ length: perPage }, () => photo(aspect * 500, 500)), { paper, direction, perPage });
+            expect(sheet.width > sheet.height).toBe(direction === 'landscape');
+            expect(sheet.places).toHaveLength(perPage);
+            for (const at of sheet.places) {
               expect(at.width / at.height).toBeCloseTo(aspect);
               expect(at.x).toBeGreaterThanOrEqual(35.99);
               expect(at.y).toBeGreaterThanOrEqual(35.99);
-              expect(at.x + at.width).toBeLessThanOrEqual(page.width - 35.99);
-              expect(at.y + at.height).toBeLessThanOrEqual(page.height - 35.99);
+              expect(at.x + at.width).toBeLessThanOrEqual(sheet.width - 35.99);
+              expect(at.y + at.height).toBeLessThanOrEqual(sheet.height - 35.99);
             }
-        }
+          }
+  });
+
+  it('keeps every page its own size when asked, and turns each sheet to suit what is on it', () => {
+    const mix = [page(612, 792), photo(400, 300), page(1000, 500)];
+    const same = layOut(mix, { paper: 'same', direction: 'auto', perPage: 1 });
+    expect(same.map((s) => [s.width, s.height])).toEqual([[612, 792], [400, 300], [1000, 500]]);
+    const auto = layOut(mix, { paper: 'a4', direction: 'auto', perPage: 1 });
+    expect(auto.map((s) => s.width > s.height)).toEqual([false, true, true]);
+    // A document's page already has margins, so it goes to the edges.
+    expect(auto[0].places[0].width).toBeCloseTo(a4.width);
   });
 
   it('splits photos into pages in order', () => {
@@ -80,10 +91,10 @@ describe('page setup for photos in one PDF', () => {
   });
 
   it('starts with both sides of a card on one page, and one photo a page otherwise', () => {
-    expect(usualSetup([1.58, 1.6]).perPage).toBe(2);
-    expect(usualSetup([1.58, 0.7]).perPage).toBe(1);
-    expect(usualSetup([1.58, 1.6, 1.5]).perPage).toBe(1);
-    expect(usualSetup([1.58, 1.6])).toMatchObject({ paper: 'a4', landscape: false });
+    expect(usualSetup([photo(158, 100), photo(160, 100)])).toEqual({ paper: 'a4', direction: 'auto', perPage: 2 });
+    expect(usualSetup([photo(158, 100), photo(70, 100)]).perPage).toBe(1);
+    expect(usualSetup([photo(158, 100), photo(160, 100), photo(150, 100)]).perPage).toBe(1);
+    expect(usualSetup([photo(158, 100), page(612, 792)]).paper).toBe('same');
   });
 });
 

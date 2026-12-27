@@ -17,8 +17,7 @@ interface Props {
   slotRef: (el: HTMLElement | null) => void;
   onRedactAll: () => void;
   onUndoAll: () => void;
-  /** With two or more photos: put them in one PDF. */
-  onCombine?: () => void;
+  onAdd: () => void;
   /** Phones: side by side, along the bottom. */
   row?: boolean;
 }
@@ -27,7 +26,7 @@ interface Props {
  * Every file as a small page, like a print preview. Boxes show on them as
  * they are added, so "Redact all" can be seen going from file to file.
  */
-export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoAll, onCombine, row = false }: Props) {
+export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoAll, onAdd, row = false }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const { files, currentId, sweep } = state;
   const here = batch.current;
@@ -58,13 +57,6 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [sweptAt]);
 
-  const combine = onCombine && (
-    <button type="button" onClick={onCombine} className={`${btn.secondary} ${btn.small} h-8 flex-1`} data-testid="combine-photos">
-      <Icon name="pages" className="size-4" />
-      Photos in one PDF
-    </button>
-  );
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={`flex shrink-0 items-center gap-2 border-manila-edge bg-manila px-3 ${row ? 'h-12 border-t' : 'h-12 border-b'}`}>
@@ -76,7 +68,9 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
             <Icon name="undo" className="size-[18px]" />
           </button>
         )}
-        {row && combine}
+        <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align="end" className={`${btn.icon} size-8`} data-testid="add-files">
+          <Icon name="plus" className="size-[18px]" />
+        </button>
       </div>
       <div ref={list} className={row ? 'overflow-x-auto px-3 py-3' : 'min-h-0 flex-1 overflow-y-auto px-3 py-4'}>
         <ol className={row ? 'flex w-max items-start gap-3' : 'flex flex-col gap-4'}>
@@ -94,7 +88,6 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
           ))}
         </ol>
       </div>
-      {!row && combine && <div className="flex h-12 shrink-0 items-center border-t border-manila-edge bg-manila px-3">{combine}</div>}
     </div>
   );
 }

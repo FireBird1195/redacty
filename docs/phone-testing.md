@@ -41,7 +41,7 @@ Use only the samples or the fake files in `tests/fixtures/`, never a real docume
 | 5 | Tap Undo (top left), then Redo | The box disappears, then comes back |
 | 6 | Swipe the tool strip at the bottom | Add box and Clear all, then Rotate left/right and Black out page. One remove choice only |
 | 6b | Open a PDF with several pages and tap "Page 1 of N" above the tools | Pages slide up: "Go to page" box, the pages in a row, and "Remove page 1". Type a number and Go |
-| 7 | Tap the gold download icon, then "Create redacted PDF" | Three steps tick off, then "Ready to share" |
+| 7 | Tap the gold download icon, then "Export" | Three steps tick off, then "Ready to share" |
 | 8 | Nothing to tap: the file saves itself. Scroll down the pages; tap the 6/6 shield, then the share icon | The file is in Downloads; the pages scroll down; the report opens full screen; share opens the phone's share menu |
 | 9 | Open a scan (Adobe Scan or a photo PDF of a fake document) | "Reading text in images" progress, then suggestions marked "read from an image" |
 | 10 | Turn on airplane mode after the page loads, then repeat 2 to 8 | Everything still works |

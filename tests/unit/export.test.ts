@@ -65,7 +65,7 @@ describe('whole-document memory ceiling', () => {
     const spend = memoryBudget(100 * MB, 10, 'high');
     spend(40 * MB, 0);
     spend(40 * MB, 1);
-    expect(() => spend(40 * MB, 2)).toThrow(/too big to export on this device.*100 MB by page 3 of 10.*Try Balanced quality/);
+    expect(() => spend(40 * MB, 2)).toThrow(/too big to export on this device.*100 MB by page 3 of 10.*Try Standard quality/);
     try {
       memoryBudget(1, 1, 'balanced')(2, 0);
     } catch (err) {

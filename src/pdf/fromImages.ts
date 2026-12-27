@@ -85,37 +85,35 @@ function toJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   );
 }
 
-/** Makes one PDF with one page per picture, in the order given. */
-export async function imagesToPdf(files: { bytes: Uint8Array; kind: FileKind }[], signal?: AbortSignal): Promise<Uint8Array> {
+/** Makes a PDF with one page: the picture. */
+export async function imageToPdf(bytes: Uint8Array, kind: FileKind, signal?: AbortSignal): Promise<Uint8Array> {
   const { PDFDocument } = await import('@cantoo/pdf-lib');
   const pdf = await PDFDocument.create({ updateMetadata: false });
-  for (const f of files) {
-    if (signal?.aborted) throw new LoadError('cancelled');
-    const img = await decodePhoto(f.bytes, f.kind);
-    try {
-      const k = Math.min(1, MAX_PIXELS_LONG / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.width * k));
-      canvas.height = Math.max(1, Math.round(img.height * k));
-      const ctx = canvas.getContext('2d')!;
-      // Transparent parts of a PNG become white paper, not black.
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img.source, 0, 0, canvas.width, canvas.height);
-      const jpeg = await toJpeg(canvas);
-      canvas.width = 0;
-      canvas.height = 0;
-      const embedded = await pdf.embedJpg(jpeg);
-      const landscape = img.width > img.height;
-      const [maxW, maxH] = landscape ? [A4_LONG, A4_SHORT] : [A4_SHORT, A4_LONG];
-      const s = Math.min(maxW / img.width, maxH / img.height);
-      const w = img.width * s;
-      const h = img.height * s;
-      pdf.addPage([w, h]).drawImage(embedded, { x: 0, y: 0, width: w, height: h });
-    } finally {
-      img.close();
-    }
+  if (signal?.aborted) throw new LoadError('cancelled');
+  const img = await decodePhoto(bytes, kind);
+  try {
+    const k = Math.min(1, MAX_PIXELS_LONG / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * k));
+    canvas.height = Math.max(1, Math.round(img.height * k));
+    const ctx = canvas.getContext('2d')!;
+    // Transparent parts of a PNG become white paper, not black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img.source, 0, 0, canvas.width, canvas.height);
+    const jpeg = await toJpeg(canvas);
+    canvas.width = 0;
+    canvas.height = 0;
+    const embedded = await pdf.embedJpg(jpeg);
+    const landscape = img.width > img.height;
+    const [maxW, maxH] = landscape ? [A4_LONG, A4_SHORT] : [A4_SHORT, A4_LONG];
+    const s = Math.min(maxW / img.width, maxH / img.height);
+    const w = img.width * s;
+    const h = img.height * s;
+    pdf.addPage([w, h]).drawImage(embedded, { x: 0, y: 0, width: w, height: h });
+  } finally {
+    img.close();
   }
   return pdf.save({ useObjectStreams: false });
 }

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { openPdf } from '../../src/pdf/load';
 import { verifyOutput } from '../../src/export/verify';
-import { addImagePage, createOutputDocument, saveOutput } from '../../src/export/build';
+import { addSheet, createOutputDocument, saveOutput } from '../../src/export/build';
 import { MAX_FILE_BYTES } from '../../src/lib/limits';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
@@ -78,7 +78,7 @@ describe('a finished file bigger than the 50 MB limit for opened files', () => {
     const big = new Uint8Array(MAX_FILE_BYTES + 1024 * 1024);
     big.set(jpeg);
     const out = await createOutputDocument();
-    await addImagePage(out, big, 595, 842);
+    await addSheet(out, { width: 595, height: 842 }, [{ jpeg: big, at: { x: 0, y: 0, width: 595, height: 842 } }]);
     const bytes = await saveOutput(out);
     expect(bytes.length).toBeGreaterThan(MAX_FILE_BYTES);
 

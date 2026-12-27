@@ -1,4 +1,5 @@
 import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import type { Place, Size } from './pageSetup';
 
 /**
  * Builds the output PDF from scratch.
@@ -6,7 +7,8 @@ import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
  * The new document is created empty. We never load or copy the original
  * PDF into it, so none of its text, fonts, metadata, annotations, form
  * fields, attachments, bookmarks or scripts can come along.
- * Each page is a single image the same size as the original page.
+ * Each page is made of pictures only: one of the whole page, or several laid
+ * out on a sheet of paper.
  */
 export async function createOutputDocument() {
   // updateMetadata: false stops pdf-lib from writing its own Producer,
@@ -16,17 +18,11 @@ export async function createOutputDocument() {
   return doc;
 }
 
-export async function addImagePage(doc: PDFDocument, jpegBytes: Uint8Array, widthPt: number, heightPt: number) {
-  const image = await doc.embedJpg(jpegBytes);
-  const page = doc.addPage([widthPt, heightPt]);
-  page.drawImage(image, { x: 0, y: 0, width: widthPt, height: heightPt });
-}
-
-/** A sheet of paper with photos on it. Places are measured from the top left. */
-export async function addPhotosPage(doc: PDFDocument, widthPt: number, heightPt: number, photos: { jpeg: Uint8Array; at: { x: number; y: number; width: number; height: number } }[]) {
-  const page = doc.addPage([widthPt, heightPt]);
-  for (const { jpeg, at } of photos) {
-    page.drawImage(await doc.embedJpg(jpeg), { x: at.x, y: heightPt - at.y - at.height, width: at.width, height: at.height });
+/** A sheet with one or more pictures on it. Places are measured from the top left. */
+export async function addSheet(doc: PDFDocument, sheet: Size, pictures: { jpeg: Uint8Array; at: Place }[]) {
+  const page = doc.addPage([sheet.width, sheet.height]);
+  for (const { jpeg, at } of pictures) {
+    page.drawImage(await doc.embedJpg(jpeg), { x: at.x, y: sheet.height - at.y - at.height, width: at.width, height: at.height });
   }
 }
 

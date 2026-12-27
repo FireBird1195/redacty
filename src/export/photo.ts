@@ -2,7 +2,7 @@
  * Redacts photos without going through a PDF: the photo is decoded, drawn
  * upright onto a canvas, the boxes are painted into the pixels, and the
  * canvas is saved as a new file. Used to give a photo back as a photo, and to
- * lay several photos out on the pages of one PDF (photosPdf.ts).
+ * lay photos out on the pages of a PDF (combinedPdf.ts).
  */
 import { toCanvasPixels } from '../geometry/coords';
 import { decodePhoto } from '../pdf/fromImages';
@@ -22,7 +22,7 @@ export interface PhotoToRedact {
   rotation: Rotation;
 }
 
-/** Close to what a phone camera saves, and the same as the "High resolution" PDF. */
+/** Close to what a phone camera saves, and the same as the "Print" PDF. */
 const JPEG_QUALITY = 0.92;
 
 export const stopIfCancelled = (signal?: AbortSignal) => {

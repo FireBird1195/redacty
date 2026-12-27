@@ -2,7 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { scan } from './a11y-scan.ts';
 import { extraParts } from '../../src/export/pictureBytes.ts';
-import { downloadOutput, exportPhoto, hasTool, run } from './exportHelpers.ts';
+import { choose, downloadOutput, exportPhoto, hasTool, openExport, run, structureOf } from './exportHelpers.ts';
 import { drawBox, expectPageRendered, fixturePath } from './helpers.ts';
 
 test.setTimeout(120_000);
@@ -139,33 +139,37 @@ test('a photo can still come back as a PDF', async ({ page }) => {
 /** Each page's size in points, by a second PDF reader. */
 const pageSizes = (path: string) => [...run('pdfinfo', ['-l', '99', path]).matchAll(/size:\s+([\d.]+) x ([\d.]+)/g)].map((m) => [Math.round(Number(m[1])), Math.round(Number(m[2]))]);
 
-async function createPdf(page: Page) {
-  await page.getByTestId('combine-start').click();
+async function exportOnePdf(page: Page) {
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   return downloadOutput(page);
 }
 
-test('photos side by side go into one PDF, laid out as chosen, moved or left out', async ({ page }) => {
+test('photos open side by side with nothing to answer, and go into one PDF, moved or left out', async ({ page }) => {
   await openFiles(page, ['25-card-photo-sideways.jpg', '26-card-photo.heic', '27-payslip-screenshot.png']);
-  await page.getByRole('button', { name: /^Separate files/ }).click();
   await expectPageRendered(page, 1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('file-preview')).toHaveCount(3);
   await drawBox(page, 1, { x: 0.05, y: 0.05 }, { x: 0.95, y: 0.95 });
-  await page.getByTestId('combine-photos').click();
-  const dialog = page.getByRole('dialog', { name: 'Photos in one PDF' });
-  await expect(dialog.getByTestId('combine-summary')).toHaveText('3 photos on 3 A4 pages');
-  await expect(dialog.getByTestId('combine-warning')).toContainText('Nothing is blacked out in 2 photos.');
-  await scan(page, 'Photos in one PDF');
 
-  await dialog.getByText('2', { exact: true }).click();
-  await expect(dialog.getByTestId('combine-page')).toHaveCount(2);
+  const dialog = await openExport(page);
+  await expect(dialog.getByRole('radio', { name: 'One PDF' })).toBeChecked();
+  await expect(dialog.getByTestId('export-summary')).toContainText('3 pages');
+  await expect(dialog.getByTestId('export-notice')).toContainText('Nothing is blacked out in 2 files.');
+  await scan(page, 'The Export screen with photos');
+
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByRole('radio', { name: '2', exact: true }).check();
+  await expect(dialog.getByTestId('export-page')).toHaveCount(2);
   // Leave the payslip out, then put the redacted photo second.
-  await dialog.getByRole('button', { name: 'Photo 3' }).click();
+  await dialog.getByRole('button', { name: 'Page 3' }).click();
   await dialog.getByRole('button', { name: 'Leave out' }).click();
-  await expect(dialog.getByTestId('combine-summary')).toHaveText('2 photos on 1 A4 page');
-  await dialog.getByRole('button', { name: 'Photo 1' }).click();
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 page,');
+  await dialog.getByRole('button', { name: 'Page 1' }).click();
   await dialog.getByRole('button', { name: 'Later' }).click();
+  await expect(dialog.getByText('2 of 2')).toBeVisible();
 
-  const { bytes, path, name } = await createPdf(page);
+  const { bytes, path, name } = await exportOnePdf(page);
   expect(name).toBe('redacted-photos.pdf');
   expect(bytes.toString('latin1')).not.toContain('FAKECAM');
   if (hasTool('pdfinfo')) expect(pageSizes(path)).toEqual([[595, 842]]);
@@ -178,37 +182,34 @@ test('photos side by side go into one PDF, laid out as chosen, moved or left out
   await expect(page.locator('[data-testid=file-preview]', { hasText: 'Downloaded' })).toHaveCount(2);
 });
 
-test('several photos at once: One PDF makes a page of each, in the order picked', async ({ page }) => {
-  await openFiles(page, ['25-card-photo-sideways.jpg', '27-payslip-screenshot.png']);
-  await expect(page.getByRole('dialog', { name: 'One PDF, or separate files?' })).toBeVisible();
-  await scan(page, 'One PDF, or separate files');
-  await page.getByRole('button', { name: /^One PDF/ }).click();
+test('pages can be dragged into order, and the paper changes the preview and the file', async ({ page }) => {
+  await openFiles(page, ['25-card-photo-sideways.jpg', '27-payslip-screenshot.png', '26-card-photo.heic']);
   await expectPageRendered(page, 1);
-  await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 2');
-  const first = (await page.getByTestId('page-1').boundingBox())!;
-  const second = (await page.getByTestId('page-2').boundingBox())!;
-  expect(first.width).toBeGreaterThan(first.height); // the card
-  expect(second.height).toBeGreaterThan(second.width); // the payslip
+  const dialog = await openExport(page);
+  const wide = async () => {
+    const sizes = await dialog.getByTestId('export-page').evaluateAll((els) => els.map((e) => e.firstElementChild!.getBoundingClientRect()).map((r) => r.width > r.height));
+    return sizes;
+  };
+  // Each sheet turns to suit its photo: card, payslip, card.
+  await expect.poll(wide).toEqual([true, false, true]);
+  const from = (await dialog.getByRole('button', { name: 'Page 2' }).boundingBox())!;
+  const to = (await dialog.getByRole('button', { name: 'Page 1' }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 20, { steps: 5 });
+  await page.mouse.move(to.x + 10, to.y + 20, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(wide).toEqual([false, true, true]);
 
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Photos in one PDF' });
-  await expect(dialog.getByTestId('combine-page')).toHaveCount(2);
-  await expect(dialog.locator('img')).toHaveCount(2);
-  await dialog.getByText('US Letter').click();
-  await dialog.getByText('Landscape').click();
-  const { path } = await createPdf(page);
-  if (hasTool('pdfinfo')) expect(pageSizes(path)).toEqual([[792, 612], [792, 612]]);
+  await choose(page, 'Page size', 'US Letter');
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByRole('radio', { name: 'Landscape' }).check();
+  await expect.poll(wide).toEqual([true, true, true]);
+  const { path } = await exportOnePdf(page);
+  if (hasTool('pdfinfo')) expect(pageSizes(path)).toEqual([[792, 612], [792, 612], [792, 612]]);
 });
 
-test('several photos at once: Separate files keeps each on its own', async ({ page }) => {
-  await openFiles(page, ['25-card-photo-sideways.jpg', '27-payslip-screenshot.png']);
-  await page.getByRole('button', { name: /^Separate files/ }).click();
-  await expectPageRendered(page, 1);
-  await expect(page.getByTestId('file-preview')).toHaveCount(2);
-  await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 1');
-});
-
-test('a PDF, a Word file and a photo open together, and each comes back as what it was, except Word', async ({ page }) => {
+test('a PDF, a Word file and a photo come back as what they were, except Word; or all as one PDF', async ({ page }) => {
   await openFiles(page, ['01-one-page-text.pdf', '28-word-letter.docx', '27-payslip-screenshot.png']);
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('file-preview')).toHaveCount(3);
@@ -219,19 +220,32 @@ test('a PDF, a Word file and a photo open together, and each comes back as what 
     await expectPageRendered(page, 1);
     await drawBox(page, 1, { x: 0.1, y: 0.1 }, { x: 0.3, y: 0.15 });
   }
-  // One photo: nothing to combine it with.
-  await expect(page.getByTestId('combine-photos')).toHaveCount(0);
-  await page.getByTestId('download-menu').click();
-  await expect(page.getByRole('menuitem', { name: /This file/ })).toContainText('redacted-03.png');
-  await page.getByRole('menuitem', { name: /All redacted files/ }).click();
-  const how = page.getByTestId('download-how');
-  await expect(how).toContainText('3 separate files');
-  await page.getByRole('radio', { name: /Become PDFs/ }).check();
-  await expect(how).toContainText('3 separate PDFs');
-  await page.getByRole('radio', { name: /Stay photos/ }).check();
+  let dialog = await openExport(page);
+  await expect(dialog.getByRole('radio', { name: 'Separate files' })).toBeChecked();
+  const tiles = dialog.getByTestId('export-file');
+  await expect(tiles).toContainText(['redacted-01.pdf', 'redacted-02.pdf', 'redacted-03.png']);
+  await dialog.getByRole('radio', { name: 'Become PDFs' }).check();
+  await expect(tiles.nth(2)).toContainText('redacted-03.pdf');
+  await dialog.getByRole('radio', { name: 'Stay photos' }).check();
   const names: string[] = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
-  await page.getByTestId('download-all-start').click();
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: '3 files ready to share' })).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => names).toEqual(['redacted-01.pdf', 'redacted-02.pdf', 'redacted-03.png']);
+
+  // The same three, joined. Each page keeps its own size unless told otherwise.
+  await page.getByRole('button', { name: 'Back to editing' }).click();
+  dialog = await openExport(page);
+  await dialog.getByRole('radio', { name: 'One PDF' }).check();
+  const pages = await dialog.getByRole('button', { name: /^Page \d+$/ }).count();
+  expect(pages).toBeGreaterThan(3);
+  await choose(page, 'Page size', 'A4');
+  const { bytes, path, name } = await exportOnePdf(page);
+  expect(name).toBe('redacted-files.pdf');
+  expect(structureOf(bytes)).not.toContain('/Font');
+  if (hasTool('pdfinfo')) {
+    const sizes = pageSizes(path);
+    expect(sizes).toHaveLength(pages);
+    for (const s of sizes) expect([...s].sort()).toEqual([595, 842]);
+  }
 });

@@ -7,6 +7,7 @@ import { Opening } from './ui/files/Opening';
 import { Home, type InfoPage, type SampleKind } from './ui/home/Home';
 import { InfoDoc } from './ui/home/InfoDoc';
 import { useWindowFileDrop } from './ui/home/useWindowFileDrop';
+import { DropOverlay } from './ui/components/DropOverlay';
 import { PrivacyPage } from './ui/components/PrivacyPage';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 
@@ -60,7 +61,7 @@ export default function App() {
     <div className={editorOpen ? 'relative flex h-full flex-col overflow-clip' : 'flex min-h-full flex-col'}>
       {privacyOpen && <PrivacyPage onClose={closePrivacy} />}
       {info && <InfoDoc doc={info} onClose={closeInfo} />}
-      {dragging && <DropOverlay />}
+      {dragging && <DropOverlay title="Drop it to open" line="Opens in this tab. Not uploaded." />}
       {opened ? (
         <main className="flex min-h-0 flex-1 flex-col">
           <Suspense
@@ -80,21 +81,6 @@ export default function App() {
           <Home onFile={openFiles} onSample={openSample} sampleError={sampleError} onInfo={showInfo} />
         </div>
       )}
-    </div>
-  );
-}
-
-/** Shown while a file is dragged over the window: the whole page is the drop target. */
-function DropOverlay() {
-  return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-night/80 p-6">
-      <div className="marching flex flex-col items-center gap-2 px-10 py-12 text-center text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.4)]">
-        <p className="text-[32px] font-extrabold tracking-[-0.03em]">Drop it to open</p>
-        <p className="inline-flex items-center gap-2 font-semibold text-teal">
-          <span className="size-2 rounded-full bg-teal" />
-          Opens in this tab. Not uploaded.
-        </p>
-      </div>
     </div>
   );
 }

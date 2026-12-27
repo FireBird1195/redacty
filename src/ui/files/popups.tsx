@@ -1,10 +1,10 @@
 /**
- * The popups for opening files: photos together or apart, a locked file, a
- * file that won't open, and "all files, or just this one?". Each is a sheet
+ * The popups for opening files: too many at once, a locked file, a file that
+ * won't open, and "all files, or just this one?". Each is a sheet
  * of paper put down on the desk, over the page it is about.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { MAX_FILES, MAX_PAGES } from '../../lib/limits';
+import { MAX_FILES } from '../../lib/limits';
 import { describeLoadError } from '../../pdf/loadErrors';
 import type { LoadErrorKind } from '../../types/pdf';
 import { btn } from '../kit';
@@ -14,7 +14,7 @@ import { BlankPage } from './FilePreviews';
 const sheet = 'sheet-in w-full bg-paper p-6 shadow-[0_24px_60px_rgb(0_0_0/0.5)] border-t-[6px]';
 
 /** Covers everything and keeps focus: for a question that must be answered first. */
-function Modal({ label, onClose, wide = false, children }: { label: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, { onEscape: onClose });
   return (
@@ -25,7 +25,7 @@ function Modal({ label, onClose, wide = false, children }: { label: string; onCl
         aria-modal="true"
         aria-labelledby={label}
         onClick={(e) => e.stopPropagation()}
-        className={`${sheet} max-h-[92vh] overflow-y-auto border-manila ${wide ? 'max-w-xl' : 'max-w-md'}`}
+        className={`${sheet} max-h-[92vh] max-w-md overflow-y-auto border-manila`}
       >
         {children}
       </div>
@@ -38,62 +38,6 @@ const Title = ({ id, children }: { id: string; children: ReactNode }) => (
     {children}
   </h2>
 );
-
-/** Several photos: one document, or a file each? The pictures move the way the choice works. */
-export function PhotoChoice({ count, onOne, onSeparate, onClose }: { count: number; onOne: () => void; onSeparate: () => void; onClose: () => void }) {
-  const tooMany = count > MAX_FILES;
-  return (
-    <Modal label="photos-title" onClose={onClose} wide>
-      <Title id="photos-title">One PDF, or separate files?</Title>
-      <p className="mt-1.5 text-ink-2">You picked {count} photos.</p>
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <Choice title="One PDF" line={count > MAX_PAGES ? `Up to ${MAX_PAGES} photos fit in one PDF.` : `${count === 2 ? 'Both' : `All ${count}`} together. You pick the page size at the end.`} onClick={onOne} disabled={count > MAX_PAGES}>
-          <Photos className="pic-one" />
-        </Choice>
-        <Choice title="Separate files" line={tooMany ? `The first ${MAX_FILES}, a file each.` : 'Each comes back as its own photo.'} onClick={onSeparate}>
-          <Photos className="pic-many" />
-        </Choice>
-      </div>
-      <div className="mt-5 flex justify-end">
-        <button type="button" onClick={onClose} className={btn.quiet}>
-          Cancel
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-function Choice({ title, line, onClick, disabled, children }: { title: string; line: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex flex-col items-center gap-1 rounded-lg border-2 border-dashed border-ink/30 bg-manila/40 px-3 pt-5 pb-4 text-center transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-ink disabled:opacity-40"
-    >
-      {children}
-      <span className="mt-3 text-[17px] font-bold">{title}</span>
-      <span className="text-[14px] leading-snug text-ink-2">{line}</span>
-    </button>
-  );
-}
-
-function Photos({ className }: { className: string }) {
-  return (
-    <span aria-hidden className={`relative block h-[84px] w-[160px] ${className}`}>
-      {['bg-teal', 'bg-gold', 'bg-stamp'].map((c) => (
-        <span key={c} className="absolute top-2 left-14 block h-[66px] w-12 bg-white p-1 shadow-[0_2px_8px_rgb(0_0_0/0.3)]">
-          <span className={`relative block h-8 overflow-hidden ${c}`}>
-            <span className="absolute -bottom-2 left-1 size-5 rotate-45 bg-night/35" />
-            <span className="absolute top-1 right-1 size-2 rounded-full bg-cream" />
-          </span>
-          <span className="mt-1.5 block h-1 w-8 bg-ink/40" />
-          <span className="mt-1 block h-1 w-6 bg-ink/25" />
-        </span>
-      ))}
-    </span>
-  );
-}
 
 export function TooManyFiles({ count, onFirst, onClose }: { count: number; onFirst: () => void; onClose: () => void }) {
   return (

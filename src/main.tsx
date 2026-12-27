@@ -27,7 +27,7 @@ const warmUp = () => {
   void import('./pdf/load');
   // Start the PDF engine's background worker too, so its file is fetched now.
   void import('./pdf/pdfjs').then((m) => m.getSharedWorker());
-  void import('./export/exportPipeline');
+  void import('./export/combinedPdf');
   // The QR code reader runs on every file, so fetch it now too.
   void import('./detect/barcodes').then((m) => m.warmBarcodeReader()).catch(() => {});
   // The image reader (OCR) is about 27 MB, so it is fetched early only on a

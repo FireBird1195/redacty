@@ -12,7 +12,7 @@ Redacty works. Give it an hour.
 | 5 | [`src/detect/match.ts`](../src/detect/match.ts) | How a regex match on text becomes a box on the page. |
 | 6 | [`src/detect/ocrScan.ts`](../src/detect/ocrScan.ts) | Reading text out of scans and photos, then running the same rules on it. |
 | 7 | [`src/state/redactionReducer.ts`](../src/state/redactionReducer.ts) | Boxes and page edits with one undo history. Pure functions, easy to test. |
-| 8 | [`src/export/exportPipeline.ts`](../src/export/exportPipeline.ts) | Render, burn, encode, build, one page at a time, within a memory budget. |
+| 8 | [`src/export/combinedPdf.ts`](../src/export/combinedPdf.ts) | Render, burn, encode, build, one page at a time, from any mix of files. The memory budget and the "is it really black" check are in [`exportPipeline.ts`](../src/export/exportPipeline.ts). |
 | 9 | [`src/export/burn.ts`](../src/export/burn.ts) and [`build.ts`](../src/export/build.ts) | Why boxes round outward, and why the output starts from an empty PDF. |
 | 10 | [`src/export/verify.ts`](../src/export/verify.ts) | The six checks that run on the finished file before anyone can download it. |
 

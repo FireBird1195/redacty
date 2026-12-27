@@ -1,6 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
-import { downloadOutput, exportAndPreview } from './exportHelpers.ts';
+import { downloadOutput, exportAndPreview, openExport } from './exportHelpers.ts';
 import { expectPageRendered, fixturePath } from './helpers.ts';
 
 test.setTimeout(120_000);
@@ -27,8 +27,8 @@ test('a Word file opens as a PDF on the device, its details are found as text, a
 
   await panel.getByRole('button', { name: /^Redact all/ }).click();
   // The export screen says a Word file comes back as a PDF.
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await expect(page.getByTestId('export-format-note')).toHaveText("You'll get a PDF back, not a Word file.");
+  await openExport(page);
+  await expect(page.getByTestId('export-format-note')).toHaveText('Word files come back as PDFs.');
   await page.keyboard.press('Escape');
   await exportAndPreview(page);
   const { bytes, name } = await downloadOutput(page);

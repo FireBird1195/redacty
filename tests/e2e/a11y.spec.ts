@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { scan } from './a11y-scan.ts';
+import { openExport } from './exportHelpers.ts';
 import { expectPageRendered, openFixture } from './helpers.ts';
 
 test('start screen', async ({ page }) => {
@@ -17,9 +18,9 @@ test('editor with suggestions, export dialog and finished screen', async ({ page
   await expectPageRendered(page, 1);
   await scan(page, 'The editor');
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await openExport(page);
   await scan(page, 'The export dialog');
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await scan(page, 'The finished screen');
 });

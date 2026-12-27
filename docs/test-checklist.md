@@ -110,8 +110,8 @@ The Review list is on the right on wide screens ("Review (N)" hides/shows it; on
 
 | # | Do this | Expected |
 |---|---|---|
-| 6.1 | Export with pending suggestions | Dialog warns that N suggestions aren't reviewed |
-| 6.2 | Balanced, then High resolution | Progress per page; High gives a sharper, larger file |
+| 6.1 | Export with pending suggestions | A note says N suggestions aren't reviewed. "Check now" goes to the first one |
+| 6.2 | Quality Standard, then Print | The exact DPI and pixels show under the field. Print gives a sharper, larger file |
 | 6.3 | Cancel during export (use `12-large-100-pages.pdf`) | Stops; back to editing; boxes intact |
 | 6.4 | After export | "Your document is ready to share.", a preview **of the new file** and a verification report: "6 of 6 checks passed" (opens, page count, page sizes, text layer, document details, hidden content). "Copy report" copies it as text. Download appears only when all 6 pass |
 | 6.5 | Download and open in Chrome, Edge, Adobe Reader, phone viewer | Looks like the preview; black boxes where you put them |
@@ -191,12 +191,13 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo for all files" takes it back |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
-| 10.8 | Download > All redacted files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |
-| 10.9 | Download > Save all to a folder (Chrome or Edge on a computer) | The browser asks for a folder, then the files are in it. Files already there aren't replaced |
-| 10.10 | Pick 2 photos | "One PDF, or separate files?" |
-| 10.11 | Redact one JPG and export | It comes back as a JPG of the same size. File details show no location or camera. PNG stays PNG; HEIC and WebP become JPG. "PDF" in the dialog gives a PDF instead |
-| 10.12 | Pick 2 photos of a card > Separate files > "Photos in one PDF" | Both on one A4 page, front above back. Paper, direction and photos per page change the preview at once. Tap a photo to move it or leave it out |
-| 10.13 | Pick 2 photos > One PDF > Export | The same page setup, and the PDF opens with those pages |
+| 10.8 | Export, Separate files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |
+| 10.9 | Export > More options > "Save into a folder I pick" (Chrome or Edge on a computer) | The browser asks for a folder, then the files are in it. Files already there aren't replaced |
+| 10.10 | Open one file, then add more: the Add files button, dropping, and pasting | You stay on the same file, with its boxes. A short note says how many were added |
+| 10.11 | Redact one JPG and export | It comes back as a JPG of the same size. File details show no location or camera. PNG stays PNG; HEIC and WebP become JPG. "PDF" on the Export screen gives a PDF instead |
+| 10.12 | Pick 2 photos of a card, then Export | No question on opening. Both on one A4 page, front above back. Page size, direction and number per page change the preview at once. Drag a photo, or tap it, to move it or leave it out |
+| 10.13 | Pick a PDF, a Word file and a photo > Export > One PDF | One PDF with every page, each its own size unless you pick a paper |
+| 10.14 | Page size, on a computer and on a phone | Name on the left, dimensions on the right, a line underneath, a tick on the chosen one. Arrow keys, typing "us", Enter and Escape work. On a phone it's a sheet from the bottom |
 
 ## 11. Known limits (not bugs)
 
