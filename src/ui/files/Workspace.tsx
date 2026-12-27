@@ -14,6 +14,7 @@ import { MAX_FILES } from '../../lib/limits';
 import { rememberEnabled } from '../../state/rememberBoxes';
 import { Wordmark } from '../brand/Wordmark';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FOLDED, PanelToggle } from '../components/PanelBar';
 import { Viewer } from '../components/Viewer';
 import { Icon } from '../Icon';
 import { btn } from '../kit';
@@ -85,6 +86,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
 
   const [remember, setRemember] = useState(() => rememberEnabled());
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
+  const [reviewOpen, setReviewOpen] = useState(() => window.innerWidth >= 1024);
   const [rowOpen, setRowOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [asking, setAsking] = useState(false);
@@ -212,15 +214,29 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
 
   return (
     <div className="flex min-h-0 flex-1 bg-desk">
-      {several && panelOpen && (
-        <aside aria-label="Files" data-testid="files-panel" inert={busy} className="hidden w-[184px] shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex xl:w-[212px]">
-          <div className="ed-dark flex h-13 shrink-0 items-center gap-2.5 border-b border-black/40 bg-night px-3">
-            <button type="button" onClick={() => requestClose()} aria-label="Redacty home page" className="shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink">
-              <Wordmark />
-            </button>
-            <span className="ml-auto text-[13px] whitespace-nowrap text-chalk-dim tabular-nums">{files.length} files</span>
+      {several && (
+        <aside
+          aria-label="Files"
+          data-testid="files-panel"
+          inert={busy}
+          className={`hidden shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex ${panelOpen ? 'ed:w-[184px] xl:w-[212px]' : FOLDED}`}
+        >
+          <div className="ed-dark flex h-13 shrink-0 items-center gap-1.5 border-b border-black/40 bg-night px-1">
+            <PanelToggle side="left" name="Files" open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} controls="files-list" />
+            {panelOpen && (
+              <>
+                <button type="button" onClick={() => requestClose()} aria-label="Redacty home page" className="shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink">
+                  <Wordmark />
+                </button>
+                <span className="ml-auto hidden pr-2 text-[13px] whitespace-nowrap text-chalk-dim tabular-nums xl:inline">{files.length} files</span>
+              </>
+            )}
           </div>
-          {previews(false)}
+          {/* Folded: the tool strip's colour carries on to the edge. */}
+          {!panelOpen && <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila" />}
+          <div id="files-list" className={panelOpen ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            {panelOpen && previews(false)}
+          </div>
         </aside>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -242,11 +258,12 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             onRedactAll={redactAll}
             reveal={state.unlocked}
             layouts={<LayoutsButton batch={batch} state={state} view={layouts} onView={setLayouts} />}
+            reviewOpen={reviewOpen}
+            onReviewOpen={setReviewOpen}
             files={
               several
                 ? {
                     open: panelOpen,
-                    onToggle: () => setPanelOpen((o) => !o),
                     slot,
                     stage: (
                       <>

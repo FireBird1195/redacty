@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { downloadOutput, exportAndPreview } from './exportHelpers.ts';
+import { scan } from './a11y-scan.ts';
 import { expectPageRendered, openFixture } from './helpers.ts';
 
 test('export says what the new file loses and lets you rename it', async ({ page }) => {
@@ -45,12 +46,41 @@ test('dialogs keep keyboard focus inside, close on Escape and hand focus back', 
 test('the Review count says what it counts', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
-  await expect(page.getByRole('button', { name: 'Review (7 left)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review 7 left' })).toBeVisible();
   await expect(page.getByTestId('keep-needed')).toContainText('suggestions, not instructions');
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
   await expect(page.getByRole('button', { name: 'Review (all done)' })).toBeVisible();
   // Marked values are hidden in the list until asked for.
   await expect(page.getByTestId('suggestions-panel')).not.toContainText(FAKE.pan);
+});
+
+test('the side panels fold down to an icon that stays put, and the pages get the room', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  // The buttons live in the panels, not in the tool strip.
+  const tools = page.getByRole('toolbar', { name: 'Redaction tools' });
+  const pages = page.getByRole('complementary', { name: 'Page thumbnails' }).getByRole('button', { name: 'Pages', exact: true });
+  const review = page.getByRole('complementary', { name: 'Suggested redactions' }).getByRole('button', { name: 'Review 7 left' });
+  await expect(tools.getByRole('button', { name: /^(Pages|Review)/ })).toHaveCount(0);
+  const width = async () => (await page.getByTestId('page-scroller').boundingBox())!.width;
+  const before = { pages: await pages.boundingBox(), review: await review.boundingBox(), width: await width() };
+
+  await pages.click();
+  await review.click();
+  await expect(page.getByTestId('thumbnails')).toBeHidden();
+  await expect(page.getByTestId('suggestions-panel')).toBeHidden();
+  expect(await width()).toBeGreaterThan(before.width + 400);
+  // Same spot, so a second click undoes the first. What's left to do still shows.
+  expect(await pages.boundingBox()).toEqual(before.pages);
+  expect(await review.boundingBox()).toEqual(before.review);
+  await expect(review).toContainText('7');
+  await scan(page, 'The editor with its panels folded');
+
+  // The keyboard stays on the button, so Enter brings the panel back.
+  await expect(review).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('suggestions-panel')).toBeVisible();
+  await expect(review).toHaveAttribute('aria-expanded', 'true');
 });
 
 /** Makes every pixel read-back faintly noisy, as Safari 26 and Brave do against fingerprinting. */

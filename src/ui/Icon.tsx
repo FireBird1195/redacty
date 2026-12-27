@@ -16,6 +16,9 @@ const PATHS = {
   chevronDown: 'm6 9 6 6 6-6',
   close: 'M18 6 6 18M6 6l12 12',
   pages: 'M8 3h10a1 1 0 0 1 1 1v13M5 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z',
+  /** The screen with one side marked off: fold that side away, or bring it back. */
+  panelLeft: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM9.5 4v16',
+  panelRight: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM14.5 4v16',
   review: 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3.5-3.5',
   draw: 'M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L15.5 4.5ZM13.5 6.5l3 3',
   pointer: 'm5 3 13 7-6 1.5L9.5 18 5 3Z',

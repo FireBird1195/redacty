@@ -96,9 +96,8 @@ export function SuggestionsPanel(props: Props) {
 
   return (
     <div className="flex flex-col text-sm" data-testid="suggestions-panel">
-      <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
+      <div className="flex items-center gap-3 border-b border-rule px-4 py-3 ed:pt-0">
         <div className="min-w-0 flex-1">
-          <h2 className="hidden text-[17px] font-bold tracking-[-0.012em] ed:block">Review</h2>
           <p
             role={scan.status === 'error' ? 'alert' : 'status'}
             aria-live="polite"
