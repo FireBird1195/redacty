@@ -299,8 +299,8 @@ export function OutputPreview({ result, onBack, onHome, onSaved, next }: Props) 
             These checks prove the file has no original text or hidden data. They can't tell whether you boxed everything
             sensitive. Look {isPdf ? 'through every page of the preview' : 'closely at the preview'} before sharing.
           </p>
-          {result.minDpi < 140 && (
-            <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI to fit your device's memory.</p>
+          {result.askedDpi && result.minDpi < result.askedDpi * 0.93 && (
+            <p className="mt-2 text-[13px]">Some large pages were saved at {result.minDpi} DPI, not {result.askedDpi}, so browsers can hold them.</p>
           )}
           {result.shrunkTo && (
             <p className="mt-2 text-[13px]" data-testid="shrunk-note">

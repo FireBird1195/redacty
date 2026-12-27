@@ -21,6 +21,10 @@ export const btn = {
   small: 'h-7 px-2.5 text-[13px]',
 };
 
+/** Every field in a form: one height, one edge, one label. */
+export const field = 'h-10 w-full rounded-[var(--radius-ctl)] bg-paper px-3 text-[15px] ring-1 ring-rule-strong ring-inset';
+export const fieldLabel = 'mb-1.5 block text-[14px] font-semibold';
+
 /** A plain text link, underlined like the rest of the web. */
 export const link = 'text-link underline underline-offset-2 hover:no-underline';
 

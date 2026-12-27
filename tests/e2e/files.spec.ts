@@ -4,7 +4,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { FIXTURE_PASSWORD } from '../../scripts/fixture-values.ts';
 import { makePayslip, type Payslip } from '../scorecard/payslips.ts';
 import { scan } from './a11y-scan.ts';
-import { encodings, structureOf } from './exportHelpers.ts';
+import { encodings, openExport, structureOf } from './exportHelpers.ts';
 import { collectCspViolations, drawBox, expectPageRendered, fixturePath } from './helpers.ts';
 
 test.setTimeout(90_000);
@@ -87,20 +87,19 @@ test('the whole journey: redact one, redact them all, save the layout, check, do
   expect(stored).toContain('Acme payslip');
   for (const d of slips.flatMap((s) => s.secret)) expect(stored).not.toContain(d.text);
 
-  // Download all: says there are files nobody looked at, and offers to go there.
-  await page.getByTestId('download-menu').click();
-  await scan(page, 'The download menu', ['[role=menu]']);
-  await page.getByRole('menuitem', { name: /All redacted files.*6 files.*in one zip/ }).click();
-  await expect(page.getByTestId('unseen-warning')).toContainText("You haven't looked at 5 files yet.");
-  await scan(page, 'Download all', ['[data-testid=download-all]']);
-  await page.getByRole('button', { name: 'Check them' }).click();
+  // Export says there are files nobody looked at, and offers to go there.
+  const dialog = await openExport(page);
+  await expect(dialog.getByTestId('export-summary')).toHaveText(/^6 files, .*, in one zip$/);
+  await expect(dialog.getByTestId('export-notice')).toContainText("You haven't looked at 5 files since boxes were added.");
+  await scan(page, 'The Export screen with several files', ['[data-testid=export-screen]']);
+  await dialog.getByRole('button', { name: 'Check now' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(here(page)).toContainText(slips[1].name);
 
-  await page.getByTestId('download-menu').click();
-  await page.getByRole('menuitem', { name: /All redacted files/ }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-all-start').click()]);
+  await openExport(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-start').click()]);
   await expect(page.getByRole('heading', { name: '6 files ready to share' })).toBeVisible({ timeout: 60_000 });
-  await scan(page, 'All files downloaded', ['[data-testid=download-all]', '[data-testid=files-panel]']);
+  await scan(page, 'All files downloaded', ['[data-testid=export-screen]', '[data-testid=files-panel]']);
   expect(dl.suggestedFilename()).toBe('redacted-files.zip');
   const zip = readFileSync(await dl.path());
   const raw = zip.toString('latin1');
@@ -204,40 +203,116 @@ test('the arrow keys and buttons change file, and stay out of the way while typi
   await expect(here(page)).toContainText('01-one-page-text.pdf');
 });
 
-test('"This file" downloads the one on screen, and Next file carries on', async ({ page }) => {
+test('"Only the open file" exports the one on screen, and Next file carries on', async ({ page }) => {
   await open(page, slips.slice(0, 2).map(pdf));
+  await readyAt(page, 1);
   await redactAll(page);
-  await page.getByRole('button', { name: 'Just this one' }).click();
-  await page.getByTestId('download-menu').click();
-  await page.keyboard.press('ArrowDown');
-  await page.getByRole('menuitem', { name: /This file.*redacted-01\.pdf/ }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click({ timeout: 60_000 })]);
+  await page.getByRole('button', { name: 'All 2 files' }).click();
+  await expect(previews(page).nth(1)).toHaveAttribute('data-status', /boxes|look/);
+  const dialog = await openExport(page);
+  await dialog.getByRole('button', { name: 'Only the open file' }).click();
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 file,');
+  await expect(dialog.getByRole('textbox', { name: 'File name' })).toHaveValue('redacted-01.pdf');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-start').click()]);
   expect(dl.suggestedFilename()).toBe('redacted-01.pdf');
   await page.getByTestId('next-after-download').click();
   await expect(here(page)).toContainText(slips[1].name);
   await expect(previews(page).first()).toHaveAttribute('data-status', 'Downloaded');
 });
 
-test('a few files download as separate PDFs, and files with nothing hidden are left out and listed', async ({ page }) => {
+test('a few files download as separate PDFs, and files with nothing hidden start unticked', async ({ page }) => {
   await open(page, [pdf(slips[0]), pdf(slips[1]), fixture('02-multi-page.pdf')]);
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
   await page.getByRole('button', { name: 'All 3 files' }).click();
   await expect(page.getByTestId('sweep-note')).toContainText("looks different, so we left it alone");
   await expect(previews(page).nth(2)).toHaveAttribute('data-status', 'Looks different');
-  await page.getByTestId('download-menu').click();
-  await page.getByRole('menuitem', { name: /All redacted files/ }).click();
-  await expect(page.getByTestId('download-how')).toContainText('2 separate PDFs');
-  await expect(page.getByTestId('download-all')).toContainText('3. 02-multi-page.pdf');
-  await page.getByLabel('Keep the original names').check();
-  await expect(page.getByTestId('download-all')).toContainText('Names often hold private details');
-  await page.getByLabel('Keep the original names').uncheck();
+  const dialog = await openExport(page);
+  await expect(dialog.getByTestId('export-summary')).toContainText('2 files');
+  const last = dialog.getByRole('checkbox', { name: /02-multi-page\.pdf/ });
+  await expect(last).not.toBeChecked();
+  await expect(dialog.getByTestId('export-file').nth(2)).toContainText('Left out');
+  await last.check();
+  await expect(dialog.getByTestId('export-notice')).toContainText('Nothing is blacked out in 1 file.');
+  await last.uncheck();
+  await dialog.getByRole('button', { name: 'More options' }).click();
+  await dialog.getByLabel('Keep the original names').check();
+  await expect(dialog.getByTestId('export-names')).toContainText('Names often hold private details');
+  await dialog.getByLabel('Keep the original names').uncheck();
   const names: string[] = [];
   page.on('download', (d) => names.push(d.suggestedFilename()));
-  await page.getByTestId('download-all-start').click();
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: '2 files ready to share' })).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => names).toEqual(['redacted-01.pdf', 'redacted-02.pdf']);
+});
+
+test('files can be added at any time: by button, by dropping and by pasting', async ({ page }) => {
+  await open(page, [fixture('02-multi-page.pdf')]);
+  await expectPageRendered(page, 1);
+  await drawBox(page, 1, { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.35 });
+  const add = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Add files' }).first().click()]);
+    await chooser.setFiles(file);
+  };
+  await add(pdf(slips[0]));
+  // Still on the first file, with its box.
+  await expect(page.getByTestId('files-added')).toContainText('1 file added.');
+  await expect(previews(page)).toHaveCount(2);
+  await expect(here(page)).toContainText('02-multi-page.pdf');
+  await expect(page.getByTestId('redaction-box')).toHaveCount(1);
+  await add(pdf(slips[1]));
+  await expect(previews(page)).toHaveCount(3);
+
+  const send = (type: 'drop' | 'paste', s: Payslip) =>
+    page.evaluate(
+      ({ type, name, data }) => {
+        const files = new DataTransfer();
+        files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: 'application/pdf' }));
+        if (type === 'drop') {
+          window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: files, bubbles: true }));
+          window.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
+        } else document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true }));
+      },
+      { type, name: s.name, data: Buffer.from(s.bytes).toString('base64') },
+    );
+  await send('drop', slips[2]);
+  await expect(previews(page)).toHaveCount(4);
+  await send('paste', slips[3]);
+  await expect(previews(page)).toHaveCount(5);
+  await expect(here(page)).toContainText('02-multi-page.pdf');
+
+  // From the Export screen too, without losing what was chosen.
+  const dialog = await openExport(page);
+  await dialog.getByRole('radio', { name: 'One PDF' }).check();
+  await expect(dialog.getByRole('button', { name: /^Page \d+$/ })).toHaveCount(9);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Add files' }).click()]);
+  await chooser.setFiles(pdf(slips[4]));
+  await expect(dialog.getByRole('button', { name: /^Page \d+$/ })).toHaveCount(10, { timeout: 20_000 });
+  await expect(dialog.getByRole('radio', { name: 'One PDF' })).toBeChecked();
+});
+
+test('the dropdown works from the keyboard, and Escape closes only the list', async ({ page }) => {
+  await open(page, [fixture('01-one-page-text.pdf')]);
+  await expectPageRendered(page, 1);
+  const dialog = await openExport(page);
+  const size = dialog.getByRole('combobox', { name: 'Page size' });
+  await size.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option')).toHaveCount(3);
+  await scan(page, 'An open dropdown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(size).toBeFocused();
+  await page.keyboard.type('us l');
+  await page.keyboard.press('Enter');
+  await expect(size).toHaveText('US Letter');
+  await expect(dialog).toContainText('216 × 279 mm');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // Kept for the visit.
+  await openExport(page);
+  await expect(size).toHaveText('US Letter');
 });
 
 test('locked and damaged files are dealt with in place, and never block the others', async ({ page }) => {

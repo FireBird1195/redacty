@@ -44,11 +44,12 @@ export interface ExportResult {
   format: OutputFormat;
   fileName: string;
   pageCount: number;
-  /** Lowest resolution actually used (may be reduced on low-memory devices). */
+  /** Lowest resolution actually used, and the one asked for. Very large pages are made smaller, so the browser can hold them. */
   minDpi: number;
+  askedDpi?: number;
   /** A photo too big for this browser to hold, saved smaller: its new size in pixels. */
   shrunkTo?: { width: number; height: number };
-  /** Photos laid out on paper: which ("A4, portrait"). */
+  /** Laid out on a paper size: which ("A4"). */
   paper?: string;
   verification: VerificationResult;
 }

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { expectPageRendered, openFixture, storedRects } from './helpers.ts';
-import { downloadOutput, encodings, exportAndPreview, hasTool, run, structureOf } from './exportHelpers.ts';
+import { downloadOutput, encodings, exportAndPreview, hasTool, openExport, run, structureOf } from './exportHelpers.ts';
 
 const AADHAAR = '2345 6789 0124';
 const ALL_FAKE = [FAKE.pan, FAKE.email, FAKE.creditCard, FAKE.phoneIndia, FAKE.ssnUs, AADHAAR, FAKE.name, FAKE.salary];
@@ -204,13 +204,13 @@ test('a box drawn on a rotated page is burned at the right place', async ({ page
   expect(Math.max(r, g, bl)).toBeLessThan(40);
 });
 
-test('high resolution produces a larger, sharper file', async ({ page }) => {
+test('print quality produces a larger, sharper file', async ({ page }) => {
   await openFixture(page, '01-one-page-text.pdf');
   await expectPageRendered(page, 1);
-  await exportAndPreview(page, 'Balanced');
+  await exportAndPreview(page, 'Standard');
   const balanced = (await downloadOutput(page)).bytes;
   await page.getByRole('button', { name: 'Back to editing' }).click();
-  await exportAndPreview(page, 'High resolution');
+  await exportAndPreview(page, 'Print');
   const high = (await downloadOutput(page)).bytes;
   const width = (b: Buffer) => Number(/\/Width\s+(\d+)/.exec(b.toString('latin1'))![1]);
   expect(width(balanced)).toBe(Math.floor((595.28 * 150) / 72));
@@ -221,11 +221,12 @@ test('high resolution produces a larger, sharper file', async ({ page }) => {
 test('export can be cancelled, and no file is offered', async ({ page }) => {
   await openFixture(page, '12-large-100-pages.pdf');
   await expectPageRendered(page, 1);
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await openExport(page);
+  await page.getByTestId('export-start').click();
   await expect(page.getByTestId('export-progress')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('dialog', { name: 'Create redacted PDF' })).toHaveCount(0);
+  // Back to the choices, as they were.
+  await expect(page.getByTestId('export-start')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toHaveCount(0);
   await expect(page.getByTestId('download')).toHaveCount(0);
 });

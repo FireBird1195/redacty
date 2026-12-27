@@ -5,10 +5,10 @@
  */
 import { holdBackground } from '../state/backgroundGate';
 import { formatOf } from '../export/outputName';
-import type { OpenedPdf } from '../pdf/load';
+import type { PageSetup } from '../export/pageSetup';
 import { FORMATS, type ExportQuality } from '../types/export';
 import type { Batch } from './Batch';
-import { exportOne, keptPages } from './exportOne';
+import { makeFile, pagesToExport, type PageRef } from './makeFile';
 import type { BatchFile } from './types';
 
 const MB = 1024 * 1024;
@@ -31,13 +31,17 @@ const USUAL_PREVIEW = 16 * 1024;
 /** A photo saved as a photo stays about its own size, unless it came in a tighter format than JPG. */
 const SMALL_KINDS = /\.(hei[cf]|webp)$/i;
 
-export const estimateBytes = (files: BatchFile[], quality: ExportQuality, photosAsPdf = false) =>
+const pageBytes = (f: BatchFile, quality: ExportQuality) => (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality];
+
+/** How big one PDF of these pages will be, more or less. */
+export const estimatePdf = (batch: Pick<Batch, 'file'>, pages: PageRef[], quality: ExportQuality, perPage = 1) =>
+  pages.reduce((n, p) => n + pageBytes(batch.file(p.id)!, quality), 0) / perPage;
+
+/** The same for each file on its own, added up. */
+export const estimateBytes = (files: BatchFile[], quality: ExportQuality, photosAsPdf = false, perPage = 1) =>
   files.reduce(
     (n, f) =>
-      n +
-      (formatOf(f, photosAsPdf) === 'pdf'
-        ? keptPages(f).length * (f.preview?.bytes ?? USUAL_PREVIEW) * TIMES_PREVIEW[quality]
-        : f.source[0].size * (SMALL_KINDS.test(f.name) ? 2 : 1)),
+      n + (formatOf(f, photosAsPdf) === 'pdf' ? (pagesToExport(f).length * pageBytes(f, quality)) / perPage : f.source.size * (SMALL_KINDS.test(f.name) ? 2 : 1)),
     0,
   );
 
@@ -48,23 +52,24 @@ export function sizeLabel(bytes: number): string {
 
 export const wayFor = (files: number, bytes: number): Way => (files > MOST_SEPARATE || bytes > MOST_SEPARATE_BYTES ? 'zip' : 'separate');
 
-export interface Ready {
-  /** Files that go out. */
-  files: BatchFile[];
-  /** Of those, the ones the person hasn't seen since boxes were added for them. */
-  unseen: BatchFile[];
-  /** Left out because nothing is redacted in them, they won't open, or they're still being read. */
-  empty: BatchFile[];
-  stuck: BatchFile[];
-  reading: BatchFile[];
-}
+/** Won't open: locked, or damaged. */
+export const isStuck = (f: BatchFile) => !!f.problem;
+/** Not read yet, or "Redact all files" hasn't reached it. */
+export const isWaiting = (f: BatchFile) => !f.problem && (!f.info || f.bulk === 'waiting');
+export const isBare = (f: BatchFile) => f.redactions.present.boxes.length === 0;
+/** Boxes were added for the person, and they haven't looked since. */
+export const isUnseen = (f: BatchFile) => !f.looked && !isBare(f);
 
-export function whatIsReady(all: BatchFile[]): Ready {
-  const files = all.filter((f) => !f.problem && f.redactions.present.boxes.length > 0 && f.bulk !== 'waiting');
-  const rest = all.filter((f) => !files.includes(f));
-  const stuck = rest.filter((f) => f.problem);
-  const reading = rest.filter((f) => !f.problem && f.bulk === 'waiting');
-  return { files, unseen: files.filter((f) => !f.looked), stuck, reading, empty: rest.filter((f) => !stuck.includes(f) && !reading.includes(f)) };
+/**
+ * The files ticked to begin with, when each comes back on its own: the ones
+ * with something blacked out that haven't been downloaded yet. If that's none
+ * of them, all that were redacted; failing that, every file that opens.
+ */
+export function usualPick(all: BatchFile[]): BatchFile[] {
+  const open = all.filter((f) => !isStuck(f));
+  const redacted = open.filter((f) => !isBare(f));
+  const fresh = redacted.filter((f) => !f.saved);
+  return fresh.length ? fresh : redacted.length ? redacted : open;
 }
 
 /** Saves one file through the browser's downloads. The link is released a minute later. */
@@ -126,6 +131,7 @@ export interface Job {
   files: BatchFile[];
   names: string[];
   quality: ExportQuality;
+  setup: PageSetup;
   /** Make PDFs of photos too, instead of giving them back as photos. */
   photosAsPdf?: boolean;
   way: Way;
@@ -137,7 +143,7 @@ export interface Job {
   partBytes?: number;
 }
 
-export async function downloadAll({ batch, files, names, quality, photosAsPdf, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
+export async function downloadAll({ batch, files, names, quality, setup, photosAsPdf, way, folder, signal, onProgress, partBytes }: Job): Promise<Outcome> {
   // The PDF writer is only needed now, so it's downloaded now.
   const { exportBudgetBytes } = await import('../export/exportPipeline');
   const mostInZip = partBytes ?? exportBudgetBytes();
@@ -172,26 +178,18 @@ export async function downloadAll({ batch, files, names, quality, photosAsPdf, w
       onProgress(i, 0);
       let bytes: Uint8Array;
       try {
-        let done = async () => {};
-        const open = async (): Promise<OpenedPdf> => {
-          const opened = await batch.openForExport(f.id, signal);
-          done = opened.done;
-          return opened.doc;
-        };
-        try {
-          const result = await exportOne(f, open, {
-            format: formatOf(f, photosAsPdf),
-            quality,
-            outputName: names[i],
-            signal,
-            onProgress: (p) => onProgress(i, p.phase === 'rendering' ? (0.8 * p.done) / Math.max(1, p.total) : p.phase === 'building' ? 0.85 : 0.9),
-          });
-          // The export refuses to hand back a file that failed a check; never rely on that alone.
-          if (!result.verification.passed) throw new Error('It failed a safety check.');
-          bytes = result.bytes;
-        } finally {
-          await done();
-        }
+        const result = await makeFile(batch, {
+          pages: pagesToExport(f),
+          format: formatOf(f, photosAsPdf),
+          setup,
+          quality,
+          outputName: names[i],
+          signal,
+          onProgress: (p) => onProgress(i, p.phase === 'rendering' ? (0.8 * p.done) / Math.max(1, p.total) : p.phase === 'building' ? 0.85 : 0.9),
+        });
+        // The export refuses to hand back a file that failed a check; never rely on that alone.
+        if (!result.verification.passed) throw new Error('It failed a safety check.');
+        bytes = result.bytes;
       } catch (err) {
         if (signal.aborted) break;
         out.failed.push({ id: f.id, why: err instanceof Error ? err.message : 'It could not be made.' });

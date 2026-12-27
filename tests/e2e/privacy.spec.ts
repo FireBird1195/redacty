@@ -6,6 +6,7 @@
  */
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
+import { openExport } from './exportHelpers.ts';
 import { collectCspViolations, expectPageRendered, openFixture } from './helpers.ts';
 
 test('viewing a PDF with sensitive data makes no third-party or upload requests', async ({ page, baseURL }) => {
@@ -82,8 +83,8 @@ test('works offline even if the connection drops before the first file is opened
   await page.getByTestId('file-input').setInputFiles((await import('./helpers.ts')).fixturePath('05-fake-pii.pdf'));
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: 'Black out page 1' }).click();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await openExport(page);
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-check][data-passed=false]')).toHaveCount(0);
   await context.setOffline(false);
@@ -124,8 +125,8 @@ test('a whole journey sends nothing anywhere, and breaks no security rule', asyn
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await openExport(page);
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
   await page.getByRole('button', { name: 'Send it' }).click();

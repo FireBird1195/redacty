@@ -11,13 +11,15 @@ vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: async () => []
 
 import { Batch, isLocked, needsLook } from '../../src/batch/Batch';
 import { combine, coveredShare } from '../../src/batch/combine';
-import { estimateBytes, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, wayFor, whatIsReady, writeToFolder } from '../../src/batch/downloads';
-import { keptPages } from '../../src/batch/exportOne';
+import { estimateBytes, isBare, isStuck, isUnseen, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, usualPick, wayFor, writeToFolder } from '../../src/batch/downloads';
+import { keptPages } from '../../src/batch/makeFile';
 import type { BatchFile, SameSpots } from '../../src/batch/types';
 import { outputNames } from '../../src/export/outputName';
 import { MAX_FILES } from '../../src/lib/limits';
 import type { DetectionCandidate } from '../../src/types/detection';
 import type { NormalizedRect } from '../../src/types/redaction';
+import { FRESH_PLAN, moved, workOut, type ExportPlan } from '../../src/ui/files/exportPlan';
+import { keyOf } from '../../src/ui/files/usePagePictures';
 import { makePayslip, type Payslip } from '../scorecard/payslips';
 
 const fixture = (name: string) => new File([readFileSync(`tests/fixtures/${name}`)], name);
@@ -43,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const open = (...files: File[]) => {
-  batch = new Batch(files.map((f) => [f]));
+  batch = new Batch(files);
   batch.start();
   return batch;
 };
@@ -99,7 +101,7 @@ describe('working on many files', () => {
     await settled(() => at(1).bulk === 'done');
     expect(boxes(at(1)).length).toBeGreaterThan(3);
     // Undo while a file is waiting: it must not be redacted afterwards.
-    batch.add([[slip(2)]]);
+    batch.add([slip(2)]);
     batch.redactAllFiles();
     batch.undoAllFiles();
     await allRead();
@@ -154,8 +156,8 @@ describe('working on many files', () => {
   });
 
   it(`holds up to ${MAX_FILES} files and says how many did not fit`, () => {
-    batch = new Batch(Array.from({ length: MAX_FILES - 1 }, () => [slip(0)]));
-    expect(batch.add([[slip(1)], [slip(2)], [slip(3)]])).toBe(2);
+    batch = new Batch(Array.from({ length: MAX_FILES - 1 }, () => slip(0)));
+    expect(batch.add([slip(1), slip(2), slip(3)])).toBe(2);
     expect(batch.get().files).toHaveLength(MAX_FILES);
     expect(at(MAX_FILES - 1).number).toBe(MAX_FILES);
   });
@@ -243,12 +245,18 @@ describe('downloading everything', () => {
     open(slip(0), slip(1), fixture('02-multi-page.pdf'), fixture('15-corrupt.pdf'));
     await allRead();
     batch.redactAllFiles();
-    const ready = whatIsReady(batch.get().files);
-    expect(ready.files).toEqual([at(0), at(1)]);
-    expect(ready.unseen).toEqual([at(1)]);
-    expect(ready.empty).toEqual([at(2)]);
-    expect(ready.stuck).toEqual([at(3)]);
-    expect(estimateBytes(ready.files, 'high')).toBeGreaterThan(estimateBytes(ready.files, 'balanced'));
+    const { files } = batch.get();
+    const ready = usualPick(files);
+    expect(ready).toEqual([at(0), at(1)]);
+    expect(ready.filter(isUnseen)).toEqual([at(1)]);
+    expect(files.filter((f) => !isStuck(f) && isBare(f))).toEqual([at(2)]);
+    expect(files.filter(isStuck)).toEqual([at(3)]);
+    expect(estimateBytes(ready, 'high')).toBeGreaterThan(estimateBytes(ready, 'balanced'));
+    // One already downloaded isn't ticked again, unless they all were.
+    batch.markSaved(at(0).id);
+    expect(usualPick(batch.get().files)).toEqual([at(1)]);
+    batch.markSaved(at(1).id);
+    expect(usualPick(batch.get().files)).toEqual([at(0), at(1)]);
     batch.edit(at(2).id, { type: 'setRemoved', page: 0, removed: true });
     expect(keptPages(at(2))).toHaveLength(4);
   });
@@ -271,5 +279,41 @@ describe('downloading everything', () => {
     const kept = outputNames(files, true);
     expect(new Set(kept).size).toBe(2);
     for (const n of kept) expect(n).toMatch(/^[^/\\]+-redacted(-2)?\.pdf$/);
+  });
+});
+
+describe('the Export screen', () => {
+  const plan = (change: Partial<ExportPlan> = {}): ExportPlan => ({ ...FRESH_PLAN, ...change });
+  const see = (change?: Partial<ExportPlan>) => workOut(batch, batch.get().files, plan(change));
+  const keys = (change?: Partial<ExportPlan>) => see(change).pages.map((p) => `${batch.file(p.id)!.number}:${p.page}`);
+
+  it('starts documents apart, and joins any mix in order when asked', async () => {
+    open(slip(0), fixture('02-multi-page.pdf'));
+    await allRead();
+    expect(see()).toMatchObject({ as: 'separate', asPages: false });
+    expect(see({ as: 'one' })).toMatchObject({ asPages: true, formats: ['pdf'], name: 'redacted-files.pdf', setup: { paper: 'same' } });
+    expect(keys({ as: 'one' })).toEqual(['1:0', '2:0', '2:1', '2:2', '2:3', '2:4']);
+  });
+
+  it('keeps a new order when files are added, and what was left out', async () => {
+    open(slip(0), slip(1));
+    await allRead();
+    const [a, b] = see({ as: 'one' }).pages;
+    const order = moved([a, b], keyOf(b), keyOf(a));
+    expect(keys({ as: 'one', order })).toEqual(['2:0', '1:0']);
+    batch.add([slip(2)]);
+    await allRead();
+    expect(keys({ as: 'one', order })).toEqual(['2:0', '1:0', '3:0']);
+    const left = see({ as: 'one', order, left: new Set([keyOf(a)]) });
+    expect(left.leftOut).toEqual([a]);
+    expect(left.included.map((f) => f.number)).toEqual([2, 3]);
+  });
+
+  it('leaves out pages deleted in the editor and files that will not open', async () => {
+    open(fixture('02-multi-page.pdf'), fixture('15-corrupt.pdf'));
+    await allRead();
+    batch.edit(at(0).id, { type: 'setRemoved', page: 1, removed: true });
+    expect(keys({ as: 'one' })).toEqual(['1:0', '1:2', '1:3', '1:4']);
+    expect(see({ as: 'one' }).stuck).toEqual([at(1)]);
   });
 });

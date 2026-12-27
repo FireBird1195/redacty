@@ -1,0 +1,542 @@
+/**
+ * The one place files are exported from: one file or many, as one PDF or
+ * apart. What comes out is on the left; the few choices are on the right, and
+ * every one of them already has a sensible answer.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Batch } from '../../batch/Batch';
+import { canSaveToFolder, downloadAll, estimateBytes, estimatePdf, pickFolder, sizeLabel, wayFor, type Outcome as Saved } from '../../batch/downloads';
+import { makeFile, pagesToExport } from '../../batch/makeFile';
+import type { BatchFile, BatchState } from '../../batch/types';
+import { nameLooksPrivate, tidyFileName } from '../../export/outputName';
+import type { Paper, PageSetup } from '../../export/pageSetup';
+import { holdBackground } from '../../state/backgroundGate';
+import { FORMATS, QUALITY_DPI, type ExportProgress, type ExportQuality, type ExportResult } from '../../types/export';
+import { Dropdown, type Option } from '../components/Dropdown';
+import { ExportSteps } from '../components/ExportSteps';
+import { OutputPreview } from '../components/OutputPreview';
+import { Segments } from '../components/Segments';
+import { Icon } from '../Icon';
+import { btn, field, fieldLabel, link, notice } from '../kit';
+import { useFocusTrap } from '../useFocusTrap';
+import { AllSaved } from './AllSaved';
+import { AddTile, FileTiles, PdfPages } from './ExportPages';
+import { moved, workOut, type ExportPlan, type Outcome } from './exportPlan';
+import { keyOf, usePagePictures } from './usePagePictures';
+
+const PAPER_OPTIONS: Option<Paper>[] = [
+  { value: 'same', label: 'Same as original', line: 'Keeps every page as it is' },
+  { value: 'a4', label: 'A4', detail: '210 × 297 mm', line: 'Everyday letters and forms', rule: true },
+  { value: 'letter', label: 'US Letter', detail: '216 × 279 mm', line: 'Everyday paper in the US' },
+];
+const QUALITY_OPTIONS: Option<ExportQuality>[] = [
+  { value: 'balanced', label: 'Standard', detail: '150 DPI', line: 'Good for email, WhatsApp and screens' },
+  { value: 'high', label: 'Print', detail: '300 DPI', line: 'For printing and official scans' },
+];
+
+/** What just opened, in view, without moving more than needed. */
+const showIt = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
+const count = (n: number, thing: string) => `${n} ${n === 1 ? thing : `${thing}s`}`;
+
+interface Props {
+  batch: Batch;
+  state: BatchState;
+  plan: ExportPlan;
+  onPlan: (change: Partial<ExportPlan>) => void;
+  onClose: () => void;
+  /** Look at this file first, on the page that needs it. */
+  onCheck: (id: string, page: number) => void;
+  /** Pick more files to put in. */
+  onAdd: () => void;
+  /** Open more files, now these are done. */
+  onMore: () => void;
+  /** Offered at the end if this layout hasn't been saved. */
+  onSaveLayout?: () => void;
+  onHome: (saved: boolean) => void;
+  /** After downloading only the file on screen: the next one. */
+  next?: { label: string; onNext: () => void };
+}
+
+export function ExportScreen({ batch, state, plan, onPlan, onClose, onCheck, onAdd, onMore, onSaveLayout, onHome, next }: Props) {
+  const { files, currentId } = state;
+  const out = workOut(batch, files, plan);
+  const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const [many, setMany] = useState<{ index: number; within: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ file: ExportResult; ids: string[] } | null>(null);
+  const [saved, setSaved] = useState<(Saved & { cancelled: boolean; toFolder: boolean }) | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const working = !!progress || !!many;
+  const pictures = usePagePictures(batch, working || !!result || !!saved);
+  const oneFile = out.as === 'one' || out.included.length === 1;
+  const name = plan.name === undefined ? out.name : tidyFileName(plan.name, out.formats[0]);
+
+  async function start() {
+    const controller = new AbortController();
+    setError(null);
+    if (!oneFile) {
+      const folder = plan.toFolder ? await pickFolder() : undefined;
+      if (folder === null) return;
+      abort.current = controller;
+      const list = out.included;
+      setMany({ index: 0, within: 0, total: list.length });
+      try {
+        const way = folder ? 'folder' : wayFor(list.length, bytesOf(batch, out, plan));
+        const done = await downloadAll({
+          batch,
+          files: list,
+          names: out.names,
+          setup: out.setup,
+          quality: plan.quality,
+          photosAsPdf: plan.photosAsPdf,
+          way,
+          folder,
+          signal: controller.signal,
+          onProgress: (index, within) => setMany({ index, within, total: list.length }),
+        });
+        setSaved({ ...done, cancelled: controller.signal.aborted, toFolder: !!folder });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'The files could not be made.');
+      } finally {
+        setMany(null);
+      }
+      return;
+    }
+    abort.current = controller;
+    // The QR code check and the image reader wait while the file is made.
+    const release = holdBackground();
+    const pages = out.asPages ? out.pages : pagesToExport(out.included[0]);
+    setProgress({ phase: 'rendering', done: 0, total: pages.length });
+    try {
+      const file = await makeFile(batch, {
+        pages,
+        format: out.formats[0],
+        setup: out.setup,
+        quality: plan.quality,
+        outputName: name,
+        signal: controller.signal,
+        onProgress: setProgress,
+      });
+      setResult({ file, ids: [...new Set(pages.map((p) => p.id))] });
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'The file could not be made.');
+    } finally {
+      setProgress(null);
+      abort.current = null;
+      release();
+    }
+  }
+
+  if (result)
+    return (
+      <OutputPreview
+        result={result.file}
+        onBack={onClose}
+        onHome={onHome}
+        onSaved={() => {
+          result.ids.forEach((id) => batch.markSaved(id));
+          batch.finishCurrent();
+        }}
+        next={files.length > 1 && result.ids.length === 1 && result.ids[0] === currentId ? next : undefined}
+      />
+    );
+  if (saved)
+    return (
+      <Shell title={saved.saved.length === 0 ? 'Nothing was saved' : `${count(saved.saved.length, 'file')} ready to share`} small passed={saved.saved.length > 0} onClose={onClose}>
+        <AllSaved outcome={saved} fileOf={(id) => batch.file(id)} onClose={onClose} onMore={onMore} onSaveLayout={onSaveLayout} />
+      </Shell>
+    );
+  if (error)
+    return (
+      <Shell title="Export" small onClose={() => setError(null)}>
+        <div className="p-6">
+          <p role="alert" className={notice.error}>
+            {error}
+          </p>
+          <p className="mt-3 text-ink-2">No file was created. Your boxes are unchanged.</p>
+          <div className="mt-6 flex justify-end">
+            <button type="button" onClick={() => setError(null)} className={btn.secondary}>
+              Back
+            </button>
+          </div>
+        </div>
+      </Shell>
+    );
+  if (progress)
+    return (
+      <Shell title="Export" small>
+        <div className="px-6 pb-6">
+          <ExportSteps progress={progress} what={out.formats[0] === 'pdf' ? 'pdf' : 'photo'} onCancel={() => abort.current?.abort()} />
+        </div>
+      </Shell>
+    );
+  if (many)
+    return (
+      <Shell title={`Making file ${many.index + 1} of ${many.total}…`} small>
+        <div role="status" className="px-6 pb-6">
+          <p className="text-ink-2">Each one is built, reopened and checked on this device.</p>
+          <div aria-hidden className="mt-5 h-3 bg-shade">
+            <div className="h-full bg-redact transition-[width] duration-150 motion-reduce:transition-none" style={{ width: `${((many.index + many.within) / many.total) * 100}%` }} />
+          </div>
+          <div className="mt-6 flex justify-end">
+            <button type="button" onClick={() => abort.current?.abort()} className={btn.secondary}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </Shell>
+    );
+
+  const nothing = out.asPages ? out.pages.length === 0 && out.waiting.length === 0 : out.included.length === 0;
+  return (
+    <Shell title="Export" onClose={onClose}>
+      <div className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto md:flex-row">
+        <div className="flex min-w-0 shrink-0 flex-col bg-desk md:min-h-0 md:flex-1">
+          <Preview batch={batch} files={files} currentId={currentId} out={out} plan={plan} onPlan={onPlan} onAdd={onAdd} pictures={pictures} />
+        </div>
+        <Settings batch={batch} files={files} out={out} plan={plan} onPlan={onPlan} onCheck={onCheck} name={name} oneFile={oneFile} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2 border-t border-rule px-5 py-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-6">
+        <p role="status" data-testid="export-summary" className="mr-auto min-w-0 text-[14px] leading-snug text-ink-2 tabular-nums">
+          {out.waiting.length > 0 ? `Still reading ${count(out.waiting.length, 'file')}…` : nothing ? 'Nothing picked yet' : summary(batch, out, plan, oneFile)}
+        </p>
+        <button type="button" onClick={onClose} className={`${btn.quiet} max-sm:hidden`}>
+          Cancel
+        </button>
+        <button type="button" onClick={() => void start()} disabled={nothing || out.waiting.length > 0} className={`${btn.gold} h-10 px-6`} data-testid="export-start">
+          Export
+        </button>
+      </div>
+    </Shell>
+  );
+}
+
+const bytesOf = (batch: Batch, out: Outcome, plan: ExportPlan) =>
+  out.asPages ? estimatePdf(batch, out.pages, plan.quality, out.setup.perPage) : estimateBytes(out.included, plan.quality, plan.photosAsPdf, out.setup.perPage);
+
+function summary(batch: Batch, out: Outcome, plan: ExportPlan, oneFile: boolean): string {
+  const bytes = bytesOf(batch, out, plan);
+  if (out.asPages) return `${count(out.sheets.length, 'page')}, ${sizeLabel(bytes)}`;
+  const zip = !oneFile && !plan.toFolder && wayFor(out.included.length, bytes) === 'zip';
+  return `${count(out.included.length, 'file')}, ${sizeLabel(bytes)}${zip ? ', in one zip' : ''}`;
+}
+
+interface PreviewProps {
+  batch: Batch;
+  files: BatchFile[];
+  currentId: string;
+  out: Outcome;
+  plan: ExportPlan;
+  onPlan: (change: Partial<ExportPlan>) => void;
+  onAdd: () => void;
+  pictures: ReturnType<typeof usePagePictures>;
+}
+
+function Preview({ batch, files, currentId, out, plan, onPlan, onAdd, pictures }: PreviewProps) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const keys = out.pages.map(keyOf);
+  const at = picked === null ? -1 : keys.indexOf(picked);
+  const chosen = at >= 0 ? picked : null;
+  const strip = 'ed-dark flex h-12 shrink-0 items-center justify-center gap-1 bg-night px-3 text-[14px]';
+  const only = files.length > 1 && !out.asPages && out.usable.some((f) => f.id === currentId);
+  const tickAll = (on: (f: BatchFile) => boolean) => onPlan({ ticked: Object.fromEntries(out.usable.map((f) => [f.id, on(f)])) });
+
+  return (
+    <>
+      {out.asPages ? (
+        <PdfPages
+          {...pictures}
+          batch={batch}
+          pages={out.pages}
+          sheets={out.sheets}
+          perPage={out.setup.paper === 'same' ? 1 : out.setup.perPage}
+          chosen={chosen}
+          onChoose={setPicked}
+          onMove={(from, before) => onPlan({ order: [...moved(out.pages, from, before), ...out.leftOut.map(keyOf)] })}
+        >
+          <AddTile onAdd={onAdd} />
+        </PdfPages>
+      ) : (
+        <FileTiles
+          {...pictures}
+          batch={batch}
+          files={out.usable}
+          included={out.included}
+          nameOf={(f) => (files.length === 1 ? (plan.name === undefined ? out.name : tidyFileName(plan.name, out.formats[0])) : (out.names[out.included.indexOf(f)] ?? ''))}
+          onTick={files.length > 1 ? (f, on) => onPlan({ ticked: { ...Object.fromEntries(out.usable.map((u) => [u.id, out.included.includes(u)])), [f.id]: on } }) : undefined}
+        >
+          <AddTile onAdd={onAdd} />
+        </FileTiles>
+      )}
+      {chosen !== null ? (
+        <div className={strip}>
+          <button type="button" onClick={() => onPlan({ order: [...moved(out.pages, chosen, keys[at - 1]), ...out.leftOut.map(keyOf)] })} disabled={at === 0} className={btn.quiet}>
+            <Icon name="chevronLeft" className="size-4" />
+            Earlier
+          </button>
+          <span className="px-1 whitespace-nowrap tabular-nums" role="status">
+            {at + 1} of {keys.length}
+          </span>
+          <button type="button" onClick={() => onPlan({ order: [...moved(out.pages, chosen, keys[at + 2] ?? null), ...out.leftOut.map(keyOf)] })} disabled={at === keys.length - 1} className={btn.quiet}>
+            Later
+            <Icon name="chevronRight" className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onPlan({ left: new Set([...plan.left, chosen]) });
+              setPicked(null);
+            }}
+            disabled={keys.length === 1}
+            className={btn.quiet}
+          >
+            Leave out
+          </button>
+        </div>
+      ) : (
+        <div className={`${strip} text-chalk-dim`}>
+          {out.asPages ? (
+            <>
+              {keys.length > 1 && (
+                <span>
+                  <span className="max-md:hidden">Drag to reorder, or pick a page</span>
+                  <span className="md:hidden">Tap a page to move it or leave it out</span>
+                </span>
+              )}
+              {out.leftOut.length > 0 && (
+                <button type="button" onClick={() => onPlan({ left: new Set() })} className={btn.quiet}>
+                  Put back {out.leftOut.length}
+                </button>
+              )}
+            </>
+          ) : (
+            only && (
+              <>
+                <button type="button" onClick={() => tickAll(() => true)} disabled={out.included.length === out.usable.length} className={btn.quiet}>
+                  All files
+                </button>
+                <button type="button" onClick={() => tickAll((f) => f.id === currentId)} disabled={out.included.length === 1 && out.included[0].id === currentId} className={btn.quiet}>
+                  Only the open file
+                </button>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface SettingsProps {
+  batch: Batch;
+  files: BatchFile[];
+  out: Outcome;
+  plan: ExportPlan;
+  onPlan: (change: Partial<ExportPlan>) => void;
+  onCheck: (id: string, page: number) => void;
+  name: string;
+  oneFile: boolean;
+}
+
+function Settings({ batch, files, out, plan, onPlan, onCheck, name, oneFile }: SettingsProps) {
+  const [more, setMore] = useState(false);
+  const single = files.length === 1 ? files[0] : null;
+  const pdf = out.formats.includes('pdf');
+  const photos = out.usable.filter((f) => f.photo);
+  const setup = (c: Partial<PageSetup>) => onPlan({ setup: { ...plan.setup, ...c } });
+  const onPaper = pdf && out.setup.paper !== 'same';
+  const folder = !oneFile && canSaveToFolder();
+  const hasMore = onPaper || !oneFile;
+  const paper = PAPER_OPTIONS.find((o) => o.value === out.setup.paper)!;
+
+  return (
+    <div className="space-y-5 px-5 py-5 md:w-[368px] md:shrink-0 md:overflow-y-auto md:border-l md:border-rule md:px-6 md:py-6">
+      <Notice batch={batch} files={files} out={out} onCheck={onCheck} />
+      {files.length > 1 && (
+        <Segments
+          label="Save as"
+          value={out.as}
+          onPick={(as) => onPlan({ as })}
+          options={[
+            ['one', 'One PDF'],
+            ['separate', 'Separate files'],
+          ]}
+        />
+      )}
+      {photos.length > 0 && out.as === 'separate' && (
+        <Segments
+          label={single ? 'Save as' : 'Photos'}
+          value={plan.photosAsPdf ? 'pdf' : 'photo'}
+          onPick={(v) => onPlan({ photosAsPdf: v === 'pdf' })}
+          options={[
+            ['photo', single?.photo ? `Photo (${FORMATS[single.photo].name})` : 'Stay photos'],
+            ['pdf', single ? 'PDF' : 'Become PDFs'],
+          ]}
+        />
+      )}
+      {pdf && (
+        <>
+          <Dropdown label="Page size" value={out.setup.paper} options={PAPER_OPTIONS} onPick={(p) => setup({ paper: p })} hint={paper.detail ?? paper.line} />
+          <Dropdown label="Quality" value={plan.quality} options={QUALITY_OPTIONS} onPick={(quality) => onPlan({ quality })} hint={<QualityHint quality={plan.quality} />} />
+        </>
+      )}
+      {oneFile ? (
+        <NameField key={out.formats[0]} name={name} onName={(n) => onPlan({ name: n })} />
+      ) : (
+        <div>
+          <p className={fieldLabel}>File names</p>
+          <p className={`text-[14px] ${plan.keepNames ? 'font-semibold text-error' : 'text-ink-2'}`} data-testid="export-names">
+            {plan.keepNames ? 'Names often hold private details. Check them before you share.' : out.names.length ? `${out.names[0]} and so on` : ''}
+          </p>
+        </div>
+      )}
+      {hasMore && (
+        <div className="border-t border-rule pt-2">
+          <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="flex h-10 w-full items-center justify-between text-[14px] font-semibold">
+            More options
+            <Icon name="chevronDown" className={`size-4 text-ink-2 motion-safe:transition-transform ${more ? 'rotate-180' : ''}`} />
+          </button>
+          {more && (
+            <div ref={showIt} className="fade-in space-y-5 pt-3 pb-1">
+              {onPaper && (
+                <>
+                  <Segments
+                    label="Direction"
+                    value={out.setup.direction}
+                    onPick={(direction) => setup({ direction })}
+                    options={[
+                      ['auto', 'Auto'],
+                      ['portrait', 'Portrait'],
+                      ['landscape', 'Landscape'],
+                    ]}
+                  />
+                  <Segments
+                    label="On each page"
+                    value={String(out.setup.perPage) as '1' | '2' | '4'}
+                    onPick={(n) => setup({ perPage: Number(n) as PageSetup['perPage'] })}
+                    options={[
+                      ['1', '1'],
+                      ['2', '2'],
+                      ['4', '4'],
+                    ]}
+                  />
+                </>
+              )}
+              {!oneFile && <Tick label="Keep the original names" on={plan.keepNames} onTick={(keepNames) => onPlan({ keepNames })} />}
+              {folder && <Tick label="Save into a folder I pick" on={plan.toFolder} onTick={(toFolder) => onPlan({ toFolder })} />}
+            </div>
+          )}
+        </div>
+      )}
+      <p className="text-[13px] leading-relaxed text-ink-2" data-testid="export-tradeoffs">
+        {out.included.some((f) => f.convertedFrom === 'word') && <span data-testid="export-format-note">Word files come back as PDFs. </span>}
+        {pdf && "Every page becomes a picture, so there's no text to copy or search, and no digital signature or password. "}
+        {out.formats.some((f) => f !== 'pdf') && 'A photo keeps its size. Its location, camera details and date are left out.'}
+      </p>
+    </div>
+  );
+}
+
+/** The exact numbers: what this quality makes of an A4 page. */
+function QualityHint({ quality }: { quality: ExportQuality }) {
+  const dpi = QUALITY_DPI[quality];
+  const px = (points: number) => Math.round((points / 72) * dpi).toLocaleString('en');
+  return (
+    <>
+      {dpi} DPI. An A4 page is {px(595.28)} × {px(841.89)} pixels.
+    </>
+  );
+}
+
+function NameField({ name, onName }: { name: string; onName: (name: string) => void }) {
+  const [text, setText] = useState(name);
+  const bad = nameLooksPrivate(text);
+  return (
+    <label className="block">
+      <span className={fieldLabel}>File name</span>
+      <input
+        type="text"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onName(e.target.value);
+        }}
+        spellCheck={false}
+        autoComplete="off"
+        className={`${field} block focus:ring-2 focus:ring-ink focus:outline-none`}
+      />
+      {bad && <span className="mt-1.5 block text-[13px] font-semibold text-error">This name seems to contain a private detail. Change it before you share.</span>}
+    </label>
+  );
+}
+
+const Tick = ({ label, on, onTick }: { label: string; on: boolean; onTick: (on: boolean) => void }) => (
+  <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
+    <input type="checkbox" checked={on} onChange={(e) => onTick(e.target.checked)} className="size-4 accent-ink" />
+    {label}
+  </label>
+);
+
+/** Everything worth knowing before exporting, in one place, or nothing at all. */
+function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'files' | 'out' | 'onCheck'>) {
+  const { bare, undecided, unseen, stuck, included } = out;
+  const several = files.length > 1;
+  const pending = undecided.reduce((n, f) => n + batch.pending(f).length, 0);
+  const lines: string[] = [];
+  if (unseen.length) lines.push(`You haven't looked at ${count(unseen.length, 'file')} since boxes were added.`);
+  if (pending) lines.push(`${count(pending, 'suggestion')}${several ? ` in ${count(undecided.length, 'file')}` : ''} not reviewed. ${pending === 1 ? "It won't" : "They won't"} be hidden.`);
+  if (bare.length) lines.push(bare.length === included.length ? 'Nothing is blacked out yet.' : `Nothing is blacked out in ${count(bare.length, 'file')}.`);
+  const first = unseen[0] ?? undecided[0] ?? bare[0];
+  if (lines.length === 0 && stuck.length === 0) return null;
+  return (
+    <div className={`${notice.warn} space-y-1`} data-testid="export-notice">
+      {lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+      {stuck.length > 0 && (
+        <p>
+          Left out, because {stuck.length === 1 ? "it won't" : "they won't"} open: {stuck.map((f) => f.name).join(', ')}
+        </p>
+      )}
+      {first && (
+        <button type="button" onClick={() => onCheck(first.id, batch.pending(first)[0]?.page ?? 0)} className={link}>
+          Check now
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A sheet of paper over the desk. Phones get the whole screen while there are choices to make. */
+function Shell({ title, small = false, passed = false, onClose, children }: { title: string; small?: boolean; passed?: boolean; onClose?: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const start = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, { onEscape: onClose, initial: start });
+  return (
+    <div className={`fixed inset-0 z-40 flex justify-center bg-night/80 sm:items-center sm:p-4 ${small ? 'items-end' : ''}`} role="presentation" data-testid="export-screen">
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-title"
+        className={`sheet-in flex w-full flex-col border-t-[6px] bg-paper shadow-[0_24px_60px_rgb(0_0_0/0.5)] ${passed ? 'border-teal' : 'border-manila'} ${small ? 'max-h-[94dvh] max-w-md overflow-y-auto' : 'max-w-5xl max-sm:h-dvh sm:h-[min(760px,94dvh)]'}`}
+      >
+        <div ref={start} tabIndex={-1} className={`flex shrink-0 items-center justify-between gap-3 px-5 outline-none md:px-6 ${small ? 'pt-5 pb-2' : 'h-15 border-b border-rule'}`}>
+          <h2 id="export-title" className="text-[22px] leading-tight font-bold tracking-[-0.012em]">
+            {title}
+          </h2>
+          {passed && <span className="stamp stamp-in shrink-0 text-[14px] !text-teal">Passed</span>}
+          {onClose && !passed && (
+            <button type="button" onClick={onClose} aria-label="Close" className={`${btn.icon} -mr-2`}>
+              <Icon name="close" className="size-5" />
+            </button>
+          )}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

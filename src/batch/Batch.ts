@@ -58,8 +58,7 @@ export class Batch {
   private found = new WeakMap<Reading, DetectionCandidate[]>();
   private listed = new WeakMap<BatchFile, Suggestions>();
 
-  /** `sources`: one entry per file; several photos in one entry become one PDF. */
-  constructor(sources: File[][]) {
+  constructor(sources: File[]) {
     const files = sources.slice(0, MAX_FILES).map((s, i) => newFile(s, i + 1));
     this.state = {
       files,
@@ -244,7 +243,7 @@ export class Batch {
   }
 
   /** Adds files to the end of the set. Returns how many didn't fit. */
-  add(sources: File[][]): number {
+  add(sources: File[]): number {
     const { files } = this.state;
     const from = Math.max(...files.map((f) => f.number)) + 1;
     const room = sources.slice(0, Math.max(0, MAX_FILES - files.length));
@@ -280,7 +279,7 @@ export class Batch {
     const fresh = !this.file(id)!.reading.finished;
     await readText(ctx);
     this.pump();
-    if (this.state.files.length > 1) await this.refreshPreview(id, doc);
+    await this.refreshPreview(id, doc);
     await readAll(ctx);
     if (signal.aborted) return;
     if (fresh) this.afterReading(id);
@@ -577,11 +576,11 @@ const needsImageReader = (r: Reading) =>
 const boxesFor = (list: DetectionCandidate[]): RedactionRect[] =>
   list.flatMap((c) => c.rects.map((rect) => ({ id: newId(), page: c.page, rect, source: 'detection' as const, detectionId: c.id })));
 
-function newFile(source: File[], number: number): BatchFile {
+function newFile(source: File, number: number): BatchFile {
   return {
     id: newId(),
     number,
-    name: source[0].name,
+    name: source.name,
     source,
     wrongTries: 0,
     reading: NOT_READ,

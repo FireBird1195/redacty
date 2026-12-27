@@ -1,20 +1,39 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Opens the export dialog, exports at the given quality, waits for the preview. */
-export async function exportAndPreview(page: Page, quality: 'Balanced' | 'High resolution' = 'Balanced') {
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByLabel(new RegExp(quality)).check();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+/** The gold Export button in the editor. */
+export const exportButton = (page: Page) => page.getByRole('button', { name: /^Export/ }).first();
+export const exportDialog = (page: Page) => page.getByRole('dialog', { name: 'Export' });
+
+/** Opens the Export screen. */
+export async function openExport(page: Page): Promise<Locator> {
+  await exportButton(page).click();
+  const dialog = exportDialog(page);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Picks from one of the dropdowns. */
+export async function choose(page: Page, field: string, option: string) {
+  await page.getByRole('combobox', { name: field }).click();
+  await page.getByRole('option', { name: option }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** Opens the Export screen, exports at the given quality, waits for the preview. */
+export async function exportAndPreview(page: Page, quality: 'Standard' | 'Print' = 'Standard') {
+  await openExport(page);
+  if (quality !== 'Standard') await choose(page, 'Quality', quality);
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 }
 
 /** Exports an open photo, as a photo unless told otherwise. */
 export async function exportPhoto(page: Page, as: 'photo' | 'PDF' = 'photo') {
-  await page.getByRole('button', { name: 'Export redacted photo' }).click();
-  if (as === 'PDF') await page.getByRole('radio', { name: /^PDF/ }).check();
-  await page.getByRole('button', { name: `Create redacted ${as}` }).click();
+  await openExport(page);
+  if (as === 'PDF') await page.getByRole('radio', { name: 'PDF', exact: true }).check();
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: /^Your (photo|document) is ready to share\.$/ })).toBeVisible({ timeout: 60_000 });
 }
 

@@ -1,14 +1,12 @@
 /**
- * Everything after files are picked: sorts out photos and very long lists,
- * then keeps one or many files on the desk. The previews are on the left, the
+ * Everything after files are picked: keeps one or many files on the desk, and
+ * takes more at any time. The previews are on the left, the
  * file being worked on is in the middle, and moving between files never leaves
  * this screen.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Batch, isLocked } from '../../batch/Batch';
-import { allPhotos } from '../../batch/openSource';
 import type { BatchFile } from '../../batch/types';
-import { outputNames } from '../../export/outputName';
 import { isOpeningExternalApp } from '../../lib/leaveGuard';
 import { MAX_FILES } from '../../lib/limits';
 import { rememberEnabled } from '../../state/rememberBoxes';
@@ -18,15 +16,15 @@ import { FOLDED, PanelToggle } from '../components/PanelBar';
 import { Viewer } from '../components/Viewer';
 import { Icon } from '../Icon';
 import { btn } from '../kit';
-import { CombinePhotos } from './CombinePhotos';
-import { DownloadAll } from './DownloadAll';
-import { DownloadMenu } from './DownloadMenu';
+import { useWindowFileDrop } from '../home/useWindowFileDrop';
+import { DropOverlay } from '../components/DropOverlay';
+import { ExportScreen } from './ExportScreen';
+import { FRESH_PLAN, type ExportPlan } from './exportPlan';
 import { FileArrows } from './FileArrows';
 import { BlankPage, FilePreviews } from './FilePreviews';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Opening } from './Opening';
-import { PhotoChoice, ProblemPopup, RedactAllChoice, TooManyFiles, UnlockPopup } from './popups';
-import { photoItems } from './photoItems';
+import { ProblemPopup, RedactAllChoice, TooManyFiles, UnlockPopup } from './popups';
 import { SweepNote } from './SweepNote';
 
 export const ACCEPT =
@@ -41,30 +39,12 @@ interface Props {
   onStuck: (stuck: boolean) => void;
 }
 
-export function Workspace({ files, onClose, onFiles, onPrivacy, onStuck }: Props) {
-  const [sources, setSources] = useState<File[][] | null>(() => (files.length === 1 ? [files] : null));
-  const [ask, setAsk] = useState<'photos' | 'many' | null>(null);
-
-  useEffect(() => {
-    if (files.length === 1) return;
-    let live = true;
-    void allPhotos(files).then((photos) => {
-      if (!live) return;
-      if (photos) setAsk('photos');
-      else if (files.length > MAX_FILES) setAsk('many');
-      else setSources(files.map((f) => [f]));
-    });
-    return () => {
-      live = false;
-    };
-  }, [files]);
-
-  const separate = () => setSources(files.slice(0, MAX_FILES).map((f) => [f]));
-  if (sources) return <Desk sources={sources} onClose={onClose} onFiles={onFiles} onPrivacy={onPrivacy} onStuck={onStuck} />;
+export function Workspace({ files, ...rest }: Props) {
+  const [some, setSome] = useState(files.length <= MAX_FILES);
+  if (some) return <Desk sources={files.slice(0, MAX_FILES)} {...rest} />;
   return (
     <div className="on-dark flex-1 bg-night">
-      {ask === 'photos' && <PhotoChoice count={files.length} onOne={() => setSources([files])} onSeparate={separate} onClose={onClose} />}
-      {ask === 'many' && <TooManyFiles count={files.length} onFirst={separate} onClose={onClose} />}
+      <TooManyFiles count={files.length} onFirst={() => setSome(true)} onClose={rest.onClose} />
     </div>
   );
 }
@@ -72,7 +52,7 @@ export function Workspace({ files, onClose, onFiles, onPrivacy, onStuck }: Props
 const hasWork = (f: BatchFile) =>
   f.redactions.present.boxes.length > 0 || Object.values(f.redactions.present.pages).some((p) => p.turn !== 0 || p.removed);
 
-function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'files'> & { sources: File[][] }) {
+function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'files'> & { sources: File[] }) {
   const [batch] = useState(() => new Batch(sources));
   useEffect(() => {
     batch.start();
@@ -92,14 +72,17 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const [asking, setAsking] = useState(false);
   const [justThisOne, setJustThisOne] = useState(false);
   const [layouts, setLayouts] = useState<LayoutsView>('closed');
-  const [downloading, setDownloading] = useState<'files' | 'folder' | null>(null);
-  const [combining, setCombining] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [plan, setPlan] = useState<ExportPlan>(FRESH_PLAN);
+  /** Go and look at this page before exporting. */
+  const [check, setCheck] = useState<{ id: string; page: number } | null>(null);
   const [closing, setClosing] = useState(false);
   const [sweepSeen, setSweepSeen] = useState(0);
-  const [leftOver, setLeftOver] = useState(0);
+  const [added, setAdded] = useState<{ count: number; left: number } | null>(null);
   const pressed = useRef<1 | -1 | null>(null);
   const more = useRef<HTMLInputElement>(null);
+  /** Picking more after everything is done: go to the first new one. */
+  const goToNew = useRef(false);
 
   const stuck = !several && !!file.problem && !isLocked(file);
   useEffect(() => {
@@ -117,14 +100,14 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     [batch, go],
   );
   useEffect(() => {
-    if (!several || busy) return;
+    if (!several) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('input, textarea, select, [contenteditable=true], [data-box-id]')) return;
       if (batch.current.redactions.selectedId) return; // the arrows move the box
-      if (document.querySelector('[aria-modal=true], [role=menu], [data-testid=download-all]')) return;
+      if (document.querySelector('[aria-modal=true], [role=menu]')) return;
       // Zoomed in: the arrows scroll the page sideways, as they always do.
       const page = document.querySelector('[data-testid=page-scroller]');
       if (page && page.scrollWidth > page.clientWidth + 1) return;
@@ -134,13 +117,13 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [several, busy, batch, step]);
+  }, [several, batch, step]);
 
   // ── The Saved Layouts note: once, after the first file is redacted ──
   const noteShown = useRef(false);
   const { layoutReady } = state;
   useEffect(() => {
-    if (!layoutReady || noteShown.current || state.savedLayouts.length > 0 || downloading || rowOpen || !doc) return;
+    if (!layoutReady || noteShown.current || state.savedLayouts.length > 0 || exporting || rowOpen || !doc) return;
     // Not over the finished screen, and after the black bars have crossed the previews.
     const show = () => {
       if (document.querySelector('[aria-modal=true]')) return;
@@ -151,7 +134,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     // Phones have room for one note at a time, so what "Redact all" did is read first.
     const timer = window.setInterval(show, sweep && window.innerWidth < 1024 ? 5000 : 1200);
     return () => window.clearInterval(timer);
-  }, [layoutReady, state.savedLayouts.length, downloading, rowOpen, sweep, doc]);
+  }, [layoutReady, state.savedLayouts.length, exporting, rowOpen, sweep, doc]);
 
   // ── Redact all ──
   const others = files.filter((f) => f !== file && (!f.problem || isLocked(f)));
@@ -183,14 +166,34 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     return () => window.removeEventListener('beforeunload', warn);
   }, [mustAsk]);
 
-  const names = outputNames(files);
-  const photos = photoItems(batch, files);
-  const combine = () => {
-    setRowOpen(false);
-    setCombining(true);
+  // ── Adding files ──
+  const choose = (andGo = false) => {
+    goToNew.current = andGo;
+    more.current?.click();
   };
+  function add(picked: File[]) {
+    if (picked.length === 0) return;
+    if (stuck) return onFiles(picked);
+    const last = files[files.length - 1].id;
+    const left = batch.add(picked);
+    setAdded({ count: picked.length - left, left });
+    if (!goToNew.current) return;
+    goToNew.current = false;
+    setExporting(false);
+    const now = batch.get().files;
+    const first = now[now.findIndex((f) => f.id === last) + 1];
+    if (first) go(first.id);
+  }
+  const dragging = useWindowFileDrop(add, !stuck);
+  useEffect(() => {
+    // Files that didn't fit are worth reading about, so that stays until it's closed.
+    if (!added || added.left) return;
+    const t = window.setTimeout(() => setAdded(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [added]);
+
   const next = files[at + 1];
-  const arrows = several && !busy && <FileArrows key={currentId + (doc ? doc.info.id : '')} hasPrevious={at > 0} hasNext={at < files.length - 1} onGo={step} pressedRef={pressed} />;
+  const arrows = several && <FileArrows key={currentId + (doc ? doc.info.id : '')} hasPrevious={at > 0} hasNext={at < files.length - 1} onGo={step} pressedRef={pressed} />;
   const pill = several && (
     <button
       type="button"
@@ -208,7 +211,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
     <FilePreviews batch={batch} state={state} onGo={(id) => {
         setRowOpen(false);
         go(id);
-      }} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onCombine={photos.length > 1 ? combine : undefined} row={row} />
+      }} slotRef={setSlot} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} row={row} />
   );
   const boxCount = file.redactions.present.boxes.length;
 
@@ -218,7 +221,6 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
         <aside
           aria-label="Files"
           data-testid="files-panel"
-          inert={busy}
           className={`hidden shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex ${panelOpen ? 'ed:w-[184px] xl:w-[212px]' : FOLDED}`}
         >
           <div className="ed-dark flex h-13 shrink-0 items-center gap-1.5 border-b border-black/40 bg-night px-1">
@@ -258,6 +260,9 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             onRedactAll={redactAll}
             reveal={state.unlocked}
             layouts={<LayoutsButton batch={batch} state={state} view={layouts} onView={setLayouts} />}
+            onExport={() => setExporting(true)}
+            onAdd={several ? undefined : () => choose()}
+            check={check?.id === currentId ? check : null}
             reviewOpen={reviewOpen}
             onReviewOpen={setReviewOpen}
             files={
@@ -272,11 +277,6 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
                       </>
                     ),
                     pill,
-                    download: (thisFile) => (
-                      <DownloadMenu files={files} thisName={names[at]} onThis={thisFile} onAll={() => setDownloading('files')} onFolder={() => setDownloading('folder')} photos={photos.length} onCombine={combine} />
-                    ),
-                    outputName: names[at],
-                    next: next ? { label: 'Next file', onNext: () => go(next.id) } : { label: 'Download all files', onNext: () => setDownloading('files') },
                   }
                 : undefined
             }
@@ -303,60 +303,64 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             fileName={file.name}
             onNext={several ? () => go((next ?? files[0]).id) : undefined}
             onRemove={() => batch.remove(currentId)}
-            onChoose={() => more.current?.click()}
+            onChoose={() => choose()}
           />
         )}
-        {downloading && (
-          <DownloadAll
+        {exporting && (
+          <ExportScreen
             batch={batch}
             state={state}
-            toFolder={downloading === 'folder'}
-            onBusy={setBusy}
-            onClose={() => setDownloading(null)}
-            onCheck={(id) => {
-              setDownloading(null);
-              go(id);
+            plan={plan}
+            onPlan={(change) => setPlan((p) => ({ ...p, ...change }))}
+            onClose={() => setExporting(false)}
+            onCheck={(id, page) => {
+              setExporting(false);
+              if (id !== currentId) {
+                batch.keepView(id, { ...batch.viewOf(id), page });
+                go(id);
+              }
+              setCheck({ id, page });
             }}
+            onAdd={() => choose()}
+            onMore={() => choose(true)}
             onSaveLayout={
               state.savedLayouts.length === 0 && state.learned.length > 0
                 ? () => {
                     noteShown.current = true;
-                    setDownloading(null);
+                    setExporting(false);
                     setLayouts('name');
                   }
                 : undefined
             }
-            onMore={() => more.current?.click()}
-          />
-        )}
-        {combining && (
-          <CombinePhotos
-            photos={photos}
-            onClose={() => setCombining(false)}
-            onCheck={(id) => {
-              setCombining(false);
-              go(id);
-            }}
-            onSaved={(ids) => {
-              ids.forEach((id) => batch.markSaved(id));
-              batch.finishCurrent();
-            }}
             onHome={(saved) => {
-              if (!saved) setCombining(false);
+              if (!saved) setExporting(false);
               requestClose(saved);
             }}
+            next={
+              next && {
+                label: 'Next file',
+                onNext: () => {
+                  setExporting(false);
+                  go(next.id);
+                },
+              }
+            }
           />
         )}
-        {leftOver > 0 && (
-          <p role="alert" className="absolute inset-x-4 top-28 z-30 mx-auto flex max-w-md items-center gap-3 bg-sticky p-3 text-sm text-case-ink shadow-[0_6px_16px_rgb(0_0_0/0.35)]">
-            <span className="flex-1">
-              Redacty holds up to {MAX_FILES} files, so {leftOver} {leftOver === 1 ? "wasn't" : "weren't"} added.
-            </span>
-            <button type="button" onClick={() => setLeftOver(0)} aria-label="Dismiss" className={`${btn.icon} size-8`}>
-              <Icon name="cross" className="size-4" />
-            </button>
-          </p>
+        {added && (
+          <div role={added.left ? 'alert' : 'status'} data-testid="files-added" className="pointer-events-none fixed inset-x-4 bottom-28 z-50 flex justify-center ed:bottom-6">
+            <p className="rise-in pointer-events-auto flex items-center gap-3 rounded-md bg-case-ink py-2.5 pr-3 pl-4 text-[14px] text-cream shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
+              <span>
+                {added.count > 0 && `${added.count} ${added.count === 1 ? 'file' : 'files'} added. `}
+                {added.left > 0 && `Redacty holds up to ${MAX_FILES}, so ${added.left} ${added.left === 1 ? "wasn't" : "weren't"} added.`}
+              </span>
+              <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="flex size-7 items-center justify-center rounded hover:bg-white/10">
+                <Icon name="cross" className="size-4" />
+              </button>
+            </p>
+          </div>
         )}
+        {dragging && <DropOverlay title="Drop to add them here" line="They join the files you have open." />}
       </div>
 
       {several && rowOpen && (
@@ -405,13 +409,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
         onChange={(e) => {
           const picked = Array.from(e.target.files ?? []);
           e.target.value = '';
-          if (picked.length === 0) return;
-          if (stuck) return onFiles(picked);
-          const last = files[files.length - 1].id;
-          setLeftOver(batch.add(picked.map((f) => [f])));
-          setDownloading(null);
-          const first = batch.get().files[batch.get().files.findIndex((f) => f.id === last) + 1];
-          if (first) go(first.id);
+          add(picked);
         }}
       />
     </div>

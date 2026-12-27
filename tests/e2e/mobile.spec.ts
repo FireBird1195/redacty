@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { makePayslip } from '../scorecard/payslips.ts';
 import { scan } from './a11y-scan.ts';
+import { openExport } from './exportHelpers.ts';
 import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
 test('on a phone, pages fit the screen width and navigation works', async ({ page }) => {
@@ -139,7 +140,7 @@ test('on a phone, Undo and Redo are top left; Review and Export top right; tools
   const undo = await at('Undo');
   const redo = await at('Redo');
   const review = await at(/^Review/);
-  const exp = await at('Export redacted PDF');
+  const exp = await at(/^Export/);
   const add = await at('Add box');
   expect(undo.x).toBeLessThan(redo.x);
   expect(redo.x).toBeLessThan(vp.width / 2);
@@ -204,8 +205,8 @@ test('on a phone, Share hands the redacted PDF to the phone share menu', async (
   await page.getByRole('button', { name: /^Review/ }).tap();
   await page.getByRole('button', { name: 'Redact all 7' }).tap();
   await page.getByRole('button', { name: 'Done', exact: true }).tap();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await openExport(page);
+  await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 
   // One share icon at the top opens the phone's own share menu.
@@ -226,8 +227,8 @@ test('on a phone, a first scan opened offline says why it can’t be read, and b
   await page.getByRole('button', { name: 'Done', exact: true }).tap();
   // Manual boxing doesn't need the reader: black out the page and export.
   await page.getByRole('button', { name: 'Black out page 1' }).tap();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await openExport(page);
+  await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   await context.setOffline(false);
 });
@@ -251,9 +252,9 @@ test('on a phone, the finished screen is one compact bar and the pages scroll do
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   await page.getByRole('button', { name: 'Black out page 1' }).tap();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).tap();
+  await openExport(page);
   const saved = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Create redacted PDF' }).tap();
+  await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
   // The file saves itself once its checks pass.
   expect((await saved).suggestedFilename()).toBe('redacted-document.pdf');
@@ -357,13 +358,9 @@ test('on a phone, several files: previews slide up, arrows change file, and Reda
   await note.getByRole('button', { name: 'Not now' }).tap();
   await expect(page.getByTestId('sweep-note')).toBeVisible();
 
-  await page.getByTestId('download-menu').tap();
-  const menu = page.getByRole('menu', { name: 'Download' });
-  const box = (await menu.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await menu.getByRole('menuitem', { name: /All redacted files/ }).tap();
-  await page.getByTestId('download-all-start').tap();
+  const dialog = await openExport(page);
+  await expect(dialog.getByTestId('export-summary')).toContainText('3 files');
+  await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: '3 files ready to share' })).toBeVisible({ timeout: 60_000 });
   // Nothing makes the page wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -372,16 +369,40 @@ test('on a phone, several files: previews slide up, arrows change file, and Reda
 test('both sides of a card go on one A4 page on a phone', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles([fixturePath('25-card-photo-sideways.jpg'), fixturePath('26-card-photo.heic')]);
-  await page.getByRole('button', { name: /^Separate files/ }).tap();
   await expectPageRendered(page, 1);
-  await page.getByTestId('files-pill').tap();
-  await page.getByTestId('files-row').getByTestId('combine-photos').tap();
-  const dialog = page.getByRole('dialog', { name: 'Photos in one PDF' });
+  const dialog = await openExport(page);
   // Two wide photos: front above back, without choosing anything.
-  await expect(dialog.getByTestId('combine-summary')).toHaveText('2 photos on 1 A4 page');
-  await scan(page, 'Photos in one PDF on a phone');
-  await expect(dialog.getByTestId('combine-start')).toBeInViewport();
+  await expect(dialog.getByRole('radio', { name: 'One PDF' })).toBeChecked();
+  await expect(dialog.getByTestId('export-page')).toHaveCount(1);
+  await expect(dialog.getByTestId('export-summary')).toContainText('1 page,');
+  await scan(page, 'The Export screen on a phone');
+  await expect(page.getByTestId('export-start')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await dialog.getByTestId('combine-start').tap();
+
+  // The dropdown is a sheet from the bottom, the width of the screen.
+  await dialog.getByRole('combobox', { name: 'Page size' }).tap();
+  const row = (await page.getByRole('option', { name: 'US Letter' }).boundingBox())!;
+  expect(row.height).toBeGreaterThanOrEqual(44);
+  expect(row.y + row.height).toBeGreaterThan(page.viewportSize()!.height - 60);
+  await scan(page, 'The dropdown on a phone');
+  await page.getByRole('option', { name: 'US Letter' }).tap();
+  await expect(dialog.getByRole('combobox', { name: 'Page size' })).toHaveText('US Letter');
+
+  await page.getByTestId('export-start').tap();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
+});
+
+test('on a phone, files are added from the top bar, then from the file row', async ({ page }) => {
+  await openFixture(page, '02-multi-page.pdf');
+  await expectPageRendered(page, 1);
+  const add = async (from: Locator, name: string) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), from.tap()]);
+    await chooser.setFiles(fixturePath(name));
+  };
+  await add(page.getByRole('button', { name: 'Add files' }), '01-one-page-text.pdf');
+  const pill = page.getByTestId('files-pill');
+  await expect(pill).toHaveText('File 1 of 2');
+  await pill.tap();
+  await add(page.getByTestId('files-row').getByRole('button', { name: 'Add files' }), '27-payslip-screenshot.png');
+  await expect(page.getByTestId('files-row').getByTestId('file-preview')).toHaveCount(3);
 });

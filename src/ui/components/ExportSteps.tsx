@@ -1,7 +1,7 @@
 import type { ExportProgress } from '../../types/export';
 import { btn } from '../kit';
 
-type What = 'pdf' | 'photo' | 'photos';
+type What = 'pdf' | 'photo';
 type Phase = ExportProgress['phase'];
 
 /** What each stage says while it runs, once it's done, and to screen readers. */
@@ -14,11 +14,6 @@ const WORDS: Record<What, Record<Phase, { doing: (n: string) => string; done: st
   photo: {
     rendering: { doing: () => 'Burning boxes into the photo', done: 'Boxes burned in', said: () => 'Redacting the photo…' },
     building: { doing: () => 'Saving the new photo', done: 'New photo saved', said: () => 'Saving the new photo…' },
-    verifying: { doing: () => 'Checking the new file', done: 'Checked', said: () => 'Checking the new file…' },
-  },
-  photos: {
-    rendering: { doing: (n) => `Placing photo ${n}`, done: 'Every photo redacted and placed', said: (n) => `Placing photo ${n}…` },
-    building: { doing: () => 'Building the new PDF', done: 'New PDF built', said: () => 'Building the new PDF…' },
     verifying: { doing: () => 'Checking the new file', done: 'Checked', said: () => 'Checking the new file…' },
   },
 };

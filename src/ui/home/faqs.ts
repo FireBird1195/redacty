@@ -16,14 +16,14 @@ export const FAQS: { q: string; a: string[] }[] = [
   {
     q: 'Can I redact many files at once?',
     a: [
-      'Yes, up to 50. Pick them all together, redact the first, and Redacty suggests the same spots in the files that look like it. "Redact all files" hides them everywhere, and you can take it back in one press. Then download them together.',
+      'Yes, up to 100. Pick them all together, redact the first, and Redacty suggests the same spots in the files that look like it. "Redact all files" hides them everywhere, and you can take it back in one press. Then download them together.',
       'Save the layout, and the same boxes are suggested next time you open that kind of file.',
     ],
   },
   {
     q: 'Can I put several photos in one PDF?',
     a: [
-      'Yes, like the front and back of a card. Open the photos together and choose "Photos in one PDF". Pick A4 or US Letter, portrait or landscape, and 1, 2 or 4 photos on each page. You see the pages before you make the file.',
+      'Yes, like the front and back of a card. Open the photos together and press Export: they go into one PDF by default. PDFs and Word files can go in too. Pick the page size and how many go on each page, and drag them into order. You see the pages before you make the file.',
     ],
   },
   {

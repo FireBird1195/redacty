@@ -34,10 +34,10 @@ for (const [w, h] of sizes) {
   }
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${w}-4-marked.png` });
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
+  await page.getByRole('button', { name: /^Export/ }).first().click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${w}-5-export.png` });
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await page.getByTestId('export-start').click();
   await page.getByRole('heading', { name: 'Your document is ready to share.' }).waitFor({ timeout: 60000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${OUT}/${w}-6-ready.png` });

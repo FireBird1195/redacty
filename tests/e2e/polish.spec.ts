@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openExport } from './exportHelpers.ts';
 import { expectPageRendered, fixturePath, openFixture, storedRects } from './helpers.ts';
 import { FAKE } from '../../scripts/fixture-values.ts';
 
@@ -117,8 +118,8 @@ test('the finished-file page has the logo to go home, and no long downloads note
   const panel = page.getByTestId('suggestions-panel');
   await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await openExport(page);
+  await page.getByTestId('export-start').click();
   await expect(page.getByRole('heading', { name: 'Your document is ready to share.' })).toBeVisible({ timeout: 60_000 });
 
   // The header says "Saved" once, without the downloads-list how-to.
@@ -205,8 +206,8 @@ test('the window itself never scrolls past the editor or the finished screen', a
   expect(await page.evaluate(() => scrollY)).toBe(0);
 
   await panel.getByRole('button', { name: /^Redact all/ }).click();
-  await page.getByRole('button', { name: 'Export redacted PDF' }).click();
-  await page.getByRole('button', { name: 'Create redacted PDF' }).click();
+  await openExport(page);
+  await page.getByTestId('export-start').click();
   await expect(page.getByTestId('preview-scroller')).toBeVisible({ timeout: 60_000 });
   expect(await overflow()).toBeLessThanOrEqual(0);
 });

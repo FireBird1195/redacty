@@ -53,8 +53,7 @@ export interface BatchFile {
   number: number;
   /** The original's name, for the screen only. */
   name: string;
-  /** Several only when photos were joined into one PDF. */
-  source: File[];
+  source: File;
   convertedFrom?: 'photo' | 'word';
   /** A photo on its own, which can come back as a photo: the kind it comes back as. */
   photo?: 'jpg' | 'png';

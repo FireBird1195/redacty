@@ -358,19 +358,6 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
 @keyframes come-into-focus { from { filter: blur(14px); opacity: 0.6; } to { filter: none; opacity: 1; } }
 .come-into-focus { animation: come-into-focus 650ms ease-out both; }
 
-/* "One PDF" or "Separate files": three photos gather into one document, or
-   each one turns into its own. */
-@keyframes gather-left { 0%, 15% { transform: translate(-34px, 4px) rotate(-7deg); } 45%, 88% { transform: translate(-5px, -5px); } 100% { transform: translate(-34px, 4px) rotate(-7deg); } }
-@keyframes gather-mid { 0%, 15% { transform: translate(0, -2px); } 45%, 88% { transform: none; } 100% { transform: translate(0, -2px); } }
-@keyframes gather-right { 0%, 15% { transform: translate(34px, 4px) rotate(7deg); } 45%, 88% { transform: translate(5px, 5px); } 100% { transform: translate(34px, 4px) rotate(7deg); } }
-@keyframes part-left { 0%, 15% { transform: translate(-5px, -5px); } 45%, 88% { transform: translate(-52px, 0); } 100% { transform: translate(-5px, -5px); } }
-@keyframes part-right { 0%, 15% { transform: translate(5px, 5px); } 45%, 88% { transform: translate(52px, 0); } 100% { transform: translate(5px, 5px); } }
-.pic-one > :nth-child(1) { transform: translate(-5px, -5px); animation: gather-left 3.6s ease-in-out infinite; }
-.pic-one > :nth-child(2) { animation: gather-mid 3.6s ease-in-out infinite; }
-.pic-one > :nth-child(3) { transform: translate(5px, 5px); animation: gather-right 3.6s ease-in-out infinite; }
-.pic-many > :nth-child(1) { transform: translate(-52px, 0); animation: part-left 3.6s ease-in-out infinite; }
-.pic-many > :nth-child(3) { transform: translate(52px, 0); animation: part-right 3.6s ease-in-out infinite; }
-
 /* "Redact all": the bar crosses one page after another. */
 @keyframes sweep-page { 0%, 12% { clip-path: inset(0 100% 0 0); } 28%, 86% { clip-path: inset(0); } 100% { clip-path: inset(0 0 0 100%); } }
 .sweep-page { animation: sweep-page 3.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 260ms); }
@@ -380,5 +367,5 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
 .glow { animation: glow 1.4s ease-out 3; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet-in, .slide-up, .shake, .come-into-focus, .pic-one > *, .pic-many > *, .sweep-page, .glow { animation: none !important; }
+  .sheet-in, .slide-up, .shake, .come-into-focus, .sweep-page, .glow { animation: none !important; }
 }

@@ -25,6 +25,9 @@ const PATHS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   file: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4ZM14 3v4h4',
+  plus: 'M12 5v14M5 12h14',
+  /** A page with a plus outside it: open more files here. */
+  addFile: 'M12 21H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h7l5 5v4M13 3v5h5M18 15v6M15 18h6',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   shieldCheck: 'M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6l-7-3ZM9 12l2 2 4-4',
   cross: 'M17 7 7 17M7 7l10 10',
