@@ -68,6 +68,11 @@ explains it. Everything here is over in about half a second.
 | Review on a phone | The next card slides in | That one is done; this is a different one |
 | Side panels, phone sheets | Slide from the edge their button is on | Where it came from, and where it goes |
 
+**Hints play once.** Anything that teaches (the drag hint, the Select prompt, the Saved Layouts note and light, the
+page tag showing itself, the start page's two drawings) shows once in a visit and is marked as seen when it starts, in
+`src/ui/hintsSeen.ts`. It is kept in memory only, since nothing is stored, so a reload starts afresh. A new hint
+goes in that list. Motion that answers something the person just did is not a hint, and plays each time.
+
 Left still on purpose: zoom, moving a box with the arrow keys, box counts and moving between files. People do these
 over and over, and motion there would only slow them down. Coming back to a file doesn't replay its boxes either: that
 would look like new work.

@@ -4,6 +4,7 @@
  * 100 is one gesture away. Then it fades, and leaves the page clear.
  */
 import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
+import { hintSeen, markHintSeen } from '../hintsSeen';
 
 interface Props {
   scroller: RefObject<HTMLDivElement | null>;
@@ -26,15 +27,16 @@ export function PageTag({ scroller, current, total, endRoom, onGo }: Props) {
   const fade = useRef<number | undefined>(undefined);
 
   // Straight to the element: a state change on every scroll would re-draw the editor.
-  const show = useRef(() => {});
+  const show = useRef<(quietly?: boolean) => void>(() => {});
   useEffect(() => {
-    show.current = () => {
+    show.current = (quietly) => {
       const el = scroller.current;
       const t = tag.current;
       if (!el || !t) return;
       const room = el.scrollHeight - el.clientHeight;
       const track = Math.max(0, el.clientHeight - TOP - bottom - HEIGHT);
       t.style.transform = `translateY(${TOP + (room > 0 ? track * Math.min(1, Math.max(0, el.scrollTop / room)) : 0)}px)`;
+      if (quietly) return;
       t.dataset.on = '';
       window.clearTimeout(fade.current);
       const away = () => {
@@ -51,8 +53,9 @@ export function PageTag({ scroller, current, total, endRoom, onGo }: Props) {
     if (!el) return;
     const onScroll = () => show.current();
     el.addEventListener('scroll', onScroll, { passive: true });
-    // Once when the file opens, so people have seen it before they need it.
-    onScroll();
+    // Once when the first file opens, so people have seen it before they need it.
+    show.current(hintSeen('page-tag'));
+    markHintSeen('page-tag');
     return () => {
       el.removeEventListener('scroll', onScroll);
       window.clearTimeout(fade.current);

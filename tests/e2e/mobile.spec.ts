@@ -26,6 +26,30 @@ test('on a phone, pages fit the screen width and navigation works', async ({ pag
   await expect(tag).toHaveCSS('pointer-events', 'none');
 });
 
+test('on a phone, the drag hint and the page tag show themselves once, not on every file', async ({ page }) => {
+  const names = ['02-multi-page.pdf', '12-large-100-pages.pdf'];
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles(names.map(fixturePath));
+  await expectPageRendered(page, 1);
+  const tag = page.getByTestId('page-tag');
+  const hint = page.getByTestId('draw-hint');
+  await expect(tag).toHaveCSS('opacity', '1');
+  await expect(hint).toContainText('Drag sideways across anything to cover it');
+  await expect(hint).toHaveCount(0, { timeout: 12_000 });
+  await expect(tag).toHaveCSS('opacity', '0');
+
+  await page.getByTestId('file-tab').nth(1).tap();
+  await expect(tag).toHaveText(/^1\s*\/\s*100$/);
+  for (let i = 0; i < 8; i++) {
+    expect(await tag.getAttribute('data-on')).toBeNull();
+    await expect(hint).toHaveCount(0);
+    await page.waitForTimeout(100);
+  }
+  // It still says where you are as soon as the pages move.
+  await page.getByTestId('page-scroller').evaluate((e) => e.scrollBy(0, 40));
+  await expect(tag).toHaveCSS('opacity', '1');
+});
+
 test('on a phone, the page tag is dragged to jump through a long file, and works from the keyboard', async ({ page }) => {
   await openFixture(page, '12-large-100-pages.pdf');
   await expectPageRendered(page, 1);

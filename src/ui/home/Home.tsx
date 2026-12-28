@@ -1,10 +1,11 @@
-import { Fragment, useRef, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, contactHref } from '../../brand';
 import { MAX_FILES } from '../../lib/limits';
 import { LogoChip } from '../brand/Wordmark';
 import { CookieNote } from './CookieNote';
 import { FAQS } from './faqs';
 import { PaperClip, Sheet, Stamp, Sticky, Tag } from './caseKit';
+import { hintSeen, markHintSeen, type Hint } from '../hintsSeen';
 import { useSeen } from './useSeen';
 import {
   FakeBoxDrawing,
@@ -129,7 +130,9 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
             </p>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-7 sm:gap-5">
               <Compare verdict="bad" title="Most tools" line="The box sits on top. Lift it, and it's all still there.">
-                <FakeBoxDrawing className="anim-lift mx-auto h-28 sm:h-44" />
+                <PlayOnce hint="home-lift" className="anim-lift">
+                  <FakeBoxDrawing className="mx-auto h-28 sm:h-44" />
+                </PlayOnce>
               </Compare>
               <Compare verdict="good" title={BRAND.name} line="The black is burned into the page. Nothing is left under it.">
                 <RealBoxDrawing className="mx-auto h-28 sm:h-44" />
@@ -143,7 +146,12 @@ export function Home({ onFile, onSample, sampleError, onInfo }: Props) {
               <Step n={1} title="Open your file" art={<StepOpenDrawing className="h-24 sm:h-28" />}>
                 It opens right here, in this browser tab.
               </Step>
-              <Step n={2} title="Tap what to hide" art={<StepTapDrawing className="anim-tap h-24 sm:h-28" />}>
+              <Step n={2} title="Tap what to hide" art={
+                  <PlayOnce hint="home-tap" className="anim-tap">
+                    <StepTapDrawing className="h-24 sm:h-28" />
+                  </PlayOnce>
+                }
+              >
                 We highlight personal details in yellow. One tap turns them black.
               </Step>
               <Step n={3} title="Save the clean copy" art={<StepDoneDrawing className="h-24 sm:h-28" />}>
@@ -385,6 +393,20 @@ function Flow({ label, tone, caption, children }: { label: string; tone: 'good' 
       <div className="mt-1">{children}</div>
       <figcaption className="text-[15px] leading-snug text-case-ink-2">{caption}</figcaption>
     </figure>
+  );
+}
+
+/** A drawing that moves the first time it is on screen, then rests on its last picture. */
+function PlayOnce({ hint, className, children }: { hint: Hint; className: string; children: ReactNode }) {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  const [fresh] = useState(() => !hintSeen(hint));
+  useEffect(() => {
+    if (seen) markHintSeen(hint);
+  }, [seen, hint]);
+  return (
+    <div ref={ref} className={`${className} ${seen && fresh ? 'play' : ''}`}>
+      {children}
+    </div>
   );
 }
 

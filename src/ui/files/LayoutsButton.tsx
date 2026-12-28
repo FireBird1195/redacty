@@ -6,6 +6,7 @@ import { LONGEST_NAME } from '../../layouts/store';
 import type { Layout } from '../../layouts/types';
 import { Icon } from '../Icon';
 import { Backdrop } from '../components/Backdrop';
+import { hintSeen, markHintSeen, type Hint } from '../hintsSeen';
 import { btn, link } from '../kit';
 
 interface Props {
@@ -30,6 +31,14 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
   const isNew = layoutReady && savedLayouts.length === 0;
   const hint = picked ? `Using "${picked.name}"` : fits ? `"${fits.name}" fits this file` : 'Saved Layouts';
 
+  // It lights up once for each thing it has to say, not again on every file.
+  const news: Hint | null = isNew ? 'layouts-new' : fits ? 'layouts-fit' : null;
+  useEffect(() => {
+    if (!news || hintSeen(news)) return;
+    markHintSeen(news);
+    button.current?.classList.add('glow');
+  }, [news]);
+
   // Phones: the tools scroll sideways, so bring this one into view when the note opens.
   useEffect(() => {
     if (view === 'note') button.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -47,7 +56,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
         onClick={() => onView(view === 'closed' ? (isNew ? 'note' : 'list') : 'closed')}
         className={[
           'relative flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 ed:h-9 ed:min-w-9 ed:flex-row ed:gap-1.5',
-          isNew || fits ? 'bg-gold text-case-ink glow' : picked ? 'bg-ink text-paper' : 'text-ink hover:bg-shade',
+          news ? 'bg-gold text-case-ink' : picked ? 'bg-ink text-paper' : 'text-ink hover:bg-shade',
         ].join(' ')}
       >
         <Icon name="layouts" className="size-5" />
