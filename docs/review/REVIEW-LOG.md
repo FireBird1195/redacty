@@ -397,6 +397,31 @@ Checked on: Chrome (desktop, mid and low-end phone profiles), Safari's engine (W
 
 New browser tests (`tests/e2e/reader.spec.ts`): the page is cross-origin isolated; a browser without vector instructions gets Tesseract and still finds the name and date; a failed download falls back to Tesseract; the download bar shows megabytes; closing a file mid-read then opening another shows only the new file's finds; a page of marks adds nothing; reading images stores nothing (no IndexedDB, Cache Storage or local storage), sends nothing (only GETs to the site), and marks nothing by itself. Unit tests for the pause during export.
 
+## Hindi names and text (27 Dec 2026)
+
+Asked for: names and text in Hindi and English found reliably. An Aadhaar card kept its Hindi name and enrolment number after "Redact all".
+
+- Why it was missed: the image reader knows only Latin letters, so a Hindi word came out as nonsense, and no rule looked for Hindi names.
+- Reading Hindi (`src/ocr/doctr/`): PaddleOCR's PP-OCRv5 Devanagari word reader (Apache-2.0) runs beside docTR in the same worker. It re-reads only the words docTR was unsure of (below 0.6: 95% of Hindi words, 1% of English ones), then the rest of any Hindi line. Its numbers are stored in half precision: 4.0 MB instead of 7.9. It is fetched early on computers, and on phones only when a page seems to have Hindi. If it can't download, everything else on the page is still listed, and the panel says which pages' Hindi was not read, with "Try again".
+- Compared with Tesseract's Hindi data on made-up documents, names read exactly: 75 of 90 against 87 on clean pages, 47 of 60 against 46 on bad photos. PaddleOCR was chosen: it is as good on photos, keeps docTR's word boxes, and needs no second engine.
+- Finding Hindi names (`src/detect/hindiNames.ts`): labels ("आवेदक का नाम"), titles ("श्री") and a 64 KB model over each word's letters and the two words either side. Trained on Naamapadam (AI4Bharat, CC0-1.0), nothing from users. On its human-checked part: 94% of names alone on a line pass, 0.6% of other short phrases do. Rare names kept out of training: 81%.
+- Also new: Hindi addresses, birth dates, account and phone labels, Hindi digits, Aadhaar enrolment numbers, and Aadhaar numbers next to their label when one digit was misread.
+- The same name in the other script (`crossScript.ts`), by its consonants: "त्रिलोक सिंह" finds "Trilok Singh".
+- Later mentions (`nameMentions.ts`): once "Eleanor Whitcombe" or "Ms Whitcombe" is found, so are "Eleanor's", "E. Whitcombe" and "Whitcombe, E.", on every page of the file.
+- Hindi PDFs often store the wrong letters or none, so a page with Hindi, unexplained letters or an old Hindi font (Kruti Dev) is read from its text and also as a picture.
+- English and European: a clear first name with an unlisted surname, a person and a company joined by "and", "Bank HDFC Bank", UK addresses broken over two lines, and Spanish, French, German, Italian and Portuguese labels.
+
+Private details fully covered on 180 made-up images with names not used while building it (letters, cards, forms and certificates; clean, low resolution, phone photo, photocopy):
+
+| | All details | Hindi names | English names | Hindi addresses | Birth dates | Stray suggestions |
+|---|---|---|---|---|---|---|
+| Before | 61% | 11% | 87% | 19% | 67% | 12 of 605 |
+| Now | 99% | 99% | 100% | 100% | 100% | 0 of 965 |
+
+Scorecard: names 83% to 93%, all details 95.2% to 98.0%, precision 100%. Checked for false alarms on 6.7 million characters of package documentation: the new unlisted-surname rule flagged one thing that wasn't a person ("Claude Desktop").
+
+Limits: the images are drawn by a computer, so real photos will do somewhat worse. Handwriting, other Indian scripts, and browsers too old for the main reader are not covered.
+
 ## Eleven people try Redacty (27 Dec 2026)
 
 Asked for: "make up multiple personas who will use this website and make each persona test this product to ensure, ease of use, covering most scenarios that are doable".

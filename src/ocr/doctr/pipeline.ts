@@ -8,12 +8,16 @@
  *   by pixel, how likely each spot is to be part of a word;
  * - a word reader (CRNN with a MobileNetV3-Small backbone) that turns a small
  *   picture of one word into letters.
+ * A third network, PaddleOCR's Hindi word reader (Apache-2.0), reads the words
+ * the second one can't: see "Reading Hindi words" below.
  *
  * This file mirrors OnnxTR's own pre- and post-processing (resize, padding,
  * normalisation, box finding, wide-word splitting and merging, CTC decoding)
  * so the models see exactly what they were trained on. It has no browser or
  * Node dependencies, so the same code runs in the app's worker and in tests.
  */
+
+import { HINDI_VOCAB } from './hindiVocab';
 
 export interface RgbaImage {
   data: Uint8ClampedArray | Uint8Array;
@@ -106,6 +110,8 @@ function resizeInto(
   py: number,
   mean: number[],
   std: number[],
+  /** Blue first, as PaddleOCR's networks expect. */
+  bgr = false,
 ) {
   const { data, width } = img;
   const tx = taps(img.width, outW, sx, sw);
@@ -157,6 +163,7 @@ function resizeInto(
         b += tmp[t + 1] * w;
         c += tmp[t + 2] * w;
       }
+      if (bgr) [a, c] = [c, a];
       const o = base + (py + j) * planeW + px + i;
       out[o] = Math.round(a) * k0 - m0;
       out[o + plane] = Math.round(b) * k1 - m1;
@@ -414,6 +421,81 @@ export function recInput(img: RgbaImage, crops: WordCrop[]): Float32Array {
     resizeInto(img, c.x0, c.y0, w, h, tw, th, out, base, REC_W, REC_H, 0, 0, REC_MEAN, REC_STD);
   });
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Reading Hindi words
+// ---------------------------------------------------------------------------
+
+/**
+ * The word reader above only knows Latin letters. Shown a Hindi word it still
+ * answers, with nonsense it is not sure about ("RTSHT", 15%). That is the sign
+ * to try the Hindi reader: on our test cards 95 in 100 Hindi words read below
+ * this confidence, and 1 in 100 English ones.
+ */
+export const HINDI_SUSPECT = 0.6;
+/** On a page already known to hold Hindi, anything less sure than this is tried too. */
+export const HINDI_LIKELY = 0.92;
+/** On a line already known to hold Hindi, anything less sure than this is tried too. */
+export const HINDI_NEIGHBOUR = 0.99;
+/** A Hindi reading less sure than this is not used. */
+const HINDI_MIN_CONFIDENCE = 0.6;
+
+const HINDI_H = 48;
+const HINDI_MIN_W = 320;
+/** Longest strip the Hindi reader is given; a longer one is squeezed to fit. */
+const HINDI_MAX_W = 1600;
+const HALF = [0.5, 0.5, 0.5];
+
+/** The Hindi reader's input for a batch of words: each 48 high, side by side in one width, padded with grey. */
+export function hindiInput(img: RgbaImage, boxes: PixelBox[]): { data: Float32Array; width: number } {
+  const crops = boxes.map((b) => {
+    // The finder leaves a little room above and below; the reader does best without it.
+    const trim = 0.05 * (b.y1 - b.y0);
+    const x0 = Math.max(0, Math.round(b.x0));
+    const y0 = Math.max(0, Math.round(b.y0 + trim));
+    const x1 = Math.min(img.width, Math.round(b.x1) + 1);
+    const y1 = Math.min(img.height, Math.round(b.y1 - trim) + 1);
+    const w = Math.max(1, x1 - x0);
+    const h = Math.max(1, y1 - y0);
+    return { x0: Math.min(x0, img.width - 1), y0: Math.min(y0, img.height - 1), w, h, tw: Math.min(HINDI_MAX_W, Math.max(8, Math.round((HINDI_H * w) / h))) };
+  });
+  const width = Math.max(HINDI_MIN_W, ...crops.map((c) => Math.ceil(c.tw / 8) * 8));
+  const plane = HINDI_H * width;
+  const data = new Float32Array(crops.length * 3 * plane);
+  crops.forEach((c, n) => resizeInto(img, c.x0, c.y0, c.w, c.h, c.tw, HINDI_H, data, n * 3 * plane, width, HINDI_H, 0, 0, HALF, HALF, true));
+  return { data, width };
+}
+
+/** Best-path CTC decoding of the Hindi reader's output, which is already in probabilities; class 0 is the blank. */
+export function hindiDecode(probs: Float32Array, n: number, steps: number, classes: number): { text: string; confidence: number }[] {
+  const out: { text: string; confidence: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    let text = '';
+    let sum = 0;
+    let count = 0;
+    let prev = 0;
+    for (let t = 0; t < steps; t++) {
+      const base = (i * steps + t) * classes;
+      let best = 0;
+      for (let c = 1; c < classes; c++) if (probs[base + c] > probs[base + best]) best = c;
+      if (best !== 0 && best !== prev) {
+        text += HINDI_VOCAB[best] ?? '';
+        sum += probs[base + best];
+        count++;
+      }
+      prev = best;
+    }
+    out.push({ text, confidence: count ? sum / count : 0 });
+  }
+  return out;
+}
+
+/** Whether a reading by the Hindi reader is really Hindi, and sure enough to use. */
+export function isHindiReading(r: { text: string; confidence: number }): boolean {
+  const hindi = (r.text.match(/[\u0900-\u097f]/g) ?? []).length;
+  const latin = (r.text.match(/[A-Za-z]/g) ?? []).length;
+  return hindi > 0 && hindi > latin && r.confidence >= HINDI_MIN_CONFIDENCE;
 }
 
 /** Best-path CTC decoding; a word's confidence is its least sure letter. */

@@ -67,6 +67,11 @@ export interface ScanResult {
   imageRegions: NormalizedRect[][];
   /** Per page and image: true when page text is written over the image (a background, not a photo). */
   textOverImage?: boolean[][];
+  /**
+   * Per page: true when its text can't be trusted on its own (Hindi, or letters
+   * the PDF doesn't explain), so the page is also read as a picture.
+   */
+  alsoReadAsPicture?: boolean[];
   /** The words on the first pages, for finding the same spots as in other files. */
   words?: SelectableWord[][];
 }

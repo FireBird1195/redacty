@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/firebird1195/redacty/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/firebird1195/redacty/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="349 unit, 167 browser and 60 phone tests" src="https://img.shields.io/badge/tests-349%20unit%20%2B%20167%20browser%20%2B%2060%20phone-1f6b66">
+  <img alt="455 unit, 176 browser and 60 phone tests" src="https://img.shields.io/badge/tests-455%20unit%20%2B%20176%20browser%20%2B%2060%20phone-1f6b66">
   <img alt="Uploads: zero" src="https://img.shields.io/badge/uploads-zero-1f6b66">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
@@ -150,8 +150,13 @@ The interesting problems, and how they were solved. Each links to the code.
   to end. A [hostile fixture](tests/e2e/security.spec.ts) plants seven kinds of hidden text (white, invisible,
   off-page, tiny, under a box, orphaned, in metadata) and checks none survives, using a second PDF engine (poppler).
 - **Measured detection.** A [scorecard](tests/unit/scorecard.test.ts) runs the detector over a synthetic corpus of
-  Indian documents with planted details and decoys. Current baseline: 94% recall, 100% precision. CI fails if it
+  Indian documents with planted details and decoys. Current baseline: 98% recall, 100% precision. CI fails if it
   gets worse.
+- **Hindi, on the device.** A [third small network](src/ocr/doctr/pipeline.ts) re-reads the words the main image reader
+  can't make out, and a [64 KB model](src/detect/hindiNames.ts) finds names in Hindi. It is
+  [trained on Naamapadam](scripts/name-model/train_hindi.py), a public-domain set of news sentences, never on anyone's
+  files. A name found in one script is [looked for in the other](src/detect/crossScript.ts), so "त्रिलोक सिंह" also finds
+  "Trilok Singh".
 - **Same spots, next file.** [Saved Layouts](src/layouts/learn.ts) ties each box to the words beside it, so it finds the
   field even when rows shift or a name is longer. No training, nothing uploaded. On 20 made-up payslips in three layouts,
   hiding one of each covered [every private detail in the rest](tests/unit/layoutScorecard.test.ts).
@@ -168,7 +173,7 @@ New to the code? Start with the [code tour](docs/code-tour.md).
 | --- | --- |
 | App | React 19, TypeScript (strict), Vite, Tailwind CSS 4 |
 | PDF | PDF.js (read and render), pdf-lib (write), docx-preview (Word) |
-| Detection | Hand-written rules and checksums, docTR networks on ONNX Runtime Web (OCR, Tesseract.js as fallback), zxing-wasm (QR and barcodes), a small custom name model |
+| Detection | Hand-written rules and checksums, docTR networks and a PaddleOCR Hindi reader on ONNX Runtime Web (OCR, Tesseract.js as fallback), zxing-wasm (QR and barcodes), two small custom name models |
 | Testing | Vitest + jsdom, Playwright, axe-core (accessibility), poppler (independent PDF check) |
 | Delivery | GitHub Actions CI, Cloudflare Workers (static files only) |
 
@@ -178,7 +183,7 @@ New to the code? Start with the [code tour](docs/code-tour.md).
 src/
   pdf/        open, validate and render files; Word and photo conversion
   detect/     rules, checksums, name model, address and PIN data, OCR and barcode scans
-  ocr/        image reader (docTR in a worker, Tesseract fallback), deskewing tilted scans
+  ocr/        image reader (docTR and a Hindi reader in a worker, Tesseract fallback), deskewing tilted scans
   geometry/   every coordinate conversion, in one place
   batch/      many files at once: background reading, redact all, download all
   layouts/    Saved Layouts: learn where boxes go, find the same spots again
@@ -189,7 +194,7 @@ tests/
   unit/       Vitest: rules, checksums, geometry, export, reducers, scorecard
   e2e/        Playwright: privacy, security, editing, mobile, accessibility
   phones/     the phone journey in Safari's, Chrome's and Firefox's engines
-  fixtures/   30 synthetic documents, all fake data
+  fixtures/   32 synthetic documents, all fake data
 scripts/      asset copying, fixture generators, name-model training, the pictures on this page
 docs/         architecture, spec, reports, review history, screenshots
 ```
@@ -208,9 +213,9 @@ npm run dev      # open the URL it prints
 ## Tests
 
 ```bash
-npm test                          # 349 unit and integration tests (Vitest)
+npm test                          # 455 unit and integration tests (Vitest)
 npx playwright install chromium   # once
-npm run test:e2e                  # builds, then runs 167 browser tests (Playwright)
+npm run test:e2e                  # builds, then runs 176 browser tests (Playwright)
 npm run test:phones               # 60 phone runs in Safari's, Chrome's and Firefox's engines
 npm run score                     # detection scorecard
 ```
@@ -227,9 +232,10 @@ security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
 
 - Suggestions come from patterns. They miss things (unusual names, handwriting) and sometimes flag harmless things.
   Review every page.
-- OCR misreads blurry text and small print, and reads only Latin letters and digits (not Hindi or other scripts).
+- OCR misreads blurry text and small print. It reads Latin letters, digits and Hindi, not other scripts. Browsers too
+  old for the main reader (iOS 16.3 and older) get one without Hindi.
   The app tells you when it read a page from an image, so check those pages yourself.
-- The image reader is about 27 MB the first time it's needed (about 16 MB over the wire), served from this site. It
+- The image reader is about 27 MB the first time it's needed (about 16 MB over the wire), plus 4 MB for Hindi, served from this site. It
   reads a scanned page in about 1 to 3 seconds on a computer, longer on a phone.
 - The exported file has no selectable text. That's the point, but it's also a trade-off. Files are usually larger
   than the original.

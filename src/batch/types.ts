@@ -33,7 +33,7 @@ export type OcrState =
       foundSoFar?: number;
     }
   | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; offline?: boolean; deep?: boolean };
+  | { status: 'error'; message: string; offline?: boolean; deep?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: readonly number[] };
 
 /** What the automatic checks know about one file so far. */
 export interface Reading {
@@ -45,6 +45,8 @@ export interface Reading {
   ocrWords: Readonly<Record<number, SelectableWord[]>>;
   /** Pages with writing the image reader couldn't make out (handwriting, a language it doesn't know, a blurry scan). */
   unread: readonly number[];
+  /** Pages read from a picture without their Hindi, because that part of the reader didn't download. Read again on "Try again". */
+  withoutHindi: readonly number[];
   /** Every automatic check has had its turn (even if one of them failed). */
   finished: boolean;
 }

@@ -1,8 +1,8 @@
 import { extractPageText } from '../pdf/text';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import type { DetectionCandidate, PageTextStatus, ScanResult } from '../types/detection';
-import { detectOnPage } from './match';
-import { looksLikeNoText } from './normalize';
+import { knownNames, mentionsOnPage, newMentions, readPage } from './match';
+import { looksLikeNoText, needsPictureReading } from './normalize';
 import { findImageRegions } from '../pdf/images';
 import type { NormalizedRect } from '../types/redaction';
 import { pdfRectToNormalized } from '../geometry/coords';
@@ -22,7 +22,9 @@ export async function scanDocument(
   const pageText: PageTextStatus[] = [];
   const imageRegions: NormalizedRect[][] = [];
   const textOverImage: boolean[][] = [];
+  const alsoReadAsPicture: boolean[] = [];
   const words: SelectableWord[][] = [];
+  const read: { page: number; text: string; taken: [number, number][] }[] = [];
   for (let i = 0; i < doc.numPages; i++) {
     if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
     let text: { runs: TextRun[]; view: [number, number, number, number] } | null = null;
@@ -31,11 +33,14 @@ export async function scanDocument(
       if (looksLikeNoText(text.runs)) pageText.push('no-text');
       else {
         pageText.push('has-text');
-        candidates.push(...detectOnPage(text.runs, text.view, i));
+        const found = readPage(text.runs, text.view, i);
+        candidates.push(...found.candidates);
+        read.push({ page: i, text: found.text, taken: found.taken });
       }
     } catch {
       pageText.push('error');
     }
+    alsoReadAsPicture.push(pageText[i] === 'has-text' && text !== null && needsPictureReading(text.runs));
     if (i < LAYOUT_PAGES) words.push(text ? pageWords(text.runs, text.view) : []);
     let regions: NormalizedRect[] = [];
     try {
@@ -48,7 +53,24 @@ export async function scanDocument(
     options.onProgress?.(i + 1, doc.numPages);
     if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
   }
-  return { candidates, pageText, imageRegions, textOverImage, words };
+  // People named on one page are looked for on all the others. Only pages that
+  // mention them are opened again, to work out where the words are.
+  const names = knownNames(candidates);
+  let more = false;
+  for (const { page, text, taken } of names.length > 0 && read.length > 1 ? read : []) {
+    const mentions = newMentions(text, names, taken);
+    if (mentions.length === 0) continue;
+    try {
+      const again = await extractPageText(doc, page);
+      candidates.push(...mentionsOnPage(mentions, again.runs, again.view, page));
+      more = true;
+    } catch {
+      // The page was read once; what was found then stays.
+    }
+    if (options.signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError');
+  }
+  if (more) candidates.sort((a, b) => a.page - b.page);
+  return { candidates, pageText, imageRegions, textOverImage, alsoReadAsPicture, words };
 }
 
 /**
@@ -70,7 +92,7 @@ export function hasTextOver(region: NormalizedRect, runs: TextRun[], view: [numb
 }
 
 /** Human-readable list like "1, 3 and 5". */
-export function listPages(pages: number[]): string {
+export function listPages(pages: readonly number[]): string {
   const n = pages.map((p) => String(p + 1));
   return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 }

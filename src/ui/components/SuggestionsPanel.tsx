@@ -280,7 +280,7 @@ export function SuggestionsPanel(props: Props) {
 }
 
 function Notices({
-  unread,
+  unread: allUnread,
   scan,
   barcodes,
   candidates,
@@ -294,10 +294,13 @@ function Notices({
   ocr: OcrState;
   onRunOcr: () => void;
 }) {
-  const { pageText, imageRegions, textOverImage } = scan.result;
+  const { pageText, imageRegions, textOverImage, alsoReadAsPicture } = scan.result;
   const scanned = pageText.flatMap((s, i) => (s === 'has-text' ? [] : [i]));
-  const mixed = pageText.flatMap((s, i) => (s === 'has-text' && imagesToRead(imageRegions, textOverImage, i).length ? [i] : []));
-  const needsOcr = scanned.length > 0 || mixed.length > 0;
+  const mixed = pageText.flatMap((s, i) => (s === 'has-text' && !alsoReadAsPicture?.[i] && imagesToRead(imageRegions, textOverImage, i).length ? [i] : []));
+  const pictured = pageText.flatMap((s, i) => (s === 'has-text' && alsoReadAsPicture?.[i] ? [i] : []));
+  const needsOcr = scanned.length > 0 || mixed.length > 0 || pictured.length > 0;
+  // Pages that only lack their Hindi have a message of their own, with "Try again".
+  const unread = allUnread.filter((p) => !(ocr.status === 'error' && ocr.hindiPages?.includes(p)));
   const textPages = pageText.length - scanned.length;
   return (
     <>
@@ -306,6 +309,12 @@ function Notices({
           {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'} (a
           picture of a page), so we read {scanned.length === 1 ? 'it' : 'them'} with the image reader. That can miss things.
           Please look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
+        </p>
+      )}
+      {pictured.length > 0 && ocr.status !== 'done' && (
+        <p className={notice.info} data-testid="picture-warning">
+          The text stored for {pictured.length === 1 ? 'page' : 'pages'} {listPages(pictured)} may not match what you see (common
+          with Hindi), so we also read {pictured.length === 1 ? 'it' : 'them'} with the image reader.
         </p>
       )}
       {unread.length > 0 && (
@@ -407,9 +416,11 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
     return (
       <div className={notice.error}>
         <p role="alert">
-          {ocr.offline
-            ? "The image reader couldn't download. It comes from this site the first time it's needed, and you seem to be offline. Reconnect, then tap Try again."
-            : `Reading images failed: ${ocr.message}`}
+          {ocr.hindiPages
+            ? `The Hindi part of the image reader couldn't download, so Hindi on ${ocr.hindiPages.length === 1 ? 'page' : 'pages'} ${listPages(ocr.hindiPages)} was not read. Everything else was. Check your connection, then tap Try again.`
+            : ocr.offline
+              ? "The image reader couldn't download. It comes from this site the first time it's needed, and you seem to be offline. Reconnect, then tap Try again."
+              : `Reading images failed: ${ocr.message}`}
         </p>
         <button type="button" onClick={onRun} className={`${btn.secondary} ${btn.small} mt-2`}>
           Try again

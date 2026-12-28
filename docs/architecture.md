@@ -50,7 +50,7 @@ sequenceDiagram
 | `src/pdf` | Open (validation, passwords, limits), render, extract text, find image areas |
 | `src/geometry` | Coordinate conversions between screen, stored, PDF points and export pixels; move/resize maths |
 | `src/detect` | Text normalisation, rules, checksums, matching to boxes, OCR and barcode scanning, image suggestions |
-| `src/ocr` | Image reader: docTR networks on ONNX Runtime Web in a worker (Tesseract worker as fallback), self-hosted, loaded lazily |
+| `src/ocr` | Image reader: docTR networks and a Hindi word reader on ONNX Runtime Web in a worker (Tesseract worker as fallback), self-hosted, loaded lazily |
 | `src/export` | Burn boxes, build output, verify output, safe file name |
 | `src/batch` | The set of open files: background reading, "Redact all files" and its undo, downloading them all |
 | `src/layouts` | Saved Layouts: learning where boxes go, finding the same spots in another file, storing them |

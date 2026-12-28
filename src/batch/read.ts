@@ -8,7 +8,7 @@ import { findBarcodesOnPage } from '../detect/barcodes';
 import { withoutDuplicates } from '../detect/dedupe';
 import { ocrDetect, type OcrTarget } from '../detect/ocrScan';
 import { scanDocument } from '../detect/scan';
-import { prepareReader } from '../ocr/ocr';
+import { prepareReader, takeHindiMissing } from '../ocr/ocr';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { backgroundTurn } from '../state/backgroundGate';
 import { scanEveryPage } from '../state/barcodeScan';
@@ -32,6 +32,7 @@ export const NOT_READ: Reading = {
   ocrCandidates: [],
   ocrWords: {},
   unread: [],
+  withoutHindi: [],
   finished: false,
 };
 
@@ -61,6 +62,9 @@ async function readCodes({ proxy, pages, get, set, signal }: ReadContext): Promi
   if (result) set({ barcodes: result });
 }
 
+/** The list of pages with this one added or taken out, in order. */
+const mark = (pages: readonly number[], page: number, on: boolean) => [...pages.filter((p) => p !== page), ...(on ? [page] : [])].sort((a, b) => a - b);
+
 /**
  * Reads text inside images: pages that are scans, and pictures on text pages.
  * `deep` is the "Missed something?" pass: every page, read as a picture, in
@@ -73,9 +77,10 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
   const all = pages();
   const targets: OcrTarget[] = [];
   let areas = 0;
-  reading.scan.result.pageText.forEach((status, i) => {
+  const { pageText, alsoReadAsPicture } = reading.scan.result;
+  pageText.forEach((status, i) => {
     // Pages as turned by the person, so turning a sideways scan upright helps the reader.
-    if (deep || status !== 'has-text') {
+    if (deep || status !== 'has-text' || alsoReadAsPicture?.[i]) {
       targets.push({ page: all[i] });
       areas++;
     } else {
@@ -85,8 +90,8 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
     }
   });
   if (targets.length === 0) return;
-  // Put aside halfway earlier: only the pages still to go.
-  const left = deep ? targets : targets.filter((t) => !(t.page.index in reading.ocrWords));
+  // Put aside halfway earlier: only the pages still to go, and those whose Hindi is still to be read.
+  const left = deep ? targets : targets.filter((t) => !(t.page.index in reading.ocrWords) || reading.withoutHindi.includes(t.page.index));
   const total = left.length;
   let added = 0;
   try {
@@ -119,22 +124,31 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         show();
       },
       onPage: (found, page, words, unsure) => {
+        const missing = takeHindiMissing();
         if (signal.aborted) return;
         // Whole-image suggestions are left out of the comparison: the details
         // found inside an image are what replaces them.
         const now = get();
-        const fresh = withoutDuplicates(found, detected(now).filter((c) => c.category !== 'image'));
+        // A page read a second time can number its finds the same way; each keeps an id of its own.
+        const used = new Set(now.ocrCandidates.map((c) => c.id));
+        const fresh = withoutDuplicates(found, detected(now).filter((c) => c.category !== 'image')).map((c) => (used.has(c.id) ? { ...c, id: `${c.id}-again` } : c));
         added += fresh.length;
         set({
           ocrCandidates: fresh.length ? [...now.ocrCandidates, ...fresh] : now.ocrCandidates,
-          // A deeper pass reads the page again; the first reading's words are kept.
-          ocrWords: page in now.ocrWords ? now.ocrWords : { ...now.ocrWords, [page]: words },
-          unread: unsure ? [...new Set([...now.unread, page])].sort((a, b) => a - b) : now.unread.filter((p) => p !== page),
+          // A deeper pass reads the page again; the first reading's words are kept, unless that one had no Hindi.
+          ocrWords: page in now.ocrWords && !now.withoutHindi.includes(page) ? now.ocrWords : { ...now.ocrWords, [page]: words },
+          unread: mark(now.unread, page, unsure || missing),
+          withoutHindi: mark(now.withoutHindi, page, missing),
         });
         show();
       },
     });
     if (signal.aborted) return; // a newer pass took over; it reports its own result
+    if (get().withoutHindi.length > 0) {
+      // What was read stays. "Try again" reads these pages once more.
+      set({ ocr: { status: 'error', message: 'Hindi reader not downloaded', offline: !navigator.onLine, deep, hindiPages: get().withoutHindi } });
+      return;
+    }
     set({ ocr: { status: 'done', found: deep ? added : get().ocrCandidates.length, areas, deep } });
   } catch (err) {
     if (signal.aborted) return;

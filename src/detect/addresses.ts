@@ -50,6 +50,14 @@ const ADDRESS_LABEL =
   /^\s*(?:(?:residential|permanent|present|correspondence|current|mailing|billing|shipping|delivery|home|office|registered|communication)\s+)?(?:address|addr|ship to|bill to|deliver to|delivered to|residence|r\/o|पता)\b[^:\n]{0,20}:\s*/i;
 
 const MAX_LINES_ABOVE = 4;
+
+const HINDI = /[\u0904-\u0939]/;
+/**
+ * The English end of a line that starts in Hindi: on an Aadhaar card's back
+ * the address is printed twice, side by side, and the two columns are often
+ * read as one line.
+ */
+const ENGLISH_TAIL = /(?:^|[\s,])([A-Z][^\u0900-\u097f]{7,})$/;
 // Longer than this before the PIN code, the line is running text: only its
 // last clause is taken.
 const LONG_LINE = 110;
@@ -127,11 +135,26 @@ export function findAddresses(text: string): AddressHit[] {
     // Lines above, in the same column, while they read like an address.
     const labelled = ADDRESS_LABEL.exec(text.slice(segStart, pinStart));
     let lineAbove = lineStart;
+    let skipped = 0;
     for (let n = 0; n < MAX_LINES_ABOVE && !labelled && lineAbove > 0 && pinStart - start <= LONG_LINE; n++) {
       const end = lineAbove - 1;
       const s = text.lastIndexOf('\n', end - 1) + 1;
       const c = column(text, s, end, col);
       if (!c) break;
+      // The Hindi and English columns of one line, with a gap between them.
+      const lastTab = text.lastIndexOf('\t', end - 1);
+      if (HINDI.test(text.slice(c[0], c[1])) && lastTab >= c[1] && !HINDI.test(text.slice(lastTab, end))) [c[0], c[1]] = [lastTab + 1, end];
+      if (HINDI.test(text.slice(c[0], c[1]))) {
+        // The Hindi column: keep only the English part beside it, or step over the line.
+        const tail = ENGLISH_TAIL.exec(text.slice(c[0], c[1]));
+        if (!tail) {
+          if (++skipped > MAX_LINES_ABOVE || text.slice(c[0], c[1]).includes(':')) break;
+          lineAbove = s;
+          n--;
+          continue;
+        }
+        c[0] = c[1] - tail[1].length;
+      }
       const seg = text.slice(c[0], c[1]);
       const label = ADDRESS_LABEL.exec(seg);
       const body = label ? seg.slice(label[0].length) : seg;
@@ -154,7 +177,7 @@ export function findAddresses(text: string): AddressHit[] {
     // One range when the block is one piece of text; one per line when other
     // columns sit between its lines, so they aren't covered too.
     const between = text.slice(ranges[0][0], pinEnd);
-    if (!between.includes('\t')) hits.push({ start: ranges[0][0], end: pinEnd, place });
+    if (!between.includes('\t') && !skipped) hits.push({ start: ranges[0][0], end: pinEnd, place });
     else for (const [a, b] of ranges) if (text.slice(a, b).trim()) hits.push({ start: a, end: b, place });
   }
   return hits;

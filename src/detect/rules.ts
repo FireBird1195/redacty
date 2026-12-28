@@ -11,7 +11,10 @@
 import type { DetectionCategory, ValidationLevel } from '../types/detection';
 import { findAddresses } from './addresses';
 import { findCompanies, looksLikeCompany } from './companies';
-import { findGlobalNames } from './globalNames';
+import { EUROPEAN_ADDRESS, EUROPEAN_BIRTH_DATE, EUROPEAN_ID, EUROPEAN_NAME, EUROPEAN_PASSPORT } from './europeanLabels';
+import { findGlobalNames, findLikelyNames } from './globalNames';
+import { findHindiAddresses, HINDI_ACCOUNT_LABELS, HINDI_PHONE_LABELS, hindiLabelled } from './hindiDetails';
+import { findHindiNames } from './hindiNames';
 import { findIndianNames } from './indianNames';
 import { findIntlAddresses, findStreetAddresses } from './intlAddresses';
 import { GLOBAL_GIVEN, GLOBAL_SURNAMES } from './globalNameList';
@@ -90,7 +93,7 @@ const MONTH_NAMES = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|
 const MONTHS = `${MONTH_NAMES}|${MONTH_NAMES.toUpperCase()}`;
 const DATE = `\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})|\\d{1,2}(?:st|nd|rd|th)?(?: of)?[ /-](?:${MONTHS})\\.?,?[ /-]\\d{4}|(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4}|\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}`;
 // Spaces between the words are optional because OCR often merges them ("Dateof Birth").
-const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR|[A-Z][A-Za-z]{1,3})[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|BIRTH ?DATE|[Bb]irthday|BIRTHDAY|B'?day|[Bb]orn(?: on)?|BORN|जन्म ?(?:तिथि|की ?तारीख))`;
+const DOB_LABEL = `(?:D\\.? ?O\\.? ?B\\.?|(?:[Dd]ate|DATE|[Yy]ear|YEAR|[A-Z][A-Za-z]{1,3})[ .'’]?(?:of|OF)[ .'’]?(?:[Bb][il1]rth|BIRTH)|[Bb]irth ?[Dd]ate|BIRTH ?DATE|[Bb]irthday|BIRTHDAY|B'?day|[Bb]orn(?: on)?|BORN|जन्म ?(?:की ?)?(?:तिथि|तारीख|तारीख़|दिनांक|दिन))`;
 
 /** True if the day exists in that month and year (30 April, 29 February only in leap years). */
 function realDay(y: number, m: number, d: number): boolean {
@@ -126,7 +129,7 @@ export function plausibleDate(s: string): boolean {
 const NOT_NAME_WORDS = new Set(
   'name date birth father mother spouse signature permanent account number income tax department government india card address gender male female dob of the and'.split(' '),
 );
-const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|पिता का नाम|नाम|[SDWC]/[Oo]|[Nn]ominee|NOMINEE|[Hh]usband'?s [Nn]ame|(?:[Ss]ole|SOLE|[Ff]irst|FIRST|[Ss]econd|SECOND|[Jj]oint|JOINT|[Aa]ccount|ACCOUNT) (?:[Hh]older|HOLDER)`;
+const NAME_LABEL = `(?:(?:[Ff]ull|[Ee]mployee|[Cc]andidate|[Aa]pplicant|[Cc]ustomer|[Aa]ccount [Hh]older(?:'s)?|[Ff]ather'?s|[Mm]other'?s|[Ss]pouse|[Gg]uardian'?s) )?(?:[Nn]ame|NAME|[Nn][ae](?:m|rn)e)|(?<![\\u0900-\\u097f])(?:पिता का नाम|नाम)(?![\\u0900-\\u097f])|[SDWC]/[Oo]|[Nn]ominee|NOMINEE|[Hh]usband'?s [Nn]ame|(?:[Ss]ole|SOLE|[Ff]irst|FIRST|[Ss]econd|SECOND|[Jj]oint|JOINT|[Aa]ccount|ACCOUNT) (?:[Hh]older|HOLDER)`;
 // A word, or an initial like "A." — so a full stop ends the name instead of
 // pulling in the next sentence.
 // Letters with accents too: "Boström", "Tomé", "TOÑO".
@@ -683,6 +686,55 @@ export const RULES: Rule[] = [
     evidence: 'Common first name and surname',
   },
   {
+    category: 'name',
+    // A clear first name with a surname no list has: "Imran Dhobi".
+    pattern: /(?!)/g,
+    find: (text) => findLikelyNames(text),
+    validate: (m) => (looksLikeCompany(m) ? null : 'format-only'),
+    priority: 8.35,
+    evidence: 'Looks like a name',
+  },
+  // Spanish, French, German, Italian and Portuguese labels (europeanLabels.ts).
+  {
+    category: 'name',
+    pattern: EUROPEAN_NAME,
+    group: 1,
+    validate: (m) => (looksLikeCompany(m) ? null : 'format-only'),
+    priority: 8.015,
+  },
+  {
+    category: 'address',
+    pattern: EUROPEAN_ADDRESS,
+    group: 1,
+    validate: (m) => (/\d/.test(m) ? 'format-only' : null),
+    priority: 7.95,
+  },
+  {
+    category: 'passport',
+    pattern: EUROPEAN_PASSPORT,
+    group: 1,
+    validate: (m) => (hasDigits(m, 4) ? 'format-only' : null),
+    priority: 0.86,
+  },
+  {
+    category: 'national_id',
+    pattern: EUROPEAN_ID,
+    group: 1,
+    validate: (m) => (hasDigits(m, 5) ? 'format-only' : null),
+    priority: 0.87,
+  },
+  {
+    category: 'dob',
+    pattern: EUROPEAN_BIRTH_DATE,
+    find: (text) =>
+      [...text.matchAll(EUROPEAN_BIRTH_DATE)].map((m) => {
+        const [start, end] = (m.indices![1] ?? m.indices![2])!;
+        return { start, end };
+      }),
+    validate: () => 'format-only',
+    priority: 7,
+  },
+  {
     category: 'address',
     // A US or UK address with no label, found by its state and ZIP code or
     // its postcode (intlAddresses.ts).
@@ -912,6 +964,150 @@ export const RULES: Rule[] = [
     validate: (m) => (ocrAadhaar(m) ? 'format-and-checksum' : null),
     priority: 2.1,
     ocrOnly: true,
+  },
+  // ------------------------------------------------------------------
+  // Hindi (hindiNames.ts, hindiDetails.ts)
+  {
+    category: 'name',
+    // "नाम: सुनीता शर्मा", "पिता का नाम" with the name beside or below it.
+    pattern: /(?!)/g,
+    find: (text) => findHindiNames(text).filter((h) => h.how === 'label'),
+    validate: () => 'format-only',
+    priority: 8.02,
+    evidence: 'Next to a Hindi name label',
+  },
+  {
+    category: 'name',
+    // "श्री रमेश यादव", "डॉ. कमला मिश्रा"
+    pattern: /(?!)/g,
+    find: (text) => findHindiNames(text).filter((h) => h.how === 'title'),
+    validate: () => 'format-only',
+    priority: 8.05,
+    evidence: 'After श्री, श्रीमती, डॉ...',
+  },
+  {
+    category: 'name',
+    // No label or title: the small Hindi model says these words are a name.
+    pattern: /(?!)/g,
+    find: (text) => findHindiNames(text).filter((h) => h.how === 'model'),
+    validate: () => 'format-only',
+    priority: 8.3,
+    evidence: 'Looks like a Hindi name',
+  },
+  {
+    category: 'address',
+    pattern: /(?!)/g,
+    find: (text) => findHindiAddresses(text).filter((h) => h.how === 'label'),
+    validate: () => 'format-only',
+    priority: 8,
+    evidence: 'Next to a Hindi address label',
+  },
+  {
+    category: 'address',
+    pattern: /(?!)/g,
+    find: (text) => findHindiAddresses(text).filter((h) => h.how === 'pin'),
+    validate: () => 'format-only',
+    priority: 8.1,
+    evidence: 'Real PIN code in a Hindi address',
+  },
+  {
+    category: 'account_id',
+    // "खाता संख्या: 210418887017", "पंजीकरण क्रमांक UP/2026/00418"
+    pattern: hindiLabelled(HINDI_ACCOUNT_LABELS, ANY_ID),
+    group: 1,
+    validate: (m) => (hasDigits(m, 4) && !isSpecificId(m) ? 'format-only' : null),
+    priority: 0.9,
+    evidence: 'Next to a Hindi label',
+  },
+  {
+    category: 'account_id',
+    // OCR only: the same with a digit or two lost, or stuck to the label ("Na:021/22085/46325").
+    pattern: /(?<![\d/])\d{2,4}\/\d{4,5}\/\d{4,5}(?![\d/])/g,
+    validate: (m) => (/^\d+\/\d{4}\/\d{4}$/.test(m) ? null : 'format-only'),
+    priority: 0.92,
+    ocrOnly: true,
+    evidence: 'Aadhaar enrolment number',
+  },
+  {
+    category: 'aadhaar',
+    // OCR only: a number alone on its line, broken in odd places ("8683 19 99 6540").
+    pattern: /(?<=^|\n)[ \t]*([2-9](?:[ -]{0,3}\d){11})[ \t]*(?=\n|$)/dg,
+    group: 1,
+    validate: (m) => (ocrAadhaar(m) ? 'format-and-checksum' : null),
+    priority: 2.2,
+    ocrOnly: true,
+  },
+  {
+    category: 'aadhaar',
+    // OCR only: one digit misread breaks the checksum, but the number is still
+    // readable by eye. Next to an Aadhaar label, or alone on its line on an
+    // Aadhaar card, it is suggested without the check.
+    pattern: /(?!)/g,
+    find: (text) => {
+      const label = /(?:[Aa]adh?aa?r|AADHAAR|आधार)[^\d\n]{0,30}\n?[^\d\n]{0,6}(\d(?:[ -]{0,3}\d){9,12})(?!\d|[ -]\d|\/)/dg;
+      const hits = [...text.matchAll(label)].map((m) => ({ start: m.indices![1]![0], end: m.indices![1]![1] }));
+      if (/आधार|[Aa]adhaar|विशिष्|Unique Identification/.test(text)) {
+        for (const m of text.matchAll(/(?<=^|\n)[ \t]*(\d{4} ?\S? ?\d{4} ?\S? ?\d{4})[ \t]*(?=\n|$)/dg)) hits.push({ start: m.indices![1]![0], end: m.indices![1]![1] });
+      }
+      return hits;
+    },
+    validate: () => 'format-only',
+    priority: 2.3,
+    ocrOnly: true,
+    evidence: 'Looks like an Aadhaar number',
+  },
+  {
+    category: 'name',
+    // OCR only: "C/O" is often stuck to the name, or its stroke read as a letter ("C/OManoj Sharma", "CIO Vijay Mishra").
+    pattern: new RegExp(`(?<![A-Za-z0-9])[SDWCsdwc][/I|l][O0o][.:]?[ \\t]?(?:[a-z](?=[A-Z]))?(${NAME_WORD}(?: ${NAME_WORD}){1,3}|[a-z]{3,}(?: ${NAME_WORD}){1,3}|${NAME_WORD}(?=[ \\t]*,))`, 'gd'),
+    group: 1,
+    validate: (m) => validName(m, true),
+    priority: 8.03,
+    ocrOnly: true,
+    evidence: 'After S/O, D/O, W/O or C/O',
+  },
+  {
+    category: 'account_id',
+    // The number of an Aadhaar application: 1234/12345/12345, on every Aadhaar letter.
+    pattern: /(?<![\d/])\d{4}\/\d{5}\/\d{5}(?![\d/])/g,
+    validate: () => 'format-only',
+    priority: 0.91,
+    evidence: 'Aadhaar enrolment number',
+  },
+  {
+    category: 'phone',
+    pattern: hindiLabelled(HINDI_PHONE_LABELS, '\\+?\\(?\\d[\\d ().-]{5,18}\\d'),
+    group: 1,
+    validate: (m) => {
+      const n = m.replace(/\D/g, '').length;
+      return n >= 7 && n <= 15 ? 'format-only' : null;
+    },
+    priority: 5.4,
+  },
+  {
+    category: 'dob',
+    // OCR only: a date alone on its line of a Hindi form, old enough to be a
+    // birth date. The label beside it is often what was misread.
+    pattern: /(?!)/g,
+    find: (text) =>
+      (text.match(/[\u0904-\u0939]/g)?.length ?? 0) < 20
+        ? []
+        : [...text.matchAll(/(?<=^|\n)[ \t]*((?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|1[0-2])\2(?:19[2-9]\d|200\d|201[0-5]))[ \t]*(?=\n|$)/dg)].map((m) => ({
+            start: m.indices![1]![0],
+            end: m.indices![1]![1],
+          })),
+    validate: () => 'format-only',
+    priority: 7.2,
+    ocrOnly: true,
+    evidence: 'Old enough to be a birth date',
+  },
+  {
+    category: 'dob',
+    // Older Aadhaar cards print only the year: "जन्म वर्ष / Year of Birth : 1985".
+    pattern: /(?:जन्म ?(?:का ?)?वर्ष|(?<![A-Za-z])[Yy]ear ?of ?[Bb]irth|YEAR ?OF ?BIRTH)[^\d\n]{0,30}\n?[^\d\n]{0,10}((?:19|20)\d{2})(?![\d/.-])/dg,
+    group: 1,
+    validate: () => 'format-only',
+    priority: 7.1,
   },
   {
     category: 'name',
