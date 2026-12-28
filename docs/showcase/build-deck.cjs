@@ -51,7 +51,7 @@ const pres = new pptxgen();
 pres.defineLayout({ name: 'PORTRAIT_4x5', width: W, height: H });
 pres.layout = 'PORTRAIT_4x5';
 pres.author = 'Tejas Pande';
-pres.title = 'Redacty: black it out, for real';
+pres.title = 'Redacty: share what’s needed, nothing more';
 pres.theme = { headFontFace: SANS, bodyFontFace: SANS };
 
 // Layouts: a dark desk, and a dark desk with a cream case sheet on it.
