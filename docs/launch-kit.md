@@ -10,7 +10,7 @@
 > - Suggests what to hide: PAN, Aadhaar, bank and demat numbers, phone, email, QR codes and more. You decide.
 > - Rebuilds every page so nothing hidden survives, then checks the file before you download it.
 >
-> It's open source, so you can check every claim. Try it: <link>
+> It's open source, so you can check every claim. Try it: https://redacty.tejaspande1195.workers.dev/
 >
 > Built as a product exercise: from the problem and principles to the spec, testing and launch. Case study in the
 > comments. Feedback welcome, especially "it missed X".
@@ -33,7 +33,7 @@ Use the fake fixtures (`tests/fixtures/05-fake-pii.pdf`, `21-investment-statemen
 4. How do you decide which suggestion types to add? How would you measure misses without seeing documents?
 5. What does "Format + checksum" mean, and why doesn't PAN have it?
 6. What did you cut, and why? (Peek, search-and-redact, AI detection.)
-7. What would you change for a business customer? (Batch files, audit trail, policy presets.)
+7. What would you change for a business customer? (Audit trail, policy presets, shared layouts. Batch files are already in.)
 8. How did you test something you can't see users use? (Synthetic and adversarial fixtures, independent PDF engine.)
 9. What's the biggest remaining risk? (A missed detection the user also misses; mitigated by review copy, not solved.)
 10. How would you grow it? (LinkedIn launch, SEO for "redact PDF free", templates for common Indian documents.)

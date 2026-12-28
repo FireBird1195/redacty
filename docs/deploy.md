@@ -1,6 +1,6 @@
 # Deploying Redacty
 
-The build is static files. `npm run build` puts everything in `dist/` (about 220 files, 22 MB, largest file 3.9 MB).
+The build is static files. `npm run build` puts everything in `dist/` (about 260 files, 52 MB, largest file 14.9 MB).
 
 ## Recommended: Cloudflare Pages (free)
 
