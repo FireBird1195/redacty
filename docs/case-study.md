@@ -73,4 +73,4 @@ Two things go wrong:
 ## What's next
 
 - Peek: press and hold to see under a box before exporting.
-- Smarter address and name detection with an on-device model, if it can stay offline and explainable.
+- Reading other Indian scripts, not just Hindi.
