@@ -54,7 +54,7 @@ Upload `Redacty-one-page-PRD.pdf` as a document and title it "Redacty: the PRD o
 
 I made the PRD for Redacty fit on one page.
 
-That was harder than writing the long one. A long document lets you keep every idea. One page makes you choose which ones the product can't live without.
+The long version keeps every idea. One page makes you choose the ones the product can't live without.
 
 These are the three lines I'd fight for:
 
