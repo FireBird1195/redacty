@@ -53,8 +53,10 @@ interface Props {
   /** Asks first if there is work to lose. */
   onClose: (saved?: boolean) => void;
   onPrivacy: () => void;
-  /** Redact everything suggested here (with several files, it may ask about the rest). */
+  /** Redact everything suggested in this file. */
   onRedactAll: () => void;
+  /** Redact everything suggested in every open file. Only while another file has something open. */
+  allFiles?: AllFiles;
   /** The file was just unlocked: its pages come into focus. */
   reveal: boolean;
   /** Opens the Export screen. */
@@ -70,6 +72,11 @@ interface Props {
   files?: FilesControls;
   /** The Saved Layouts tool. */
   layouts: ReactNode;
+}
+
+export interface AllFiles {
+  count: number;
+  onRedact: () => void;
 }
 
 /** What the editor needs to know about the other files. */
@@ -98,7 +105,7 @@ const ARROW_PADDING = 72;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, onExport, onAdd, check, reviewOpen, onReviewOpen, files, layouts }: Props) {
+export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, allFiles, reveal, onExport, onAdd, check, reviewOpen, onReviewOpen, files, layouts }: Props) {
   const { info, proxy } = doc;
   const [viewer, dispatch] = useReducer(viewerReducer, null, () => {
     const { page, zoom } = batch.viewOf(file.id);
@@ -833,7 +840,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             statusOf={statusOf}
             onAccept={accept}
             onAcceptAll={onRedactAll}
-            severalFiles={!!files}
+            allFiles={allFiles}
             onReject={reject}
             onRestore={(c) => batch.unreject(file.id, c)}
             onShow={showFinding}
@@ -851,7 +858,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           onFocus={revealFinding}
           onRedact={accept}
           onSkip={reject}
-          onRedactAll={onRedactAll}
+          onRedactAll={allFiles?.onRedact ?? onRedactAll}
+          allFiles={!!allFiles}
           onShowList={() => {
             setHighlightId(null);
             setSheet('findings');

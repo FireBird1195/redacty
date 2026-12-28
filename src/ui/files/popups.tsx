@@ -1,16 +1,14 @@
 /**
  * The popups for opening files: too many at once, a locked file, a file that
- * won't open, and "all files, or just this one?". Each is a sheet
- * of paper put down on the desk, over the page it is about.
+ * won't open. Each is a sheet of paper put down on the desk, over the page it is about.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_FILES } from '../../lib/limits';
 import { describeLoadError } from '../../pdf/loadErrors';
 import type { LoadErrorKind } from '../../types/pdf';
 import { Backdrop, BEHIND } from '../components/Backdrop';
 import { btn } from '../kit';
 import { useFocusTrap } from '../useFocusTrap';
-import { BlankPage } from './FilePreviews';
 
 const sheet = 'sheet-in w-full bg-paper p-6 shadow-[0_24px_60px_rgb(0_0_0/0.5)] border-t-[6px]';
 
@@ -53,63 +51,6 @@ export function TooManyFiles({ count, onFirst, onClose }: { count: number; onFir
           Open the first {MAX_FILES}
         </button>
       </div>
-    </Modal>
-  );
-}
-
-/** "Redact all 12 files, or just this one?" */
-export function RedactAllChoice({ count, onAll, onOne, onClose }: { count: number; onAll: () => void; onOne: () => void; onClose: () => void }) {
-  return (
-    <Modal label="all-title" onClose={onClose}>
-      <div aria-hidden className="mb-5 flex justify-center gap-3">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="relative block h-[76px] w-[54px] overflow-hidden shadow-[0_2px_8px_rgb(0_0_0/0.25)]">
-            <BlankPage />
-            <span className="absolute top-[28%] left-[12%] h-[9%] w-[62%] bg-hl" />
-            <span className="absolute top-[52%] left-[12%] h-[9%] w-[48%] bg-hl" />
-            <span className="sweep-page absolute top-[28%] left-[12%] h-[9%] w-[62%] bg-redact" style={{ '--i': i } as CSSProperties} />
-            <span className="sweep-page absolute top-[52%] left-[12%] h-[9%] w-[48%] bg-redact" style={{ '--i': i } as CSSProperties} />
-          </span>
-        ))}
-      </div>
-      <Title id="all-title">Redact all {count} files, or just this one?</Title>
-      <p className="mt-2 text-ink-2">
-        We hide the same spots in the files that look like this one. Anything we're not sure about stays yellow for you to check. You can undo it.
-      </p>
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onOne} className={btn.secondary}>
-          Just this one
-        </button>
-        <button type="button" onClick={onAll} className={btn.gold}>
-          All {count} files
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-/**
- * "Redact all files" when some suggestions in this file are still open: the
- * person may have left them visible on purpose, so nothing extra is hidden
- * without asking.
- */
-export function SpotsChoice({ spots, open, layout, files, onChosen, onEverything, onClose }: { spots: number; open: number; layout?: string; files: number; onChosen: () => void; onEverything: () => void; onClose: () => void }) {
-  const these = spots === 1 ? 'the 1 spot' : `the ${spots} spots`;
-  return (
-    <Modal label="spots-title" onClose={onClose}>
-      <Title id="spots-title">What should we hide in all {files} files?</Title>
-      <p className="mt-2 text-ink-2">
-        {layout ? `Your layout "${layout}" has ${spots === 1 ? '1 spot' : `${spots} spots`}` : `You've hidden ${spots === 1 ? '1 spot' : `${spots} spots`} in this file`}. {open === 1 ? '1 more suggestion is' : `${open} more suggestions are`} still visible.
-      </p>
-      <div className="mt-6 flex flex-col gap-2">
-        <button type="button" onClick={onChosen} className={`${btn.gold} h-11`}>
-          Only {these} {layout ? 'in my layout' : 'I chose'}
-        </button>
-        <button type="button" onClick={onEverything} className={`${btn.secondary} h-11`}>
-          Those and the {open === 1 ? 'other suggestion' : `other ${open} suggestions`}
-        </button>
-      </div>
-      <p className="mt-3 text-[13px] text-ink-2">You can undo it for all files at once.</p>
     </Modal>
   );
 }

@@ -59,6 +59,8 @@ export class Batch {
   private beforeDeep: OcrState | null = null;
   private found = new WeakMap<Reading, DetectionCandidate[]>();
   private listed = new WeakMap<BatchFile, Suggestions>();
+  /** What "Redact all files" covered in the file it was pressed in, so a box taken off since isn't put back. Ids are only unique within a file. */
+  private swept: { id: string; ids: Set<string> } | null = null;
 
   constructor(sources: File[]) {
     const files = sources.slice(0, MAX_FILES).map((s, i) => newFile(s, i + 1));
@@ -567,27 +569,34 @@ export class Batch {
   /**
    * What the person has already settled on for this file, if suggestions are
    * still open beside it: the boxes they made, or the layout they're using.
-   * "Redact all files" then has to ask which they mean.
+   * The message after "Redact all files" then offers to hide only those.
    */
-  chosenHere(): { spots: number; open: number; layout?: string } | null {
+  chosenHere(): { spots: number; layout?: string } | null {
     const f = this.current;
     const { same } = this.suggestions(f);
     const pending = this.pending(f);
     const { picked } = this.state;
     const fromLayout = picked && f.same ? pending.filter((c) => same.get(c.id) === true) : [];
     const spots = f.redactions.present.boxes.length + fromLayout.length;
-    const open = pending.length - fromLayout.length;
-    return spots > 0 && open > 0 ? { spots, open, ...(picked && f.same ? { layout: picked.name } : {}) } : null;
+    return spots > 0 && pending.length > fromLayout.length ? { spots, ...(picked && f.same ? { layout: picked.name } : {}) } : null;
+  }
+
+  /** Is anything in the other files still open, or not known yet? */
+  othersOpen(): boolean {
+    const { files, currentId } = this.state;
+    return files.some((f) => f.id !== currentId && (isLocked(f) || (!f.problem && (!f.reading.finished || this.pending(f).length > 0))));
   }
 
   /**
-   * Blacks out what's suggested here, then the same in every file like it.
-   * `onlyChosen`: only what the person chose here (see chosenHere). The other
-   * suggestions stay visible, in this file and in the rest.
+   * Blacks out everything suggested in every open file, whether or not the
+   * files look alike. What the person chose to ignore stays visible.
+   * `onlyChosen`: only what the person chose here (see chosenHere), in this
+   * file and the ones like it. The other suggestions stay visible.
    */
   redactAllFiles({ onlyChosen = false } = {}) {
     const here = this.current;
     const before = new Set(here.redactions.present.boxes.map((b) => b.id));
+    const chosen = onlyChosen ? null : this.chosenHere();
     const { same } = this.suggestions(here);
     const pending = this.pending(here);
     const hide = onlyChosen ? (this.state.picked ? pending.filter((c) => same.get(c.id) === true) : []) : pending;
@@ -596,8 +605,11 @@ export class Batch {
     this.setRejected(here.id, (r) => keep.forEach((id) => r.add(id)));
     this.patch(here.id, { touched: true });
     this.finishCurrent();
+    this.swept = { id: here.id, ids: new Set(hide.map((c) => c.id)) };
     const added = this.current.redactions.present.boxes.flatMap((b) => (before.has(b.id) ? [] : [b.id]));
-    this.set({ sweep: { at: Date.now(), files: 0, boxIds: { [here.id]: added }, ...(keep.length ? { kept: { id: here.id, ids: keep } } : {}) } });
+    this.set({ sweep: { at: Date.now(), onlyChosen, chosen, boxIds: { [here.id]: added }, ...(keep.length ? { kept: { id: here.id, ids: keep } } : {}) } });
+    // Still being read: what turns up later in this file is part of "all" too.
+    if (!onlyChosen && !here.problem && !here.reading.finished) this.patch(here.id, { bulk: 'waiting' });
     const { files, currentId } = this.state;
     const at = files.findIndex((f) => f.id === currentId);
     // Down the previews from this file on, then the ones before it.
@@ -612,17 +624,27 @@ export class Batch {
     const { sweep } = this.state;
     const f = this.file(id);
     if (!f || !sweep) return;
-    if (!f.same && !f.touched) return this.patch(id, { bulk: 'different' });
+    const alike = !!f.same || f.touched;
+    if (sweep.onlyChosen && !alike) return this.patch(id, { bulk: 'different' });
     const { same } = this.suggestions(f);
     const kinds = f.same?.kinds ?? this.state.learned.flatMap((l) => l.kinds);
-    // Only what we're sure of. The rest stays outlined for the person to decide.
-    const boxes = boxesFor(this.pending(f).filter((c) => same.get(c.id) === true || kinds.includes(c.category)));
+    // In files like the ones the person worked on, a kind they kept there stays visible here too.
+    const kept = alike ? this.keptKinds() : new Set<string>();
+    const boxes = boxesFor(
+      this.pending(f).filter((c) => {
+        if (this.swept?.id === id && this.swept.ids.has(c.id)) return false;
+        if (same.get(c.id) === true) return true;
+        if (sweep.onlyChosen) return kinds.includes(c.category);
+        // A spot that is only a guess, with nothing found there, stays outlined for the person to decide.
+        return c.category !== 'layout' && !kept.has(c.category);
+      }),
+    );
     this.patch(id, {
       bulk: 'done',
       redactions: redactionReducer(f.redactions, { type: 'addMany', rects: boxes }),
       ...(boxes.length ? { saved: false, looked: id === this.state.currentId } : {}),
     });
-    this.set({ sweep: { ...sweep, files: sweep.files + (boxes.length ? 1 : 0), boxIds: { ...sweep.boxIds, [id]: boxes.map((b) => b.id) } } });
+    this.set({ sweep: { ...sweep, boxIds: { ...sweep.boxIds, [id]: [...(sweep.boxIds[id] ?? []), ...boxes.map((b) => b.id)] } } });
   }
 
   /** Takes back the last "Redact all files", in every file. */

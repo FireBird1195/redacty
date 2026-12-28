@@ -47,14 +47,14 @@ test('the Review count says what it counts', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   await expect(page.getByRole('button', { name: 'Review 7 left' })).toBeVisible();
-  await expect(page.getByTestId('keep-needed')).toContainText('suggestions, not instructions');
+  await expect(page.getByTestId('keep-needed')).toContainText('keep what the reader needs');
   await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Redact all 7' }).click();
   await expect(page.getByRole('button', { name: 'Review (all done)' })).toBeVisible();
   // Marked values are hidden in the list until asked for.
   await expect(page.getByTestId('suggestions-panel')).not.toContainText(FAKE.pan);
 });
 
-test('the side panels fold down to an icon that stays put, and the pages get the room', async ({ page }) => {
+test('the side panels fold down to an icon and back, and the pages get the room', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
   // The buttons live in the panels, not in the tool strip.
@@ -63,6 +63,8 @@ test('the side panels fold down to an icon that stays put, and the pages get the
   const review = page.getByRole('complementary', { name: 'Suggested redactions' }).getByRole('button', { name: 'Review 7 left' });
   await expect(tools.getByRole('button', { name: /^(Pages|Review)/ })).toHaveCount(0);
   const width = async () => (await page.getByTestId('page-scroller').boundingBox())!.width;
+  // Open, both buttons are in the top right corner of their panel, at the same height.
+  expect((await pages.boundingBox())!.y).toBe((await review.boundingBox())!.y);
   const before = { pages: await pages.boundingBox(), review: await review.boundingBox(), width: await width() };
 
   await pages.click();
@@ -70,8 +72,10 @@ test('the side panels fold down to an icon that stays put, and the pages get the
   await expect(page.getByTestId('thumbnails')).toBeHidden();
   await expect(page.getByTestId('suggestions-panel')).toBeHidden();
   expect(await width()).toBeGreaterThan(before.width + 400);
-  // Same spot, so a second click undoes the first. What's left to do still shows.
-  expect(await pages.boundingBox()).toEqual(before.pages);
+  // The left one goes to the edge, at the same height; the right one is there already. What's left to do still shows.
+  const folded = (await pages.boundingBox())!;
+  expect(folded.y).toBe(before.pages!.y);
+  expect(folded.x).toBeLessThan(10);
   expect(await review.boundingBox()).toEqual(before.review);
   await expect(review).toContainText('7');
   await scan(page, 'The editor with its panels folded');

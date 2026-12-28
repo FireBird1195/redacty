@@ -79,7 +79,7 @@ export interface BatchFile {
   looked: boolean;
   /** The person decided something here themselves, so it's worth learning from. */
   touched: boolean;
-  /** "Redact all files": waiting to be read, done, or skipped because it's a different document. */
+  /** "Redact all files": waiting to be read, done, or skipped (only the chosen spots, and it's a different document). */
   bulk: 'none' | 'waiting' | 'done' | 'different';
   /** Its place in the sweep down the previews. */
   sweep: number;
@@ -116,6 +116,6 @@ export interface BatchState {
   fits: Layout | null;
   /** The person has finished redacting a file, so a layout can be offered. */
   layoutReady: boolean;
-  /** The last "Redact all files", for its message and its undo. `kept`: what was left visible in the file it started from. */
-  sweep: { at: number; files: number; boxIds: Record<string, string[]>; kept?: { id: string; ids: string[] } } | null;
+  /** The last "Redact all files", for its message and its undo. `chosen`: what the person had settled on before it, if that was less than everything. `kept`: what was left visible in the file it started from. */
+  sweep: { at: number; onlyChosen: boolean; chosen: { spots: number; layout?: string } | null; boxIds: Record<string, string[]>; kept?: { id: string; ids: string[] } } | null;
 }

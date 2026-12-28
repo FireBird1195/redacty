@@ -16,7 +16,7 @@ export const FAQS: { q: string; a: string[] }[] = [
   {
     q: 'Can I redact many files at once?',
     a: [
-      'Yes, up to 100. Pick them all together, redact the first, and Redacty suggests the same spots in the files that look like it. "Redact all files" hides them everywhere, and you can take it back in one press. Then download them together.',
+      'Yes, up to 100. Pick them all together, and "Redact all files" hides what was found in every one of them. You can take it back in one press. Hide something yourself in one file, and Redacty suggests the same spot in the files that look like it. Then download them together.',
       'Save the layout, and the same boxes are suggested next time you open that kind of file.',
     ],
   },
