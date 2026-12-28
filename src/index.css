@@ -198,16 +198,16 @@ html.editor-open body {
 }
 
 /*
- * Two small looping drawings on the landing page (our own, served from this
- * site): a fake black box lifting off a number, and a tap turning a yellow
- * suggestion black. Both stop for people who ask for less motion.
+ * Two small moving drawings on the landing page (our own, served from this
+ * site): a fake black box laid on a number and lifted off again, and a tap
+ * turning a yellow suggestion black. Each plays once, when it is first on
+ * screen, and rests on its last picture. Still for people who ask for less motion.
  */
 @keyframes lift-off {
-  0%, 25% { transform: translate(62px, 90px) rotate(0deg); }
-  50%, 85% { transform: translate(150px, 28px) rotate(14deg); }
-  100% { transform: translate(62px, 90px) rotate(0deg); }
+  0%, 100% { transform: translate(150px, 28px) rotate(14deg); }
+  30%, 55% { transform: translate(62px, 90px) rotate(0deg); }
 }
-.anim-lift .lift-box { animation: lift-off 4.5s ease-in-out infinite; }
+.anim-lift.play .lift-box { animation: lift-off 3.6s ease-in-out 300ms 1; }
 
 @keyframes tap-fill {
   0%, 40% { fill: #f6d84a; stroke-opacity: 1; }
@@ -218,18 +218,18 @@ html.editor-open body {
   42% { transform: translate(92px, 52px); }
   50%, 100% { transform: translate(96px, 58px); }
 }
-.anim-tap .tap-target { animation: tap-fill 3s steps(1, end) infinite; }
-.anim-tap .tap-hand { animation: tap-press 3s ease-in-out infinite; }
+.anim-tap.play .tap-target { animation: tap-fill 3s steps(1, end) 1; }
+.anim-tap.play .tap-hand { animation: tap-press 3s ease-in-out 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-lift .lift-box, .anim-tap .tap-target, .anim-tap .tap-hand { animation: none !important; }
+  .play .lift-box, .play .tap-target, .play .tap-hand { animation: none !important; }
   html { scroll-behavior: auto; }
 }
 
 /*
  * Micro-interactions. Each one answers something the person did or shows
  * work happening (feedback, feedforward, labour illusion); none loops on its
- * own except the two explainer drawings above. All off under reduced motion.
+ * own. All off under reduced motion.
  */
 
 /* Feedforward: hovering the drop box previews the result, a line going black. */
@@ -442,14 +442,10 @@ details[open] > summary + * { animation: rise-in 200ms ease-out both; }
 @keyframes come-into-focus { from { filter: blur(14px); opacity: 0.6; } to { filter: none; opacity: 1; } }
 .come-into-focus { animation: come-into-focus 650ms ease-out both; }
 
-/* "Redact all": the bar crosses one page after another. */
-@keyframes sweep-page { 0%, 12% { clip-path: inset(0 100% 0 0); } 28%, 86% { clip-path: inset(0); } 100% { clip-path: inset(0 0 0 100%); } }
-.sweep-page { animation: sweep-page 3.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 260ms); }
-
 /* The Saved Layouts tool, the first time it has something to offer. */
 @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(242 193 78 / 0.9); } 60% { box-shadow: 0 0 0 9px rgb(242 193 78 / 0); } }
 .glow { animation: glow 1.4s ease-out 3; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet-in, .slide-up, .shake, .come-into-focus, .sweep-page, .glow { animation: none !important; }
+  .sheet-in, .slide-up, .shake, .come-into-focus, .glow { animation: none !important; }
 }

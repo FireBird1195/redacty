@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { hintLearned } from '../drawHintSeen';
+import { hintSeen, markHintSeen } from '../hintsSeen';
+import { prefersStill, touchScreen } from '../motion';
+import { captionTop, onScreen } from './hintPlace';
+import { CursorIcon, FingerIcon, HintCaption } from './hintParts';
 
 /**
  * A short how-to over the first page when a file opens, for the two ways to
@@ -11,8 +14,8 @@ import { hintLearned } from '../drawHintSeen';
  * or key press ends it, and still does what it normally does. For people who
  * ask for less motion, only the captions show.
  *
- * It shows for every file until the person has drawn a box or tapped a
- * suggestion themselves (drawHintSeen.ts, memory only, nothing stored).
+ * It plays once in a visit, whatever happens next (hintsSeen.ts), and not at
+ * all for someone who has already drawn a box or tapped a suggestion.
  */
 
 interface Props {
@@ -23,7 +26,7 @@ interface Props {
 /** Don't wait longer than this for the scan before starting. */
 const MAX_WAIT_MS = 2500;
 
-const TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+const TOUCH = touchScreen();
 const CAPTIONS = {
   drag: TOUCH ? 'Drag sideways across anything to cover it' : 'Drag across anything to cover it',
   tap: TOUCH ? 'Or tap a yellow box to black it out' : 'Or click a yellow box to black it out',
@@ -37,7 +40,7 @@ export function DrawHint({ scanDone }: Props) {
   const ripple = useRef<HTMLDivElement>(null);
   const dragGhost = useRef<HTMLDivElement>(null);
   // Decided when the file opens.
-  const [wanted] = useState(() => !hintLearned());
+  const [wanted] = useState(() => !hintSeen('draw'));
   const [waited, setWaited] = useState(false);
   const [done, setDone] = useState(false);
   const [caption, setCaption] = useState<Caption | null>(null);
@@ -72,18 +75,16 @@ export function DrawHint({ scanDone }: Props) {
       if (stopped) return;
       const W = page.clientWidth;
       const pb = page.getBoundingClientRect();
-      // The part of the page that's on screen, in page coordinates.
-      const sr = page.closest('[data-testid=page-scroller]')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-      const vTop = Math.max(pb.top, sr.top) - pb.top;
-      const vBot = Math.min(pb.bottom, sr.bottom) - pb.top;
+      const { top: vTop, bottom: vBot } = onScreen(page);
       if (vBot - vTop < 120 || W < 120) return stop();
+      markHintSeen('draw');
       const box = (e: Element) => {
         const b = e.getBoundingClientRect();
         return { x: b.left - pb.left, y: b.top - pb.top, w: b.width, h: b.height };
       };
       const outlines = [...page.querySelectorAll('[data-testid=suggestion-outline]')].map(box).filter((r) => r.y >= vTop && r.y + r.h <= vBot);
       const target = outlines[0];
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const reduced = prefersStill();
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const run = (node: HTMLElement | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
         if (!node || stopped) return Promise.resolve();
@@ -92,17 +93,14 @@ export function DrawHint({ scanDone }: Props) {
         return a.finished.catch(() => undefined);
       };
       const at = (x: number, y: number, s = 1) => `translate(${x}px, ${y}px) scale(${s})`;
-      // Captions stay in one place in the lower half: under the drag, or above
-      // it near the bottom of the screen. The pointer reaches up to the yellow box.
-      const captionAt = (top: number, bottom: number) => (bottom + 64 < vBot ? bottom + 16 : Math.max(vTop + 8, top - 56));
-
       // 1. Drag, in the lower half of what's on screen.
       const lineH = target ? Math.max(16, target.h) : 22;
       const sy = vTop + (vBot - vTop) * 0.62;
       const ey = sy + lineH;
       const sx = W * 0.1;
       const ex = W * 0.6;
-      const dragCaption: Caption = { text: 'drag', top: captionAt(sy, ey + 28) };
+      // It stays in one place; the pointer reaches up to the yellow box.
+      const dragCaption: Caption = { text: 'drag', top: captionTop({ top: vTop, bottom: vBot }, sy, ey + 28) };
       const d = dragGhost.current!;
       d.style.cssText = `left:${sx}px;top:${sy}px;width:${ex - sx}px;height:${ey - sy}px`;
 
@@ -167,45 +165,17 @@ export function DrawHint({ scanDone }: Props) {
 
   if (!playing) return null;
   return (
-    <div ref={root} aria-hidden data-testid="draw-hint" className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+    <div ref={root} aria-hidden data-hint="draw" data-testid="draw-hint" className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
       <div ref={dragGhost} className="draw-hint-box absolute opacity-0" />
       <div ref={ripple} className="absolute top-0 left-0 size-14 rounded-full border-[3px] border-case-ink bg-case-ink/10 opacity-0" />
       <div ref={pointer} className="absolute top-0 left-0 opacity-0">
         {TOUCH ? <FingerIcon /> : <CursorIcon />}
       </div>
       {caption && (
-        <p
-          key={caption.text}
-          style={{ top: caption.top }}
-          className="fade-in absolute left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-full bg-case-ink px-4 py-2 text-center text-[14px] leading-snug font-semibold text-cream shadow-[0_6px_16px_rgb(0_0_0/0.3)]"
-        >
+        <HintCaption key={caption.text} top={caption.top}>
           {CAPTIONS[caption.text]}
-        </p>
+        </HintCaption>
       )}
     </div>
-  );
-}
-
-/** The tip sits at the element's top-left corner, so translate() puts it on the point. */
-function CursorIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-7 drop-shadow-[0_2px_3px_rgb(0_0_0/0.35)]">
-      <path d="M2 2 L2 19 L7 14.5 L10.5 22 L13.5 20.6 L10 13.2 L16.5 13.2 Z" fill="#1d1a17" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** A pointing finger; its fingertip is at the element's top-left corner. */
-function FingerIcon() {
-  return (
-    <svg viewBox="0 0 40 48" className="-mt-1 -ml-3 h-12 w-10 drop-shadow-[0_2px_3px_rgb(0_0_0/0.35)]">
-      <path
-        d="M10 26 V7 a3.5 3.5 0 0 1 7 0 V20 a3.5 3.5 0 0 1 7 0 V22 a3.5 3.5 0 0 1 7 0 V24 a3.5 3.5 0 0 1 7 0 V33 c0 7 -5 12 -12 12 h-3 c-5 0 -8 -2 -11 -6 L4 30 a3.5 3.5 0 0 1 6 -4 z"
-        fill="#fff"
-        stroke="#1d1a17"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

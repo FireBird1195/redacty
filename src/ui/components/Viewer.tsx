@@ -21,7 +21,8 @@ import { RedactionLayer } from './RedactionLayer';
 import { extractPageText } from '../../pdf/text';
 import { pageWords, type SelectableWord } from '../../geometry/textSelect';
 import { DrawHint } from './DrawHint';
-import { markHintLearned } from '../drawHintSeen';
+import { SelectHint } from './SelectHint';
+import { markHintSeen } from '../hintsSeen';
 import { FindText } from './FindText';
 import { useFinder } from './useFinder';
 import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
@@ -115,6 +116,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   // switch there): a swipe up or down still scrolls, a sideways drag draws,
   // and a tap on a box selects it. Larger screens can switch to Select.
   const [drawMode, setDrawMode] = useState(true);
+  /** The page that was in view when Select was turned on: the prompt shows there. */
+  const [selectFrom, setSelectFrom] = useState(0);
   // Side panels start open where there's room. On phones they are bottom sheets.
   const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
   // A panel the person opens slides out from its edge. Ones already open just sit there.
@@ -237,8 +240,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   }
 
   const toolStrip = useScrollHint();
-  // Someone who has redacted another file already knows how to draw.
-  const started = batch.get().files.some((f) => f !== file && f.redactions.present.boxes.length > 0);
 
   // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
   // Delete/Backspace removes the selected box, Escape deselects.
@@ -548,7 +549,14 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         ].join(' ')}
       >
         <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
-          <SegmentButton pressed={!drawMode} onClick={() => setDrawMode(false)} title="Drag across text to redact it, or click a box to move or resize it" icon="pointer" compact={!!files}>
+          <SegmentButton pressed={!drawMode} onClick={() => {
+              setDrawMode(false);
+              if (drawMode) setSelectFrom(viewer.currentPage);
+            }}
+            title="Drag across text to redact it, or click a box to move or resize it"
+            icon="pointer"
+            compact={!!files}
+          >
             Select
           </SegmentButton>
           <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw" compact={!!files}>
@@ -760,27 +768,28 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                           seeThrough={shown}
                           onBlackAgain={(id) => setShown((s) => without(s, id))}
                           onAdd={(rect) => {
-                            markHintLearned();
+                            markHintSeen('draw');
                             edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } });
                           }}
                           loadWords={wordsOf(page.index)}
                           onAddMany={(rects) => {
-                            markHintLearned();
+                            markHintSeen('draw');
                             edit({ type: 'addMany', rects: rects.map((rect) => ({ id: newId(), page: page.index, rect, source: 'manual' })) });
                           }}
                           onSelect={(id) => edit({ type: 'select', id })}
                           onDelete={(id) => edit({ type: 'delete', id })}
                           onUpdate={(id, rect) => edit({ type: 'update', id, rect })}
                           onAcceptSuggestion={(c) => {
-                            markHintLearned();
+                            markHintSeen('draw');
                             // Only the box that was tapped; other places of the same detail stay suggested.
                             if (c.category === 'found') batch.acceptFound(file.id, [c]);
                             else accept([c]);
                           }}
                         />
                       </PageView>
-                      {/* Shows how to drag a box and tap a suggestion, on the first page, until the person has done either. */}
-                      {page.index === keptPages[0]?.index && !started && <DrawHint scanDone={scan.status === 'done'} />}
+                      {/* Shows how to drag a box and tap a suggestion, on the first page, once. */}
+                      {page.index === keptPages[0]?.index && drawMode && <DrawHint scanDone={scan.status === 'done'} />}
+                      {!drawMode && page.index === selectFrom && !isRemoved(page.index) && <SelectHint page={page} loadWords={wordsOf(page.index)} />}
                       {isRemoved(page.index) && (
                         <div
                           data-testid={`removed-${page.index + 1}`}

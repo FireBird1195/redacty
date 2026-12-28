@@ -24,6 +24,7 @@ import { FileArrows } from './FileArrows';
 import { FileList } from './FileList';
 import { FileStrip, NextFile } from './FileStrip';
 import { BlankPage, FilePreviews, FilesTools } from './FilePreviews';
+import { hintSeen, markHintSeen } from '../hintsSeen';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Opening } from './Opening';
 import { ProblemPopup, TooManyFiles, UnlockPopup } from './popups';
@@ -122,15 +123,14 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   }, [several, batch, step]);
 
   // ── The Saved Layouts note: once, after the first file is redacted ──
-  const noteShown = useRef(false);
   const { layoutReady } = state;
   useEffect(() => {
-    if (!layoutReady || noteShown.current || state.savedLayouts.length > 0 || exporting || rowOpen || !doc) return;
+    if (!layoutReady || hintSeen('layouts-note') || state.savedLayouts.length > 0 || exporting || rowOpen || !doc) return;
     // Not over the finished screen, and after the black bars have crossed the previews.
     const show = () => {
       if (document.querySelector('[aria-modal=true]')) return;
       window.clearInterval(timer);
-      noteShown.current = true;
+      markHintSeen('layouts-note');
       setLayouts('note');
     };
     // Phones have room for one note at a time, so what "Redact all" did is read first.
@@ -324,7 +324,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             onSaveLayout={
               state.savedLayouts.length === 0 && state.learned.length > 0
                 ? () => {
-                    noteShown.current = true;
+                    markHintSeen('layouts-note');
                     setExporting(false);
                     setLayouts('name');
                   }
