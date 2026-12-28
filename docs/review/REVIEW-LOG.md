@@ -139,7 +139,7 @@ One documented exception in the accessibility scan: the highlights drawn over th
    - securityheaders.com over HTTPS: **A+**. CSP with `frame-ancestors 'none'`, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy and COOP all served as real headers.
    - Live run of the sample bank statement with three boxes: export passed 6 of 6 checks.
    - Cloudflare adds its own `NEL` / `Report-To` headers, which let a browser report failed requests (addresses and error types, never file contents) to Cloudflare. `_headers` asks to drop them; at the last check they were still sent.
-   - Plain `http://` isn't redirected on workers.dev. Browsers that visited once over HTTPS keep using it (HSTS); a custom domain with "Always Use HTTPS" would close this.
+   - Plain `http://` answers 200 instead of redirecting, which only tools like `curl` see. Browsers go to `https://` before loading anything, first visit included, because all of `.dev` is on the HSTS preload list (https://www.registry.google/domains/dev/). Checked 27 Dec 2026: a fresh Chromium switched by itself, and `.dev` is on Chrome's and Firefox's lists; Safari not tested. A redirect script was left out on purpose: it would add server code. A move to a domain outside `.dev` needs Cloudflare's "Always Use HTTPS" turned on.
 2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
 3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
 4. A short VoiceOver or NVDA pass through open, review, export, download.
@@ -396,3 +396,21 @@ On the 10-page scan, docTR suggested 67 values; Tesseract suggested 55 on the co
 Checked on: Chrome (desktop, mid and low-end phone profiles), Safari's engine (WebKitGTK 2.52 MiniBrowser through WebDriver: 8 image files, cross-origin isolated, plus the forced Tesseract fallback). Firefox could not be installed here (its download host is blocked), so it is untested; the features used (module workers, WebAssembly vector instructions, cross-origin isolation) are in Firefox 114 and later.
 
 New browser tests (`tests/e2e/reader.spec.ts`): the page is cross-origin isolated; a browser without vector instructions gets Tesseract and still finds the name and date; a failed download falls back to Tesseract; the download bar shows megabytes; closing a file mid-read then opening another shows only the new file's finds; a page of marks adds nothing; reading images stores nothing (no IndexedDB, Cache Storage or local storage), sends nothing (only GETs to the site), and marks nothing by itself. Unit tests for the pause during export.
+
+## Eleven people try Redacty (27 Dec 2026)
+
+Asked for: "make up multiple personas who will use this website and make each persona test this product to ensure, ease of use, covering most scenarios that are doable".
+
+How: eleven made-up people (a renter on a phone, a job seeker with card photos, HR with 24 payslips, a retiree at 200% zoom with a locked statement, an accountant with 54 pages, a paralegal with a Word contract, a hospital researcher with a scan on a tablet, someone who only uses the keyboard, a journalist working offline, a student with awkward files, a visa applicant with Hindi and Spanish papers). Each did one real job from opening the file to the finished download, driven through a real browser with invented documents. Every finished file was checked for what had to go (as pixels, as text and inside the file) and for what had to stay readable. These are simulated people: they find what breaks and what takes too many steps, not what a real person feels.
+
+Nothing that was boxed ever survived in a finished file. What went wrong, and what changed:
+
+- A page scanned upside down was read as nonsense, nothing was suggested and nothing said so. A page that reads badly is now read again the other ways up (`src/ocr/wayUp.ts`), and the new reading is used only when it is clearly better. Pages with writing that still can't be read are named in the Review list and on the Export screen.
+- "Redact all files" also hid the names HR had left visible on purpose, and did so even with a saved layout in use. It now asks: only the spots chosen here, or the other suggestions too.
+- A name all through a contract had to be hidden one press at a time, and the places the checks missed had to be boxed by hand. **Find** hides a word, name or number everywhere in the file, and a detail found in several places can be redacted in all of them at once.
+- Word files: hyphens added by the browser squeezed words out of place. They are off, and a word cut over two lines keeps both halves at their size.
+- With the keyboard, each decision sent the focus back to the top of the page. It now moves to the next suggestion (92 key presses down to 80 for the same bill).
+- Offering to save a layout now waits until another open file looks like the one just done. Saving one no longer asks for the name again in the next file.
+- After "Redact all files", kinds left visible on purpose are no longer counted as "not reviewed". A kind that was both hidden and kept (a staff number and a bank account are both account numbers) still is.
+- Old `.doc` files and Word files with a password get their own message.
+

@@ -8,7 +8,6 @@ import { findBarcodesOnPage } from '../detect/barcodes';
 import { withoutDuplicates } from '../detect/dedupe';
 import { ocrDetect, type OcrTarget } from '../detect/ocrScan';
 import { scanDocument } from '../detect/scan';
-import { LAYOUT_PAGES } from '../lib/limits';
 import { prepareReader } from '../ocr/ocr';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { backgroundTurn } from '../state/backgroundGate';
@@ -32,6 +31,7 @@ export const NOT_READ: Reading = {
   ocr: { status: 'idle' },
   ocrCandidates: [],
   ocrWords: {},
+  unread: [],
   finished: false,
 };
 
@@ -118,7 +118,7 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         latest = { done, within };
         show();
       },
-      onPage: (found, page, words) => {
+      onPage: (found, page, words, unsure) => {
         if (signal.aborted) return;
         // Whole-image suggestions are left out of the comparison: the details
         // found inside an image are what replaces them.
@@ -128,7 +128,8 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         set({
           ocrCandidates: fresh.length ? [...now.ocrCandidates, ...fresh] : now.ocrCandidates,
           // A deeper pass reads the page again; the first reading's words are kept.
-          ocrWords: page in now.ocrWords ? now.ocrWords : { ...now.ocrWords, [page]: page < LAYOUT_PAGES ? words : [] },
+          ocrWords: page in now.ocrWords ? now.ocrWords : { ...now.ocrWords, [page]: words },
+          unread: unsure ? [...new Set([...now.unread, page])].sort((a, b) => a - b) : now.unread.filter((p) => p !== page),
         });
         show();
       },

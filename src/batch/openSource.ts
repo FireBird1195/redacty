@@ -47,5 +47,10 @@ export async function readSource(file: File, signal: AbortSignal): Promise<Sourc
   }
   // A PDF, or a file that isn't a picture: the PDF reader decides.
   if (kind !== 'unknown') return { bytes };
+  // Office's old container: a .doc, or a .docx locked with a password.
+  if ([0xd0, 0xcf, 0x11, 0xe0].every((b, i) => bytes[i] === b)) {
+    if (/\.doc$/i.test(file.name)) throw new LoadError('old-word');
+    if (/\.docx$/i.test(file.name)) throw new LoadError('locked-word');
+  }
   throw new LoadError('not-pdf');
 }

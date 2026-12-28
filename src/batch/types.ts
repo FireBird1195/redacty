@@ -43,6 +43,8 @@ export interface Reading {
   ocrCandidates: DetectionCandidate[];
   /** Words the image reader found, by page. */
   ocrWords: Readonly<Record<number, SelectableWord[]>>;
+  /** Pages with writing the image reader couldn't make out (handwriting, a language it doesn't know, a blurry scan). */
+  unread: readonly number[];
   /** Every automatic check has had its turn (even if one of them failed). */
   finished: boolean;
 }
@@ -112,6 +114,6 @@ export interface BatchState {
   fits: Layout | null;
   /** The person has finished redacting a file, so a layout can be offered. */
   layoutReady: boolean;
-  /** The last "Redact all files", for its message and its undo. */
-  sweep: { at: number; files: number; boxIds: Record<string, string[]> } | null;
+  /** The last "Redact all files", for its message and its undo. `kept`: what was left visible in the file it started from. */
+  sweep: { at: number; files: number; boxIds: Record<string, string[]>; kept?: { id: string; ids: string[] } } | null;
 }

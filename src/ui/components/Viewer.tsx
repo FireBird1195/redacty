@@ -22,6 +22,8 @@ import { extractPageText } from '../../pdf/text';
 import { pageWords, type SelectableWord } from '../../geometry/textSelect';
 import { DrawHint } from './DrawHint';
 import { markHintLearned } from '../drawHintSeen';
+import { FindText } from './FindText';
+import { useFinder } from './useFinder';
 import { SuggestionsPanel, type CandidateStatus } from './SuggestionsPanel';
 import type { Batch } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
@@ -165,6 +167,13 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   // A suggestion counts as accepted while any box made from it exists, so
   // undo/redo and deleting boxes keep the panel in sync.
   const accepted = acceptedIds(file);
+  const finder = useFinder({ pageCount: info.pageCount, wordsOf, ocrWords: reading.ocrWords, boxes: redactions.present.boxes, isRemoved });
+  /** Opens the list where the Find field is, and puts the cursor in it. */
+  function openFind() {
+    if (window.innerWidth < 1024) setSheet('findings');
+    else onReviewOpen(true);
+    requestAnimationFrame(() => document.getElementById('find-text')?.focus());
+  }
   const statusOf = (c: DetectionCandidate): CandidateStatus =>
     accepted.has(c.id) ? 'accepted' : file.rejected.has(c.id) ? 'rejected' : 'pending';
   const candidates = batch.suggestions(file).list;
@@ -541,6 +550,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         <div role="group" aria-label="Boxes" className="flex items-center gap-0.5">
           <ToolDivider className="hidden ed:block" />
           <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
+          <ToolButton icon="search" short="Find" label="Find" tip="Find a word and redact it everywhere" onClick={openFind} />
           <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirmClear(true)} />
         </div>
         {layouts}
@@ -735,7 +745,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                           boxes={boxesOnPage(redactions, page.index)}
                           selectedId={redactions.selectedId}
                           drawMode={drawMode}
-                          suggestions={candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending')}
+                          suggestions={[...candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending'), ...finder.places.filter((p) => p.page === page.index)]}
                           imageRegions={uncheckedImages(page.index)}
                           highlightId={highlightId}
                           onAdd={(rect) => {
@@ -753,7 +763,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                           onAcceptSuggestion={(c) => {
                             markHintLearned();
                             // Only the box that was tapped; other places of the same detail stay suggested.
-                            accept([c]);
+                            if (c.category === 'found') batch.acceptFound(file.id, [c]);
+                            else accept([c]);
                           }}
                         />
                       </PageView>
@@ -826,6 +837,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             onReject={reject}
             onRestore={(c) => batch.unreject(file.id, c)}
             onShow={showFinding}
+            find={<FindText finder={finder} reading={ocr.status === 'running' || !reading.finished} onRedact={(places) => batch.acceptFound(file.id, places)} onShow={showFinding} />}
+            unread={reading.unread.filter((p) => !isRemoved(p))}
           />
           <RememberSetting enabled={remember} onChange={onRemember} />
           </div>
@@ -836,7 +849,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         <ReviewCarousel
           items={candidates.filter((c) => statusOf(c) === 'pending').sort(readingOrder)}
           onFocus={revealFinding}
-          onRedact={(c) => accept([c])}
+          onRedact={accept}
           onSkip={reject}
           onRedactAll={onRedactAll}
           onShowList={() => {
