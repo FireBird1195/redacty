@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { makePayslip } from '../scorecard/payslips.ts';
 import { scan } from './a11y-scan.ts';
 import { openExport } from './exportHelpers.ts';
-import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
+import { atRest, expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
 test('on a phone, pages fit the screen width and navigation works', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
@@ -443,6 +443,8 @@ test('both sides of a card go on one A4 page on a phone', async ({ page }) => {
 
   // The dropdown is a sheet from the bottom, the width of the screen.
   await dialog.getByRole('combobox', { name: 'Page size' }).tap();
+  await expect(page.getByRole('option', { name: 'US Letter' })).toBeVisible();
+  await atRest(page); // it slides up, so wait for it to stop before measuring
   const row = (await page.getByRole('option', { name: 'US Letter' }).boundingBox())!;
   expect(row.height).toBeGreaterThanOrEqual(44);
   const foot = (await page.getByRole('group', { name: 'Show sizes in' }).boundingBox())!;
