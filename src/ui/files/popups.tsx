@@ -89,6 +89,32 @@ export function RedactAllChoice({ count, onAll, onOne, onClose }: { count: numbe
 }
 
 /**
+ * "Redact all files" when some suggestions in this file are still open: the
+ * person may have left them visible on purpose, so nothing extra is hidden
+ * without asking.
+ */
+export function SpotsChoice({ spots, open, layout, files, onChosen, onEverything, onClose }: { spots: number; open: number; layout?: string; files: number; onChosen: () => void; onEverything: () => void; onClose: () => void }) {
+  const these = spots === 1 ? 'the 1 spot' : `the ${spots} spots`;
+  return (
+    <Modal label="spots-title" onClose={onClose}>
+      <Title id="spots-title">What should we hide in all {files} files?</Title>
+      <p className="mt-2 text-ink-2">
+        {layout ? `Your layout "${layout}" has ${spots === 1 ? '1 spot' : `${spots} spots`}` : `You've hidden ${spots === 1 ? '1 spot' : `${spots} spots`} in this file`}. {open === 1 ? '1 more suggestion is' : `${open} more suggestions are`} still visible.
+      </p>
+      <div className="mt-6 flex flex-col gap-2">
+        <button type="button" onClick={onChosen} className={`${btn.gold} h-11`}>
+          Only {these} {layout ? 'in my layout' : 'I chose'}
+        </button>
+        <button type="button" onClick={onEverything} className={`${btn.secondary} h-11`}>
+          Those and the {open === 1 ? 'other suggestion' : `other ${open} suggestions`}
+        </button>
+      </div>
+      <p className="mt-3 text-[13px] text-ink-2">You can undo it for all files at once.</p>
+    </Modal>
+  );
+}
+
+/**
  * Over the page of the file it's about. Not modal: with several files, the
  * previews and the arrows still work, so one locked file never blocks the rest.
  * (The strip of files is at z-21: over the darkening, under the popup.)

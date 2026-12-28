@@ -24,7 +24,7 @@ import { initialRedactionState, redactionReducer, type RedactionAction } from '.
 import type { DetectionCandidate } from '../types/detection';
 import { LoadError } from '../types/pdf';
 import type { RedactionRect } from '../types/redaction';
-import { acceptedIds, combine, detected, readableImages, type Suggestions } from './combine';
+import { acceptedIds, combine, coveredShare, detected, readableImages, type Suggestions } from './combine';
 import { readSource } from './openSource';
 import { drawPreview } from './preview';
 import { NOT_READ, readAll, readImages, readText, type ReadContext } from './read';
@@ -52,6 +52,8 @@ export class Batch {
   private passwordOf = new Map<string, string>();
   private triedPasswords = new Map<string, number>();
   private views = new Map<string, { page: number; zoom: number }>();
+  /** The person has finished redacting a file. */
+  private finished = false;
   private learnTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the image reader had said before a deeper pass, if that is cut short. */
   private beforeDeep: OcrState | null = null;
@@ -371,6 +373,7 @@ export class Batch {
     const f = this.file(id);
     if (!f) return;
     if (!f.touched) this.patch(id, { same: findSameSpots(f, this.layouts()) });
+    this.offerLayout();
     if (this.file(id)!.bulk === 'waiting') this.redactBehind(id);
   }
 
@@ -393,9 +396,34 @@ export class Batch {
     return this.suggestions(f).list.filter((c) => !accepted.has(c.id) && !f.rejected.has(c.id));
   }
 
-  /** Kinds of detail the person said to keep, in the files they worked on. */
+  /**
+   * Suggestions still worth a look. After "Redact all files", the kinds the
+   * person chose to leave visible have been decided for the other files too.
+   */
+  toReview(f: BatchFile): DetectionCandidate[] {
+    const pending = this.pending(f);
+    if (f.bulk !== 'done' || pending.length === 0) return pending;
+    const kept = this.keptKinds();
+    return pending.filter((c) => c.category === 'layout' || !kept.has(c.category));
+  }
+
+  /**
+   * Kinds of detail the person said to keep, in the files they worked on. A
+   * kind they also hid somewhere isn't one of them: "account or member number"
+   * can be a staff number to keep and a bank account to hide.
+   */
   keptKinds(): Set<string> {
-    return new Set(this.state.files.flatMap((f) => (f.touched && f.rejected.size ? this.suggestions(f).list.filter((c) => f.rejected.has(c.id)).map((c) => c.category) : [])));
+    const kept = new Set<string>();
+    const hidden = new Set<string>();
+    for (const f of this.state.files) {
+      if (!f.touched) continue;
+      const accepted = acceptedIds(f);
+      for (const c of this.suggestions(f).list) {
+        if (f.rejected.has(c.id)) kept.add(c.category);
+        else if (accepted.has(c.id)) hidden.add(c.category);
+      }
+    }
+    return new Set([...kept].filter((k) => !hidden.has(k)));
   }
 
   edit(id: string, action: RedactionAction) {
@@ -415,6 +443,16 @@ export class Batch {
     this.setRejected(id, (r) => list.forEach((c) => r.delete(c.id)));
     // One undo step for the whole batch.
     this.edit(id, { type: 'addMany', rects: boxesFor(list) });
+  }
+
+  /** Redacts places the person searched for. A suggestion one of them covers is settled with it. */
+  acceptFound(id: string, places: DetectionCandidate[]) {
+    const f = this.file(id);
+    if (!f) return;
+    const on = (page: number, list: DetectionCandidate[]) => list.filter((c) => c.page === page).flatMap((c) => c.rects);
+    const settled = this.pending(f).filter((c) => c.rects.every((r) => coveredShare(r, on(c.page, places)) >= 0.9));
+    const rest = places.filter((p) => !p.rects.every((r) => coveredShare(r, on(p.page, settled)) >= 0.9));
+    this.accept(id, [...settled, ...rest]);
   }
 
   reject(id: string, c: DetectionCandidate) {
@@ -468,7 +506,14 @@ export class Batch {
     const f = this.current;
     if (!f.touched || f.redactions.present.boxes.length === 0) return;
     this.learnNow();
-    if (this.state.files.length > 1 && this.state.learned.length) this.set({ layoutReady: true });
+    this.finished = true;
+    this.offerLayout();
+  }
+
+  /** A layout is worth offering once another open file turns out to look like the ones that are done. */
+  private offerLayout() {
+    const { layoutReady, learned, files } = this.state;
+    if (this.finished && !layoutReady && learned.length && files.some((f) => !f.touched && f.same)) this.set({ layoutReady: true });
   }
 
   /** Does a saved layout fit the file on screen? */
@@ -519,15 +564,40 @@ export class Batch {
 
   // ── Redact all files ──────────────────────────────────────────────────
 
-  /** Blacks out everything suggested here, then the same in every file like it. */
-  redactAllFiles() {
+  /**
+   * What the person has already settled on for this file, if suggestions are
+   * still open beside it: the boxes they made, or the layout they're using.
+   * "Redact all files" then has to ask which they mean.
+   */
+  chosenHere(): { spots: number; open: number; layout?: string } | null {
+    const f = this.current;
+    const { same } = this.suggestions(f);
+    const pending = this.pending(f);
+    const { picked } = this.state;
+    const fromLayout = picked && f.same ? pending.filter((c) => same.get(c.id) === true) : [];
+    const spots = f.redactions.present.boxes.length + fromLayout.length;
+    const open = pending.length - fromLayout.length;
+    return spots > 0 && open > 0 ? { spots, open, ...(picked && f.same ? { layout: picked.name } : {}) } : null;
+  }
+
+  /**
+   * Blacks out what's suggested here, then the same in every file like it.
+   * `onlyChosen`: only what the person chose here (see chosenHere). The other
+   * suggestions stay visible, in this file and in the rest.
+   */
+  redactAllFiles({ onlyChosen = false } = {}) {
     const here = this.current;
     const before = new Set(here.redactions.present.boxes.map((b) => b.id));
-    this.accept(here.id, this.pending(here));
+    const { same } = this.suggestions(here);
+    const pending = this.pending(here);
+    const hide = onlyChosen ? (this.state.picked ? pending.filter((c) => same.get(c.id) === true) : []) : pending;
+    const keep = pending.filter((c) => !hide.includes(c)).map((c) => c.id);
+    this.accept(here.id, hide);
+    this.setRejected(here.id, (r) => keep.forEach((id) => r.add(id)));
     this.patch(here.id, { touched: true });
     this.finishCurrent();
     const added = this.current.redactions.present.boxes.flatMap((b) => (before.has(b.id) ? [] : [b.id]));
-    this.set({ sweep: { at: Date.now(), files: 0, boxIds: { [here.id]: added } } });
+    this.set({ sweep: { at: Date.now(), files: 0, boxIds: { [here.id]: added }, ...(keep.length ? { kept: { id: here.id, ids: keep } } : {}) } });
     const { files, currentId } = this.state;
     const at = files.findIndex((f) => f.id === currentId);
     // Down the previews from this file on, then the ones before it.
@@ -563,7 +633,9 @@ export class Batch {
       sweep: null,
       files: files.map((f) => {
         const ids = sweep.boxIds[f.id] ?? [];
-        return { ...f, bulk: 'none', sweep: 0, redactions: redactionReducer(f.redactions, { type: 'removeMany', ids }), saved: ids.length ? false : f.saved };
+        const kept = sweep.kept?.id === f.id ? sweep.kept.ids : [];
+        const rejected = kept.length ? new Set([...f.rejected].filter((id) => !kept.includes(id))) : f.rejected;
+        return { ...f, rejected, bulk: 'none', sweep: 0, redactions: redactionReducer(f.redactions, { type: 'removeMany', ids }), saved: ids.length ? false : f.saved };
       }),
     });
     this.learnSoon();
@@ -601,10 +673,9 @@ export function needsLook(batch: Batch, f: BatchFile): boolean {
   if (f.bulk !== 'done' || f.looked) return false;
   const r = f.reading;
   if (r.scan.status !== 'done') return true;
-  const unread = r.scan.result.pageText.includes('error') || r.ocr.status === 'error' || r.barcodes.status !== 'done';
+  const unread = r.unread.length > 0 || r.scan.result.pageText.includes('error') || r.ocr.status === 'error' || r.barcodes.status !== 'done';
   if (unread || (f.info?.pageCount ?? 0) > (r.scan.result.words?.length ?? 0)) return true;
   // A spot we weren't sure of, or a kind of detail that wasn't in the file they
   // redacted. A kind they chose to keep there isn't worth stopping for.
-  const kept = batch.keptKinds();
-  return batch.pending(f).some((c) => c.category === 'layout' || !kept.has(c.category));
+  return batch.toReview(f).length > 0;
 }

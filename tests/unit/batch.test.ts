@@ -132,6 +132,71 @@ describe('working on many files', () => {
     expect(needsLook(batch, at(1))).toBe(false);
   });
 
+  it('asks before hiding more than the person chose, and can hide only that in every file', async () => {
+    open(slip(0), slip(1), slip(2));
+    await allRead();
+    expect(batch.chosenHere()).toBeNull(); // nothing decided yet: "everything suggested" is the only reading
+    const pan = batch.pending(at(0)).find((c) => c.category === 'pan')!;
+    const others = batch.pending(at(0)).length - 1;
+    batch.accept(at(0).id, [pan]);
+    expect(batch.chosenHere()).toEqual({ spots: 1, open: others });
+
+    batch.redactAllFiles({ onlyChosen: true });
+    expect(boxes(at(0)).map((b) => b.detectionId)).toEqual([pan.id]);
+    for (const n of [1, 2]) {
+      expect(boxes(at(n)).length).toBe(1);
+      expect(uncovered(n).map((d) => d.field)).not.toContain('pan');
+      expect(needsLook(batch, at(n))).toBe(false);
+      // Left visible on purpose, so the Export screen doesn't ask about them again.
+      expect(batch.pending(at(n)).length).toBeGreaterThan(0);
+      expect(batch.toReview(at(n))).toEqual([]);
+    }
+
+    batch.undoAllFiles();
+    expect(batch.pending(at(0))).toHaveLength(others);
+    expect(boxes(at(0)).map((b) => b.detectionId)).toEqual([pan.id]);
+    expect(boxes(at(1))).toEqual([]);
+  });
+
+  it('a kind that was both hidden and kept is still worth a look in the other files', async () => {
+    open(slip(0));
+    await allRead();
+    const [a, b] = batch.pending(at(0)).filter((c, _, all) => all.some((x) => x !== c && x.category === c.category));
+    expect(a.category).toBe(b.category);
+    batch.reject(at(0).id, a);
+    expect(batch.keptKinds()).toContain(a.category);
+    batch.accept(at(0).id, [b]);
+    expect(batch.keptKinds()).not.toContain(a.category);
+  });
+
+  it('only offers to save a layout when another file looks like the one that was redacted', async () => {
+    open(slip(0), fixture('02-multi-page.pdf'));
+    await allRead();
+    batch.accept(at(0).id, batch.pending(at(0)));
+    batch.finishCurrent();
+    expect(batch.get().layoutReady).toBe(false);
+    batch.add([slip(1)]);
+    await allRead();
+    expect(batch.get().layoutReady).toBe(true);
+  });
+
+  it('settles the suggestions a searched-for place covers', async () => {
+    open(slip(0));
+    await allRead();
+    const [first] = batch.pending(at(0));
+    batch.acceptFound(at(0).id, [{ ...first, id: 'find-text-0-1-1', category: 'found' }]);
+    expect(boxes(at(0)).map((b) => b.detectionId)).toEqual(first.rects.map(() => first.id));
+    expect(batch.pending(at(0)).some((c) => c.id === first.id)).toBe(false);
+  });
+
+  it('says what to do with an old or locked Word file', async () => {
+    const ole = new Uint8Array(600);
+    ole.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    open(new File([ole], 'essay.doc'), new File([ole], 'locked.docx'), new File([ole], 'marks.xls'));
+    await settled(() => batch.get().files.every((f) => f.problem));
+    expect(batch.get().files.map((f) => f.problem)).toEqual(['old-word', 'locked-word', 'not-pdf']);
+  });
+
   it('keeps each file its own work while moving between them', async () => {
     open(slip(0), slip(1));
     await allRead();

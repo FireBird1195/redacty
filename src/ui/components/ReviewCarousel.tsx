@@ -4,13 +4,15 @@ import { btn } from '../kit';
 import type { DetectionCandidate } from '../../types/detection';
 import { CATEGORY_LABELS } from '../../types/detection';
 import { reason } from './findingReason';
+import { sameDetail } from './repeats';
 
 interface Props {
   /** Suggestions still waiting for a decision, in page order. */
   items: DetectionCandidate[];
   /** Bring this one into view on the page and outline it. */
   onFocus: (c: DetectionCandidate) => void;
-  onRedact: (c: DetectionCandidate) => void;
+  /** One, or the same detail everywhere it was found. */
+  onRedact: (list: DetectionCandidate[]) => void;
   onSkip: (c: DetectionCandidate) => void;
   onRedactAll: () => void;
   onShowList: () => void;
@@ -31,6 +33,7 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
   const [index, setIndex] = useState(0);
   const i = Math.min(index, Math.max(0, items.length - 1));
   const current = items[i];
+  const everywhere = current ? sameDetail(current, items) : [];
   // The next card lands in the same place and looks much the same, so it slides
   // in: otherwise it's easy to miss that it changed, and tap again.
   const [arriving, setArriving] = useState<{ id: string; from: 1 | -1 } | null>(null);
@@ -138,10 +141,15 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
                 <button type="button" onClick={() => decide(c, onSkip)} className={`${btn.secondary} flex-1 justify-center`}>
                   Keep visible
                 </button>
-                <button type="button" onClick={() => decide(c, onRedact)} className={`${btn.primary} flex-1 justify-center`}>
+                <button type="button" onClick={() => decide(c, () => onRedact([c]))} className={`${btn.primary} flex-1 justify-center`}>
                   Black it out
                 </button>
               </div>
+              {n === i && everywhere.length > 1 && (
+                <button type="button" onClick={() => decide(c, () => onRedact(everywhere))} className={`${btn.quiet} mt-1 w-full justify-center underline underline-offset-4`}>
+                  Black out in all {everywhere.length} places
+                </button>
+              )}
             </article>
           ))}
         </div>

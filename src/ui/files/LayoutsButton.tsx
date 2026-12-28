@@ -16,8 +16,8 @@ interface Props {
   onView: (v: LayoutsView) => void;
 }
 
-/** closed, the one-time note, the list, or the box to name a layout. */
-export type LayoutsView = 'closed' | 'note' | 'list' | 'name';
+/** closed, the one-time note, the list, the box to name a layout, or "Saved". */
+export type LayoutsView = 'closed' | 'note' | 'list' | 'name' | 'saved';
 
 /**
  * The Saved Layouts tool. After the first file is redacted it lights up and a
@@ -57,7 +57,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
       </button>
       {view !== 'closed' && (
         <Note anchor={button} onClose={() => onView('closed')} label={view === 'list' ? 'Saved Layouts' : 'Same boxes next time?'}>
-          {view === 'list' ? <LayoutList batch={batch} state={state} onView={onView} /> : <SaveNote key={view} batch={batch} naming={view === 'name'} onView={onView} />}
+          {view === 'list' ? <LayoutList batch={batch} state={state} onView={onView} /> : view === 'saved' ? <Saved name={savedLayouts[0]?.name ?? ''} onView={onView} /> : <SaveNote key={view} batch={batch} naming={view === 'name'} onView={onView} />}
         </Note>
       )}
     </>
@@ -117,33 +117,37 @@ function Note({ anchor, onClose, label, children }: { anchor: React.RefObject<HT
   );
 }
 
+/** The newest layout is the one just saved. */
+function Saved({ name, onView }: { name: string; onView: (v: LayoutsView) => void }) {
+  return (
+    <div role="status">
+      <p className="font-bold">Saved "{name}"</p>
+      <p className="mt-1 text-ink-2">Next time you open a similar file, it's right here.</p>
+      <div className="mt-3 flex justify-end">
+        <button type="button" onClick={() => onView('closed')} className={`${btn.primary} ${btn.small} h-8`}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SaveNote({ batch, naming, onView }: { batch: Batch; naming: boolean; onView: (v: LayoutsView) => void }) {
   const [name, setName] = useState('');
-  const [result, setResult] = useState<'saved' | 'failed' | null>(null);
+  const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (naming) input.current?.focus({ preventScroll: true });
   }, [naming]);
 
-  if (result === 'saved') {
-    return (
-      <div role="status">
-        <p className="font-bold">Saved "{name.trim()}"</p>
-        <p className="mt-1 text-ink-2">Next time you open a similar file, it's right here.</p>
-        <div className="mt-3 flex justify-end">
-          <button type="button" onClick={() => onView('closed')} className={`${btn.primary} ${btn.small} h-8`}>
-            Done
-          </button>
-        </div>
-      </div>
-    );
-  }
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         if (!naming) return onView('name');
-        if (name.trim()) setResult(batch.save(name) ? 'saved' : 'failed');
+        if (!name.trim()) return;
+        if (batch.save(name)) onView('saved');
+        else setFailed(true);
       }}
     >
       <h2 className="text-[17px] font-bold tracking-[-0.012em]">Same boxes next time?</h2>
@@ -157,7 +161,7 @@ function SaveNote({ batch, naming, onView }: { batch: Batch; naming: boolean; on
             maxLength={LONGEST_NAME}
             onChange={(e) => {
               setName(e.target.value);
-              setResult(null);
+              setFailed(false);
             }}
             placeholder="Acme payslip"
             autoComplete="off"
@@ -165,7 +169,7 @@ function SaveNote({ batch, naming, onView }: { batch: Batch; naming: boolean; on
           />
         </label>
       )}
-      {result === 'failed' && (
+      {failed && (
         <p role="alert" className="mt-2 text-sm font-semibold text-error">
           We couldn't save this one. The page has too few labels to recognise it by, or your browser is blocking storage.
         </p>

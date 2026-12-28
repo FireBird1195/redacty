@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { listPages } from '../../detect/scan';
 import type { OcrState, ScanState } from '../../batch/types';
 import type { BarcodeScanState } from '../../state/barcodeScan';
 import { reason } from './findingReason';
+import { sameDetail } from './repeats';
 import { imagesToRead } from '../../detect/imageCandidates';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
@@ -49,6 +50,10 @@ interface Props {
   onReject: (c: DetectionCandidate) => void;
   onRestore: (c: DetectionCandidate) => void;
   onShow: (c: DetectionCandidate) => void;
+  /** The Find field, at the top of the list. */
+  find: ReactNode;
+  /** Pages with writing the image reader couldn't make out. */
+  unread: number[];
 }
 
 const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', accepted: 'Marked', rejected: 'Ignored' };
@@ -59,7 +64,7 @@ const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', acc
  * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, severalFiles, onReject, onRestore, onShow } = props;
+  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, severalFiles, onReject, onRestore, onShow, find, unread } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [missedOpen, setMissedOpen] = useState(false);
@@ -67,6 +72,33 @@ export function SuggestionsPanel(props: Props) {
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
   const pending = candidates.filter((c) => statusOf(c) === 'pending');
   const marked = candidates.filter((c) => statusOf(c) === 'accepted').length;
+
+  // The same detail in several places, by suggestion: one press can settle them all.
+  const repeats = useMemo(() => {
+    const groups = new Map<string, DetectionCandidate[]>();
+    for (const c of pending) {
+      if (groups.has(c.id)) continue;
+      const all = sameDetail(c, pending);
+      if (all.length > 1) for (const x of all) groups.set(x.id, all);
+    }
+    return groups;
+    // `pending` is a new list on every render; what's in it only changes with these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidates, pending.length]);
+
+  // The button that was pressed goes away with the decision, so the keyboard
+  // moves on to the next suggestion instead of being sent back to the top of the page.
+  const panel = useRef<HTMLDivElement>(null);
+  function moveOn(from: HTMLElement) {
+    const rows = Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-testid=suggestion]') ?? []);
+    const at = rows.findIndex((r) => r.contains(from) || !!(from.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING));
+    window.requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return; // still somewhere useful
+      const now = Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-testid=suggestion]') ?? []);
+      const next = [...now.slice(Math.max(0, at)), ...now.slice(0, Math.max(0, at))].find((r) => r.dataset.status === 'pending');
+      (next?.querySelector<HTMLElement>('[data-decide]') ?? panel.current?.querySelector<HTMLElement>('[data-summary]'))?.focus({ preventScroll: !next });
+    });
+  }
 
   const statusLine =
     scan.status === 'scanning'
@@ -95,9 +127,9 @@ export function SuggestionsPanel(props: Props) {
   }
 
   return (
-    <div className="flex flex-col text-sm" data-testid="suggestions-panel">
+    <div ref={panel} className="flex flex-col text-sm" data-testid="suggestions-panel">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3 ed:pt-0">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 outline-none" tabIndex={-1} data-summary>
           <p
             role={scan.status === 'error' ? 'alert' : 'status'}
             aria-live="polite"
@@ -147,14 +179,18 @@ export function SuggestionsPanel(props: Props) {
 
       {scan.status === 'done' && (
         <>
+          {find}
           <div className="flex flex-col gap-3 px-4 pt-3 empty:hidden">
-            <Notices scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
+            <Notices unread={unread} scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
           </div>
 
           {pending.length > 0 && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
               {(pending.length > 1 || severalFiles) && (
-                <button type="button" onClick={onAcceptAll} className={`${btn.secondary} ${btn.small}`}>
+                <button type="button" onClick={(e) => {
+                    onAcceptAll();
+                    moveOn(e.currentTarget);
+                  }} className={`${btn.secondary} ${btn.small}`}>
                   Redact all {pending.length}
                 </button>
               )}
@@ -178,7 +214,10 @@ export function SuggestionsPanel(props: Props) {
                     {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{items.length}</span>
                   </h3>
                   {pendingHere.length > 1 && (
-                    <button type="button" onClick={() => onAccept(pendingHere)} className={`${link} text-[13px]`}>
+                    <button type="button" onClick={(e) => {
+                        onAccept(pendingHere);
+                        moveOn(e.currentTarget);
+                      }} className={`${link} text-[13px]`}>
                       Redact these {pendingHere.length}
                     </button>
                   )}
@@ -189,9 +228,23 @@ export function SuggestionsPanel(props: Props) {
                       key={c.id}
                       c={c}
                       status={statusOf(c)}
-                      onAccept={() => onAccept([c])}
-                      onReject={() => onReject(c)}
-                      onRestore={() => onRestore(c)}
+                      onAccept={(from) => {
+                        onAccept([c]);
+                        moveOn(from);
+                      }}
+                      onReject={(from) => {
+                        onReject(c);
+                        moveOn(from);
+                      }}
+                      onRestore={(from) => {
+                        onRestore(c);
+                        moveOn(from);
+                      }}
+                      repeats={statusOf(c) === 'pending' ? (repeats.get(c.id)?.length ?? 1) : 1}
+                      onAcceptRepeats={(from) => {
+                        onAccept(repeats.get(c.id) ?? [c]);
+                        moveOn(from);
+                      }}
                       onShow={() => {
                         setLastShown(c.id);
                         onShow(c);
@@ -227,12 +280,14 @@ export function SuggestionsPanel(props: Props) {
 }
 
 function Notices({
+  unread,
   scan,
   barcodes,
   candidates,
   ocr,
   onRunOcr,
 }: {
+  unread: number[];
   scan: Extract<ScanState, { status: 'done' }>;
   barcodes: BarcodeScanState;
   candidates: DetectionCandidate[];
@@ -251,6 +306,12 @@ function Notices({
           {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'} (a
           picture of a page), so we read {scanned.length === 1 ? 'it' : 'them'} with the image reader. That can miss things.
           Please look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
+        </p>
+      )}
+      {unread.length > 0 && (
+        <p role="alert" className={notice.warn} data-testid="unread-warning">
+          There is writing on {unread.length === 1 ? 'page' : 'pages'} {listPages(unread)} that we couldn't read. It may be handwriting, another
+          language or a blurry scan. Please look for private details there and box them yourself.
         </p>
       )}
       {mixed.length > 0 && ocr.status !== 'done' && (
@@ -396,9 +457,12 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
 function SuggestionRow(props: {
   c: DetectionCandidate;
   status: CandidateStatus;
-  onAccept: () => void;
-  onReject: () => void;
-  onRestore: () => void;
+  onAccept: (from: HTMLElement) => void;
+  onReject: (from: HTMLElement) => void;
+  onRestore: (from: HTMLElement) => void;
+  /** How many places this same detail is waiting in, with this one. */
+  repeats: number;
+  onAcceptRepeats: (from: HTMLElement) => void;
   onShow: () => void;
   revealed: boolean;
   onToggleReveal: () => void;
@@ -422,7 +486,8 @@ function SuggestionRow(props: {
       ) : (
         <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
       )}
-      <button type="button" onClick={props.onShow} className="min-w-0 flex-1 text-left">
+      <div className="min-w-0 flex-1">
+      <button type="button" onClick={props.onShow} className="block w-full text-left">
         <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
           {status === 'accepted' && !props.revealed ? (
             // Once marked, the value is hidden here too (screen sharing, people
@@ -454,13 +519,19 @@ function SuggestionRow(props: {
           <span className="sr-only">. Shows it on the page.</span>
         </span>
       </button>
+      {props.repeats > 1 && (
+        <button type="button" onClick={(e) => props.onAcceptRepeats(e.currentTarget)} className={`${link} py-0.5 text-[13px]`} aria-label={`Redact in all ${props.repeats} places: ${c.matchedText}`}>
+          Redact in all {props.repeats} places
+        </button>
+      )}
+      </div>
       <div className="flex shrink-0 items-center gap-1">
         {status === 'pending' && (
           <>
-            <button type="button" onClick={props.onAccept} className={`${btn.secondary} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
+            <button type="button" data-decide onClick={(e) => props.onAccept(e.currentTarget)} className={`${btn.secondary} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
               Redact
             </button>
-            <button type="button" onClick={props.onReject} className={`${btn.quiet} ${btn.small} text-ink-2`} aria-label={`Ignore ${c.matchedText}`}>
+            <button type="button" onClick={(e) => props.onReject(e.currentTarget)} className={`${btn.quiet} ${btn.small} text-ink-2`} aria-label={`Ignore ${c.matchedText}`}>
               Ignore
             </button>
           </>
@@ -480,7 +551,7 @@ function SuggestionRow(props: {
           </>
         )}
         {status === 'rejected' && (
-          <button type="button" onClick={props.onRestore} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">
+          <button type="button" onClick={(e) => props.onRestore(e.currentTarget)} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">
             Restore
           </button>
         )}
