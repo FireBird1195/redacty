@@ -34,7 +34,7 @@ Two things go wrong:
 | How to remove information | Edit the PDF's text; draw boxes; rebuild pages as images | Rebuild as images | The only approach where *nothing* hidden can survive. Loses selectable text, which is acceptable for a redacted copy. |
 | Automatic detection | None; AI model; patterns + checksums | Patterns + checksums, user approves | Works offline, explainable ("Format + checksum", "Next to a label"), testable. Honest about misses. |
 | Box style | Semi-transparent; solid black | Solid black | Users trust what they see; a see-through box makes them doubt it works. |
-| Scanned pages | Ignore; always OCR; OCR on request | Clear message + OCR on request | OCR costs a 7 MB download and time on phones. Users choose. |
+| Scanned pages | Ignore; always OCR; OCR on request | First OCR on request, then automatic | Scans are where people miss things, and most never pressed the button. It reads on the device and says which pages it read. |
 | Saving work | Never; save the PDF; save box positions | Positions only, opt-in, 7 days | Recovery without ever storing the document. |
 | Learning from misses | Collect documents; collect anonymous stats; user-sent category report | Category report via GitHub issue | Improves the rules with zero document data. |
 | Hosting | GitHub Pages; Cloudflare Pages | Cloudflare Pages | Real security headers on the free plan. |
@@ -43,10 +43,15 @@ Two things go wrong:
 
 - Viewer for PDFs up to 100 pages on desktop and phones, with lazy page rendering to keep memory flat.
 - Drawing, moving and resizing boxes with mouse, touch, pen or keyboard; full undo/redo.
-- 23 kinds of suggestions, including Indian IDs, demat and bank details, QR codes, barcodes and photos.
+- 29 kinds of suggestions, including Indian, US, UK and Canadian IDs, bank and demat details, medical record numbers, QR codes,
+  barcodes and photos.
+- PDFs, Word files and photos, one or up to 100 together. A photo comes back as a photo, without its location.
+- "Redact all files", and Saved Layouts: hide the details in one payslip, and the same spots are suggested in the rest.
 - OCR for scans and images, run on the device.
 - Page editing: turn, remove, black out.
+- One Export screen: join files into one PDF or keep them apart, page sizes, quality, an optional password.
 - Destructive export with a 6-point automatic verification and a preview of the actual output file.
+- A phone layout of its own: scroll for pages, every open file one tap away.
 - Privacy page with verification steps; opt-in "Remember my boxes"; a "What did we miss?" loop.
 
 ## How quality was checked

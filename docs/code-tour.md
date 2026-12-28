@@ -1,6 +1,6 @@
 # Code tour
 
-About 10,000 lines of TypeScript. You don't need to read them all. These ten files, in this order, explain how
+About 20,000 lines of TypeScript, a few thousand of them name lists. You don't need to read them all. These ten files, in this order, explain how
 Redacty works. Give it an hour.
 
 | # | File | Why read it |
