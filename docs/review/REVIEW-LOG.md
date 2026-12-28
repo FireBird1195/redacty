@@ -139,7 +139,7 @@ One documented exception in the accessibility scan: the highlights drawn over th
    - securityheaders.com over HTTPS: **A+**. CSP with `frame-ancestors 'none'`, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy and COOP all served as real headers.
    - Live run of the sample bank statement with three boxes: export passed 6 of 6 checks.
    - Cloudflare adds its own `NEL` / `Report-To` headers, which let a browser report failed requests (addresses and error types, never file contents) to Cloudflare. `_headers` asks to drop them; at the last check they were still sent.
-   - Plain `http://` isn't redirected on workers.dev. Browsers that visited once over HTTPS keep using it (HSTS); a custom domain with "Always Use HTTPS" would close this.
+   - Plain `http://` answers 200 instead of redirecting, which only tools like `curl` see. Browsers go to `https://` before loading anything, first visit included, because all of `.dev` is on the HSTS preload list (https://www.registry.google/domains/dev/). Checked 27 Dec 2026: a fresh Chromium switched by itself, and `.dev` is on Chrome's and Firefox's lists; Safari not tested. A redirect script was left out on purpose: it would add server code. A move to a domain outside `.dev` needs Cloudflare's "Always Use HTTPS" turned on.
 2. Export a 50 to 100 page scanned PDF on a low-memory Android phone and on an iPhone.
 3. Desktop Safari: export, then Email, and confirm both the download and the mail app open.
 4. A short VoiceOver or NVDA pass through open, review, export, download.
