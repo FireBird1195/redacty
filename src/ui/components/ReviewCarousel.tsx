@@ -14,9 +14,8 @@ interface Props {
   /** One, or the same detail everywhere it was found. */
   onRedact: (list: DetectionCandidate[]) => void;
   onSkip: (c: DetectionCandidate) => void;
+  /** Everything suggested in this file. */
   onRedactAll: () => void;
-  /** "Redact all" covers the other open files too. */
-  allFiles: boolean;
   onShowList: () => void;
   onClose: () => void;
 }
@@ -29,7 +28,7 @@ interface Props {
  *
  * Nothing is redacted without a tap (Principle 5).
  */
-export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, allFiles, onShowList, onClose }: Props) {
+export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, onShowList, onClose }: Props) {
   const row = useRef<HTMLDivElement>(null);
   const settle = useRef<number | undefined>(undefined);
   const [index, setIndex] = useState(0);
@@ -109,7 +108,7 @@ export function ReviewCarousel({ items, onFocus, onRedact, onSkip, onRedactAll, 
               List
             </button>
             <button type="button" onClick={onRedactAll} className={`${btn.quiet} ${btn.small}`}>
-              Redact all {allFiles ? 'files' : items.length}
+              Redact All<span className="sr-only"> {items.length}</span>
             </button>
           </>
         ) : (

@@ -32,6 +32,10 @@ interface Props {
   onUpdate: (id: string, rect: NormalizedRect) => void;
   /** A finding the user just jumped to: it gets a ring, and a second one closes in on it. */
   highlightId?: string | null;
+  /** Suggestions brought back with "Show": their boxes let the page through, on screen only. */
+  seeThrough?: ReadonlySet<string>;
+  /** A press on a see-through box closes it again. */
+  onBlackAgain?: (detectionId: string) => void;
 }
 
 /** Drags smaller than this (in CSS pixels) count as a tap, not a box. */
@@ -51,7 +55,7 @@ const MIN_BOX_CSS_PX = 4;
  * usual, and a drag that starts sideways (across a line of text) draws a box.
  * Once a drag has started sideways it can go down too, to cover a block.
  */
-export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onAddMany, loadWords, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId }: Props) {
+export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions = [], imageRegions = [], onAdd, onAddMany, loadWords, onSelect, onDelete, onUpdate, onAcceptSuggestion, highlightId, seeThrough, onBlackAgain }: Props) {
   const layer = useRef<HTMLDivElement>(null);
   const start = useRef<Point | null>(null);
   const [draft, setDraft] = useState<NormalizedRect | null>(null);
@@ -310,6 +314,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
         const stored = toDisplayedRect(b.rect, page.rotation);
         const d = dragRect?.id === b.id ? dragRect.rect : stored;
         const selected = b.id === selectedId;
+        const through = !!b.detectionId && !!seeThrough?.has(b.detectionId);
         return (
           <div
             key={b.id}
@@ -321,8 +326,10 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               type="button"
               data-testid="redaction-box"
               data-box-id={b.id}
+              data-see-through={through || undefined}
+              title={through ? 'Shown for now, and still blacked out in the export. Click to hide it again.' : undefined}
               data-rect={[b.rect.x, b.rect.y, b.rect.width, b.rect.height].map((n) => n.toFixed(5)).join(',')}
-              aria-label={`Redaction box ${i + 1} on page ${page.index + 1}`}
+              aria-label={`Redaction box ${i + 1} on page ${page.index + 1}${through ? ', shown for now' : ''}`}
               aria-pressed={selected}
               style={{ touchAction: selected ? 'none' : undefined }}
               onPointerDown={(e) => {
@@ -340,6 +347,7 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
               }}
               onClick={(e) => {
                 e.stopPropagation();
+                if (through) onBlackAgain?.(b.detectionId!);
                 if (!selected) onSelect(b.id);
               }}
               onKeyDown={(e) => {
@@ -352,10 +360,11 @@ export function RedactionLayer({ page, boxes, selectedId, drawMode, suggestions 
                 }
               }}
               className={[
-                'block h-full w-full bg-black',
+                'block h-full w-full',
+                through ? 'see-through' : 'bg-black',
                 selected ? 'cursor-move' : 'cursor-pointer',
                 // A new box is drawn like a marker stroke (feedback that it took).
-                drawn.has(b.id) ? 'ink-wipe' : '',
+                drawn.has(b.id) && !through ? 'ink-wipe' : '',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-link',
                 selected ? 'outline-2 outline-offset-1 outline-link' : '',
               ].join(' ')}

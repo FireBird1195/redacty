@@ -25,7 +25,7 @@ test('a Word file opens as a PDF on the device, its details are found as text, a
   // The last line of the long section made it into the PDF (nothing lost at page cuts).
   await expect(asText.filter({ hasText: FAKE.aadhaar })).toContainText(/Page [4-6]/);
 
-  await panel.getByRole('button', { name: /^Redact all/ }).click();
+  await panel.getByRole('button', { name: /^Redact All/ }).click();
   // The export screen says a Word file comes back as a PDF.
   await openExport(page);
   await expect(page.getByTestId('export-format-note')).toHaveText('Word files come back as PDFs.');

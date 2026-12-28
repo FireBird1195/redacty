@@ -55,8 +55,6 @@ interface Props {
   onPrivacy: () => void;
   /** Redact everything suggested in this file. */
   onRedactAll: () => void;
-  /** Redact everything suggested in every open file. Only while another file has something open. */
-  allFiles?: AllFiles;
   /** The file was just unlocked: its pages come into focus. */
   reveal: boolean;
   /** Opens the Export screen. */
@@ -72,11 +70,6 @@ interface Props {
   files?: FilesControls;
   /** The Saved Layouts tool. */
   layouts: ReactNode;
-}
-
-export interface AllFiles {
-  count: number;
-  onRedact: () => void;
 }
 
 /** What the editor needs to know about the other files. */
@@ -105,7 +98,7 @@ const ARROW_PADDING = 72;
  * is recomputed on every resize, and zoom is applied on top of it. Page sizes are
  * derived, never stored, so rotating a phone just re-lays-out the pages.
  */
-export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, allFiles, reveal, onExport, onAdd, check, reviewOpen, onReviewOpen, files, layouts }: Props) {
+export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPrivacy, onRedactAll, reveal, onExport, onAdd, check, reviewOpen, onReviewOpen, files, layouts }: Props) {
   const { info, proxy } = doc;
   const [viewer, dispatch] = useReducer(viewerReducer, null, () => {
     const { page, zoom } = batch.viewOf(file.id);
@@ -184,6 +177,15 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const statusOf = (c: DetectionCandidate): CandidateStatus =>
     accepted.has(c.id) ? 'accepted' : file.rejected.has(c.id) ? 'rejected' : 'pending';
   const candidates = batch.suggestions(file).list;
+  // Details brought back with "Show", in the list and on the page. On screen
+  // only: the export never looks at this. One that is undone starts hidden again.
+  const [shown, setShown] = useState<ReadonlySet<string>>(NONE_SHOWN);
+  if ([...shown].some((id) => !accepted.has(id))) setShown(new Set([...shown].filter((id) => accepted.has(id))));
+  function toggleShown(c: DetectionCandidate) {
+    if (shown.has(c.id)) return setShown(without(shown, c.id));
+    setShown(new Set([...shown, c.id]));
+    showFinding(c);
+  }
   const uncheckedImages = (pageIndex: number) =>
     scan.status === 'done' && ocr.status !== 'done' && scan.result.pageText[pageIndex] === 'has-text' ? readableImages(reading, pageIndex) : [];
 
@@ -755,6 +757,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                           suggestions={[...candidates.filter((c) => c.page === page.index && statusOf(c) === 'pending'), ...finder.places.filter((p) => p.page === page.index)]}
                           imageRegions={uncheckedImages(page.index)}
                           highlightId={highlightId}
+                          seeThrough={shown}
+                          onBlackAgain={(id) => setShown((s) => without(s, id))}
                           onAdd={(rect) => {
                             markHintLearned();
                             edit({ type: 'add', rect: { id: newId(), page: page.index, rect, source: 'manual' } });
@@ -835,12 +839,16 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
             barcodes={barcodes}
             candidates={candidates}
             ocr={ocr}
-            onRunOcr={() => batch.readImagesNow(ocr.status === 'error' && !!ocr.deep)}
-            onDeepScan={() => batch.readImagesNow(true)}
+            onRunOcr={() => batch.readImagesNow()}
+            deep={reading.finished ? reading.deep : undefined}
+            onDeepScan={batch.scansDeeper(file) ? undefined : () => batch.scanDeeperNow()}
             statusOf={statusOf}
             onAccept={accept}
             onAcceptAll={onRedactAll}
-            allFiles={allFiles}
+            onUndoAll={batch.allBoxes(file).length > 0 ? () => batch.undoAll() : undefined}
+            onUndo={(c) => batch.unaccept(file.id, c)}
+            shown={shown}
+            onToggleShown={toggleShown}
             onReject={reject}
             onRestore={(c) => batch.unreject(file.id, c)}
             onShow={showFinding}
@@ -858,8 +866,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           onFocus={revealFinding}
           onRedact={accept}
           onSkip={reject}
-          onRedactAll={allFiles?.onRedact ?? onRedactAll}
-          allFiles={!!allFiles}
+          onRedactAll={onRedactAll}
           onShowList={() => {
             setHighlightId(null);
             setSheet('findings');
@@ -882,6 +889,9 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     </div>
   );
 }
+
+const NONE_SHOWN: ReadonlySet<string> = new Set();
+const without = (ids: ReadonlySet<string>, id: string) => new Set([...ids].filter((x) => x !== id));
 
 /** One stable loader per page, each reading that page's words at most once. */
 function wordLoaders(proxy: OpenedPdf['proxy']) {

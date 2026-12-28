@@ -120,6 +120,6 @@ test('tapping a dashed suggestion on the page redacts it', async ({ page }) => {
   await outlines.first().click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(1);
   await expect(outlines).toHaveCount(6);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(outlines).toHaveCount(7);
 });

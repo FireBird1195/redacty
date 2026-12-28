@@ -30,13 +30,9 @@ const warmUp = () => {
   void import('./export/combinedPdf');
   // The QR code reader runs on every file, so fetch it now too.
   void import('./detect/barcodes').then((m) => m.warmBarcodeReader()).catch(() => {});
-  // The image reader (OCR) is about 31 MB with its Hindi part, so it is fetched early only on a
-  // computer that hasn't asked browsers to save data. Phones get it the first
-  // time an image needs reading, and the app says so if that happens offline.
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (!conn?.saveData && window.matchMedia('(pointer: fine)').matches) {
-    void import('./ocr/ocr').then((m) => m.prepareHindiReader()).catch(() => {});
-  }
+  // The image reader (OCR), on computers. Phones get it the first time an
+  // image needs reading, and the app says so if that happens offline.
+  void import('./ocr/ocr').then((m) => (m.readerComesEarly() ? m.prepareHindiReader() : undefined)).catch(() => {});
 };
 if ('requestIdleCallback' in window) window.requestIdleCallback(warmUp, { timeout: 2000 });
 else setTimeout(warmUp, 500);

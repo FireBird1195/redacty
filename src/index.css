@@ -129,6 +129,14 @@ textarea,
 }
 @media (prefers-reduced-motion: reduce) { .is-target::after { animation: none; } }
 
+/* A black box the person asked to see under ("Show"). Still clearly a box: a
+   thick black edge and faint stripes, with the text readable through them. */
+.see-through {
+  /* Outside the box, so it doesn't cover the letters it is there to show. */
+  box-shadow: 0 0 0 2px #000;
+  background: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.16) 0 3px, transparent 3px 8px);
+}
+
 /* Dialogs and notes fade in when opened. */
 @keyframes fade-in {
   from { opacity: 0; }

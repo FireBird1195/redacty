@@ -94,7 +94,7 @@ The Review list is on the right on wide screens ("Review (N)" hides/shows it; on
 | 5.4 | Click a finding's value, or "Next finding" | Jumps to it on the page and a blue ring marks it |
 | 5.5 | Redact one; Ignore one; then "Ignored. Restore" | Box appears / row greys out / back to pending |
 | 5.6 | Redact a suggestion, then Undo | Box gone and the suggestion is pending again |
-| 5.7 | "Redact all N" and "Redact these" | Adds boxes for all pending (or that category) in one undo step |
+| 5.7 | "Redact All" and "Redact these" | Adds boxes for all pending (or that category) in one undo step. Only the open file changes. "Undo All" takes the button's place and takes back what it did |
 | 5.8 | `06-split-identifiers.pdf` | Numbers split across text pieces or lines are still found and fully covered |
 | 5.9 | `17-other-fonts.pdf` | Found in Times, Courier and bold fonts; boxes cover the whole value |
 | 5.10 | `21-investment-statement.pdf` | Masked PAN (ABXXXXXX4Q), both DP IDs, both client IDs, folio, bank account, GSTIN, UPI ID, address, the long reference number, and the name. Labels like "DP ID" and "Folio No" are not covered. IFSC is not suggested (it identifies a bank branch, not a person) |
@@ -104,7 +104,9 @@ The Review list is on the right on wide screens ("Review (N)" hides/shows it; on
 | 5.14 | `19-mixed-text-and-card-image.pdf` | Before OCR: PAN from the text, the card image outlined "Image: not checked", and a photo suggestion. After OCR: PAN, ASHA TESTUSER and 14/08/1995 from inside the image |
 | 5.15 | `02-multi-page.pdf` | "No sensitive data detected. Please box anything we missed." |
 | 5.16 | Any file: "Did we miss something?" link | Opens a GitHub issue form in a new tab with tick boxes only. Nothing from your file is in it |
-| 5.17 | Redact one finding, then "Scan again" | It scans again; the count comes back the same and the one you redacted is still "Marked" |
+| 5.17 | Any file on a computer, once the checks are done | "Scanning deeper. You can export any time." shows under the count, and goes when it finds nothing new. What you redacted stays redacted, nothing is listed twice, and Export works meanwhile |
+| 5.18 | Redact one, then "Show" beside it | The page goes to the spot and its box turns see-through, so the text can be read. "Hide", or a click on the box, makes it black again. The exported file has it black either way |
+| 5.19 | Redact one, then "Undo" beside it | Its box goes and it is a suggestion again. The other boxes stay |
 
 ## 6. Export and verification (the most important section)
 
@@ -188,7 +190,7 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | # | Action | Expected |
 |---|---|---|
 | 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit at the middle left and right |
-| 10.5 | "Redact all 3 files" in the Review list | No question: black bars go from file to file, whatever kind of document each is, and a small message says "3 files redacted". "Undo" takes it back. "Just this file" leaves the others alone |
+| 10.5 | "Redact all files" above the file list | No question: black bars go from file to file, whatever kind of document each is, and a small message says "3 files redacted". "Undo" takes it back. "Redact All" in the Review list leaves the other files alone |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
 | 10.8 | Export, Separate files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |

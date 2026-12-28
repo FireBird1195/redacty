@@ -3,6 +3,9 @@
  * progress, keeps only the file on screen open, and reads the others one at a
  * time in the background.
  *
+ * Files on screen and off are read again more deeply once everything has been
+ * read normally. Nothing waits for that, least of all an export.
+ *
  * A plain class rather than React state, because its work (reading, learning,
  * redacting files that aren't on screen) goes on whatever is being shown.
  *
@@ -16,6 +19,7 @@ import { deleteLayout, loadLayouts, renameLayout, saveLayout, withoutDetails } f
 import type { Layout } from '../layouts/types';
 import { MAX_FILES } from '../lib/limits';
 import { newId } from '../lib/newId';
+import { readerComesEarly } from '../ocr/ocr';
 import { openPdf, type OpenedPdf } from '../pdf/load';
 import { pdfNameFor } from '../pdf/sniff';
 import { backgroundTurn } from '../state/backgroundGate';
@@ -27,9 +31,9 @@ import type { RedactionRect } from '../types/redaction';
 import { acceptedIds, combine, coveredShare, detected, readableImages, type Suggestions } from './combine';
 import { readSource } from './openSource';
 import { drawPreview } from './preview';
-import { NOT_READ, readAll, readImages, readText, type ReadContext } from './read';
+import { lookDeeper, NOT_READ, readAll, readImages, readText, type ReadContext } from './read';
 import { exampleOf, findSameSpots, pageWordsOf, shownPages } from './same';
-import type { BatchFile, BatchState, OcrState, Reading } from './types';
+import type { BatchFile, BatchState, Reading } from './types';
 
 /** Wait for a pause in the work before learning from it. */
 const LEARN_AFTER_MS = 500;
@@ -55,8 +59,10 @@ export class Batch {
   /** The person has finished redacting a file. */
   private finished = false;
   private learnTimer: ReturnType<typeof setTimeout> | undefined;
-  /** What the image reader had said before a deeper pass, if that is cut short. */
-  private beforeDeep: OcrState | null = null;
+  /** The deeper scan going on now, of one file at a time. */
+  private deeper: { id: string; controller: AbortController } | null = null;
+  /** Files the person asked to have scanned deeper, on a device that doesn't do it by itself. */
+  private askedDeeper = new Set<string>();
   private found = new WeakMap<Reading, DetectionCandidate[]>();
   private listed = new WeakMap<BatchFile, Suggestions>();
   /** What "Redact all files" covered in the file it was pressed in, so a box taken off since isn't put back. Ids are only unique within a file. */
@@ -114,6 +120,7 @@ export class Batch {
     this.stopped = true;
     clearTimeout(this.learnTimer);
     this.back?.controller.abort();
+    this.deeper?.controller.abort();
     this.closeFront();
     for (const f of this.state.files) if (f.preview) URL.revokeObjectURL(f.preview.url);
     this.state = { ...this.state, files: this.state.files.map((f) => ({ ...f, preview: undefined })) };
@@ -133,7 +140,6 @@ export class Batch {
   go(id: string) {
     if (id === this.state.currentId || !this.file(id)) return;
     this.finishCurrent();
-    this.leaveCurrent();
     void this.show(id);
   }
 
@@ -143,19 +149,13 @@ export class Batch {
     return files[files.findIndex((f) => f.id === currentId) + step];
   }
 
-  private leaveCurrent() {
-    if (this.beforeDeep) {
-      this.read(this.state.currentId, { ocr: this.beforeDeep });
-      this.beforeDeep = null;
-    }
-  }
-
   private async show(id: string, password?: string) {
     this.closeFront();
     const file = this.file(id)!;
     // The file on screen comes first: a background job on the same file, or
     // one that would compete with reading this one, steps aside.
     if (this.back && (this.back.id === id || !file.reading.finished)) this.back.controller.abort();
+    this.deeper?.controller.abort();
     const controller = new AbortController();
     this.front = controller;
     const wasLocked = isLocked(file);
@@ -237,7 +237,7 @@ export class Batch {
     const next = id === currentId ? (this.neighbour(1) ?? this.neighbour(-1)) : undefined;
     const gone = this.file(id);
     if (this.back?.id === id) this.back.controller.abort();
-    if (next) this.leaveCurrent();
+    if (this.deeper?.id === id) this.deeper.controller.abort();
     if (next) this.closeFront();
     this.set({ files: files.filter((f) => f.id !== id), ...(next ? { currentId: next.id } : {}) });
     if (gone?.preview) URL.revokeObjectURL(gone.preview.url);
@@ -304,28 +304,97 @@ export class Batch {
     if (old) URL.revokeObjectURL(old.url);
   }
 
-  /** The person asked for the images to be read again, or every page more deeply. */
-  readImagesNow(deep: boolean) {
+  /** The person asked for the images to be read again. */
+  readImagesNow() {
     const { doc, currentId } = this.state;
     if (!doc || !this.front) return;
-    if (deep) this.beforeDeep = this.current.reading.ocr;
-    void readImages(this.context(currentId, doc, this.front.signal), deep).then(() => (this.beforeDeep = null));
+    this.deeper?.controller.abort();
+    // The reader may be there now, so scans that couldn't run get another chance.
+    this.set({ files: this.state.files.map((f) => (f.reading.deep.status === 'failed' ? { ...f, reading: { ...f.reading, deep: { ...f.reading.deep, status: 'waiting' } } } : f)) });
+    void readImages(this.context(currentId, doc, this.front.signal)).then(() => this.pump());
   }
 
-  /** Reads the files that aren't on screen, one at a time, nearest first. */
+  /**
+   * Does the deeper scan of this file start by itself? It does wherever the
+   * image reader is there already: on computers, and on a phone once a file
+   * needed it. A phone isn't made to download it (16 MB) just for this.
+   */
+  scansDeeper(f: BatchFile): boolean {
+    return this.askedDeeper.has(f.id) || readerComesEarly() || this.state.files.some((x) => x.reading.ocr.status === 'done');
+  }
+
+  scanDeeperNow() {
+    this.askedDeeper.add(this.state.currentId);
+    // Tells the screen: whether it runs isn't part of the file.
+    this.set({});
+    this.pump();
+  }
+
+  private wantsDeeper(f: BatchFile): boolean {
+    const { finished, scan, ocr, deep } = f.reading;
+    // Images that couldn't be read: the reader isn't there. "Try again" comes first.
+    const stuck = ocr.status === 'running' || (ocr.status === 'error' && !ocr.hindiPages);
+    return !f.problem && finished && scan.status === 'done' && !stuck && deep.status !== 'done' && deep.status !== 'failed' && this.scansDeeper(f);
+  }
+
+  /** Scans one file deeper, until it is done or something more useful comes up. Carries on from there later. */
+  private async readDeeper(file: BatchFile) {
+    const { id } = file;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.deeper = { id, controller };
+    let opened: OpenedPdf | null = null;
+    try {
+      // The file on screen is open already.
+      const { doc, currentId } = this.state;
+      const here = id === currentId ? doc : null;
+      if (!here) opened = await this.open(file, signal);
+      if (signal.aborted) return void opened?.close();
+      const ctx = this.context(id, (here ?? opened)!, signal);
+      const scan = lookDeeper({
+        ...ctx,
+        set: (change) => {
+          ctx.set(change);
+          this.stepAside();
+        },
+      }).finally(() => opened?.close());
+      // A page takes seconds to read. What comes first doesn't wait for the one that was cut short.
+      await Promise.race([scan, new Promise((stop) => signal.addEventListener('abort', stop, { once: true }))]);
+    } catch {
+      if (!signal.aborted) this.deepStatus(id, 'failed');
+    } finally {
+      if (this.file(id)?.reading.deep.status === 'running') this.deepStatus(id, 'waiting');
+      this.deeper = null;
+    }
+  }
+
+  /** Stops the deeper scan if something else should go first. */
+  private stepAside() {
+    if (!this.deeper) return;
+    const next = this.nextJob();
+    if (next && (next.file.id !== this.deeper.id || !next.deeper)) this.deeper.controller.abort();
+  }
+
+  private deepStatus(id: string, status: 'waiting' | 'failed') {
+    const f = this.file(id);
+    if (f) this.read(id, { deep: { ...f.reading.deep, status } });
+  }
+
+  /** Reads the files that aren't on screen, one at a time, nearest first. Then every file more deeply. */
   private pump() {
+    if (this.pumping) this.stepAside();
     if (this.pumping || this.stopped) return;
     this.pumping = true;
     void (async () => {
       for (let job = this.nextJob(); job && !this.stopped; job = this.nextJob()) {
         await backgroundTurn();
-        await this.readBehind(job);
+        await (job.deeper ? this.readDeeper(job.file) : this.readBehind(job.file));
       }
       this.pumping = false;
     })();
   }
 
-  private nextJob(): BatchFile | undefined {
+  private nextJob(): { file: BatchFile; deeper: boolean } | undefined {
     const { files, currentId, doc } = this.state;
     const at = files.findIndex((f) => f.id === currentId);
     const front = files[at];
@@ -335,11 +404,17 @@ export class Batch {
     // First a quick pass, so every preview, locked file and text suggestion
     // shows up early. Then codes and images, once the file on screen is done.
     const quick = others.find((f) => (isLocked(f) ? this.hasNewPasswords(f.id) : !f.problem && f.reading.scan.status === 'scanning'));
-    if (quick) return quick;
+    if (quick) return { file: quick, deeper: false };
     if (!front.problem && !front.reading.finished) return undefined;
     // Short files first, so one very long file doesn't hold up all the rest.
     const pages = (f: BatchFile) => f.info?.pageCount ?? 0;
-    return others.filter((f) => !f.problem && !f.reading.finished).sort((a, b) => pages(a) - pages(b))[0];
+    const shortest = (list: BatchFile[]) => list.sort((a, b) => pages(a) - pages(b))[0];
+    const unread = shortest(others.filter((f) => !f.problem && !f.reading.finished));
+    if (unread) return { file: unread, deeper: false };
+    // Everything is read. The deeper scan, of the file on screen first. "Try again" on its images comes before that.
+    if (front.reading.ocr.status === 'running') return undefined;
+    const deeper = this.wantsDeeper(front) ? front : shortest(others.filter((f) => this.wantsDeeper(f)));
+    return deeper && { file: deeper, deeper: true };
   }
 
   private async readBehind(file: BatchFile) {
@@ -389,6 +464,13 @@ export class Batch {
     if (!found) this.found.set(f.reading, (found = detected(f.reading)));
     const accepted = acceptedIds(f);
     const list = combine(found, f.same, (id) => accepted.has(id) || f.rejected.has(id));
+    // The deeper scan can come across something the person has boxed themselves by then.
+    const boxed = (c: DetectionCandidate) => {
+      if (!isLate(c) || accepted.has(c.id) || f.rejected.has(c.id)) return false;
+      const here = f.redactions.present.boxes.filter((b) => b.page === c.page).map((b) => b.rect);
+      return c.rects.every((r) => coveredShare(r, here) >= 0.9);
+    };
+    list.list = list.list.filter((c) => !boxed(c));
     this.listed.set(f, list);
     return list;
   }
@@ -455,6 +537,33 @@ export class Batch {
     const settled = this.pending(f).filter((c) => c.rects.every((r) => coveredShare(r, on(c.page, places)) >= 0.9));
     const rest = places.filter((p) => !p.rects.every((r) => coveredShare(r, on(p.page, settled)) >= 0.9));
     this.accept(id, [...settled, ...rest]);
+  }
+
+  /** Takes the boxes made from a suggestion off again. It goes back to being a suggestion. */
+  unaccept(id: string, c: DetectionCandidate) {
+    const f = this.file(id);
+    if (f) this.edit(id, { type: 'removeMany', ids: f.redactions.present.boxes.flatMap((b) => (b.detectionId === c.id ? [b.id] : [])) });
+  }
+
+  /** "Redact All": everything suggested in the file on screen, and only there. */
+  redactAll() {
+    const { id } = this.current;
+    const before = new Set(this.current.redactions.present.boxes.map((b) => b.id));
+    const earlier = this.allBoxes(this.current);
+    this.accept(id, this.pending(this.current));
+    this.patch(id, { allBoxes: [...earlier, ...this.current.redactions.present.boxes.flatMap((b) => (before.has(b.id) ? [] : [b.id]))] });
+    this.finishCurrent();
+  }
+
+  /** Boxes still there that "Redact All" made in this file, or "Redact all files" did. */
+  allBoxes(f: BatchFile): string[] {
+    const ids = new Set([...f.allBoxes, ...(this.state.sweep?.boxIds[f.id] ?? [])]);
+    return f.redactions.present.boxes.flatMap((b) => (ids.has(b.id) ? [b.id] : []));
+  }
+
+  /** Takes "Redact All" back in the file on screen. Boxes made any other way stay. */
+  undoAll() {
+    this.edit(this.current.id, { type: 'removeMany', ids: this.allBoxes(this.current) });
   }
 
   reject(id: string, c: DetectionCandidate) {
@@ -581,12 +690,6 @@ export class Batch {
     return spots > 0 && pending.length > fromLayout.length ? { spots, ...(picked && f.same ? { layout: picked.name } : {}) } : null;
   }
 
-  /** Is anything in the other files still open, or not known yet? */
-  othersOpen(): boolean {
-    const { files, currentId } = this.state;
-    return files.some((f) => f.id !== currentId && (isLocked(f) || (!f.problem && (!f.reading.finished || this.pending(f).length > 0))));
-  }
-
   /**
    * Blacks out everything suggested in every open file, whether or not the
    * files look alike. What the person chose to ignore stays visible.
@@ -664,6 +767,9 @@ export class Batch {
   }
 }
 
+/** Found by the deeper scan, so perhaps after the person thought they were done. */
+export const isLate = (c: DetectionCandidate) => c.id.startsWith('deep');
+
 const needsImageReader = (r: Reading) => {
   if (r.scan.status !== 'done') return false;
   const { pageText, alsoReadAsPicture } = r.scan.result;
@@ -687,6 +793,7 @@ function newFile(source: File, number: number): BatchFile {
     looked: false,
     touched: false,
     bulk: 'none',
+    allBoxes: [],
     sweep: 0,
     sweepOf: 0,
     saved: false,

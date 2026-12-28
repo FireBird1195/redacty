@@ -22,7 +22,6 @@ export type OcrState =
       done: number;
       total: number;
       loadingEngine: boolean;
-      deep?: boolean;
       /** Bytes of the reader downloaded so far, while it's being fetched. */
       download?: { loaded: number; total: number };
       /** How far into the current page (0-1). */
@@ -32,8 +31,25 @@ export type OcrState =
       /** Suggestions added so far in this pass. */
       foundSoFar?: number;
     }
-  | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; offline?: boolean; deep?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: readonly number[] };
+  | { status: 'done'; found: number; areas: number }
+  | { status: 'error'; message: string; offline?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: readonly number[] };
+
+/**
+ * The deeper scan: every page read again as a picture, after the other checks.
+ * It runs behind the person's back, so nothing ever waits for it.
+ */
+export interface DeepState {
+  /** waiting: its turn hasn't come (or it was put aside halfway). failed: the image reader couldn't be used. */
+  status: 'waiting' | 'running' | 'done' | 'failed';
+  /** Which look at the pages this is, from 0. Each draws them at another size. */
+  look: number;
+  /** Pages still to read in this look. Null before the first. */
+  left: readonly number[] | null;
+  /** Pages where this look found something new, so they get another one. */
+  again: readonly number[];
+  /** Suggestions it has added. */
+  found: number;
+}
 
 /** What the automatic checks know about one file so far. */
 export interface Reading {
@@ -47,8 +63,9 @@ export interface Reading {
   unread: readonly number[];
   /** Pages read from a picture without their Hindi, because that part of the reader didn't download. Read again on "Try again". */
   withoutHindi: readonly number[];
-  /** Every automatic check has had its turn (even if one of them failed). */
+  /** Every automatic check but the deeper scan has had its turn (even if one of them failed). */
   finished: boolean;
+  deep: DeepState;
 }
 
 export interface BatchFile {
@@ -81,6 +98,8 @@ export interface BatchFile {
   touched: boolean;
   /** "Redact all files": waiting to be read, done, or skipped (only the chosen spots, and it's a different document). */
   bulk: 'none' | 'waiting' | 'done' | 'different';
+  /** Boxes "Redact All" made in this file, for its undo. */
+  allBoxes: readonly string[];
   /** Its place in the sweep down the previews. */
   sweep: number;
   sweepOf: number;
