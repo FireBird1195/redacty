@@ -32,7 +32,9 @@ export type DetectionCategory =
   | 'address'
   | 'long_number'
   /** The same spot as in an earlier file (src/layouts). */
-  | 'layout';
+  | 'layout'
+  /** A place the person searched for (never suggested by itself). */
+  | 'found';
 
 /**
  * How much evidence we have. Never "verified": a matching format or checksum
@@ -104,6 +106,7 @@ export const CATEGORY_LABELS: Record<DetectionCategory, string> = {
   address: 'Address',
   long_number: 'Other long number',
   layout: 'Same spot as before',
+  found: 'What you searched for',
 };
 
 /** Display order: Indian identifiers first, as agreed in Phase 1. */

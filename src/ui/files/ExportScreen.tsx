@@ -707,16 +707,23 @@ const Tick = ({ label, on, onTick }: { label: string; on: boolean; onTick: (on: 
 
 /** Everything worth knowing before exporting, in one place, or nothing at all. */
 function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'files' | 'out' | 'onCheck'>) {
-  const { bare, undecided, unseen, stuck, included } = out;
+  const { bare, undecided, unseen, stuck, included, unread } = out;
   const several = files.length > 1;
-  const pending = undecided.reduce((n, f) => n + batch.pending(f).length, 0);
+  const pending = undecided.reduce((n, f) => n + batch.toReview(f).length, 0);
   const lines: string[] = [];
   const checking = included.filter((f) => f.info && !f.reading.finished).length;
   if (checking) lines.push(several ? `Still checking ${count(checking, 'file')} for private details.` : 'Still checking for private details.');
   if (unseen.length) lines.push(`You haven't looked at ${count(unseen.length, 'file')} since boxes were added.`);
   if (pending) lines.push(`${count(pending, 'suggestion')}${several ? ` in ${count(undecided.length, 'file')}` : ''} not reviewed. ${pending === 1 ? "It won't" : "They won't"} be hidden.`);
+  if (unread.length)
+    lines.push(
+      several
+        ? `Some writing in ${count(unread.length, 'file')} couldn't be read. Please look for private details there yourself.`
+        : `Some writing on page ${unread[0].page + 1} couldn't be read. Please look for private details there yourself.`,
+    );
   if (bare.length) lines.push(bare.length === included.length ? 'Nothing is blacked out yet.' : `Nothing is blacked out in ${count(bare.length, 'file')}.`);
-  const first = unseen[0] ?? undecided[0] ?? bare[0];
+  const first = unseen[0] ?? undecided[0] ?? unread[0]?.file ?? bare[0];
+  const page = first && (batch.toReview(first)[0]?.page ?? unread.find((u) => u.file === first)?.page ?? 0);
   if (lines.length === 0 && stuck.length === 0) return null;
   return (
     <div className={`${notice.warn} space-y-1`} data-testid="export-notice">
@@ -729,7 +736,7 @@ function Notice({ batch, files, out, onCheck }: Pick<SettingsProps, 'batch' | 'f
         </p>
       )}
       {first && (
-        <button type="button" onClick={() => onCheck(first.id, batch.pending(first)[0]?.page ?? 0)} className={link}>
+        <button type="button" onClick={() => onCheck(first.id, page)} className={link}>
           Check now
         </button>
       )}

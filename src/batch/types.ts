@@ -33,7 +33,7 @@ export type OcrState =
       foundSoFar?: number;
     }
   | { status: 'done'; found: number; areas: number; deep?: boolean }
-  | { status: 'error'; message: string; offline?: boolean; deep?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: number[] };
+  | { status: 'error'; message: string; offline?: boolean; deep?: boolean; /** Pages read, but not their Hindi: that part of the reader didn't download. */ hindiPages?: readonly number[] };
 
 /** What the automatic checks know about one file so far. */
 export interface Reading {
@@ -43,6 +43,10 @@ export interface Reading {
   ocrCandidates: DetectionCandidate[];
   /** Words the image reader found, by page. */
   ocrWords: Readonly<Record<number, SelectableWord[]>>;
+  /** Pages with writing the image reader couldn't make out (handwriting, a language it doesn't know, a blurry scan). */
+  unread: readonly number[];
+  /** Pages read from a picture without their Hindi, because that part of the reader didn't download. Read again on "Try again". */
+  withoutHindi: readonly number[];
   /** Every automatic check has had its turn (even if one of them failed). */
   finished: boolean;
 }
@@ -112,6 +116,6 @@ export interface BatchState {
   fits: Layout | null;
   /** The person has finished redacting a file, so a layout can be offered. */
   layoutReady: boolean;
-  /** The last "Redact all files", for its message and its undo. */
-  sweep: { at: number; files: number; boxIds: Record<string, string[]> } | null;
+  /** The last "Redact all files", for its message and its undo. `kept`: what was left visible in the file it started from. */
+  sweep: { at: number; files: number; boxIds: Record<string, string[]>; kept?: { id: string; ids: string[] } } | null;
 }

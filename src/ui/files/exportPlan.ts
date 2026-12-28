@@ -73,6 +73,8 @@ export interface Outcome {
   undecided: BatchFile[];
   unseen: BatchFile[];
   waiting: BatchFile[];
+  /** Files with writing the image reader couldn't make out, and the first such page. */
+  unread: { file: BatchFile; page: number }[];
 }
 
 /** A custom paper as typed, or null if it isn't a size that can be used. "8,5" is 8.5 in much of the world. */
@@ -152,9 +154,13 @@ export function workOut(batch: Batch, files: BatchFile[], plan: ExportPlan): Out
     names,
     name,
     bare: included.filter((f) => f.info && isBare(f)),
-    undecided: included.filter((f) => batch.pending(f).length > 0),
+    undecided: included.filter((f) => batch.toReview(f).length > 0),
     unseen: included.filter(isUnseen),
     waiting: included.filter(isWaiting),
+    unread: included.flatMap((f) => {
+      const page = f.reading.unread.find((p) => !f.redactions.present.pages[p]?.removed);
+      return page === undefined ? [] : [{ file: f, page }];
+    }),
   };
 }
 

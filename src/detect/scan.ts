@@ -92,7 +92,7 @@ export function hasTextOver(region: NormalizedRect, runs: TextRun[], view: [numb
 }
 
 /** Human-readable list like "1, 3 and 5". */
-export function listPages(pages: number[]): string {
+export function listPages(pages: readonly number[]): string {
   const n = pages.map((p) => String(p + 1));
   return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 }

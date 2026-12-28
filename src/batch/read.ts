@@ -8,7 +8,6 @@ import { findBarcodesOnPage } from '../detect/barcodes';
 import { withoutDuplicates } from '../detect/dedupe';
 import { ocrDetect, type OcrTarget } from '../detect/ocrScan';
 import { scanDocument } from '../detect/scan';
-import { LAYOUT_PAGES } from '../lib/limits';
 import { prepareReader, takeHindiMissing } from '../ocr/ocr';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { backgroundTurn } from '../state/backgroundGate';
@@ -32,6 +31,8 @@ export const NOT_READ: Reading = {
   ocr: { status: 'idle' },
   ocrCandidates: [],
   ocrWords: {},
+  unread: [],
+  withoutHindi: [],
   finished: false,
 };
 
@@ -61,6 +62,9 @@ async function readCodes({ proxy, pages, get, set, signal }: ReadContext): Promi
   if (result) set({ barcodes: result });
 }
 
+/** The list of pages with this one added or taken out, in order. */
+const mark = (pages: readonly number[], page: number, on: boolean) => [...pages.filter((p) => p !== page), ...(on ? [page] : [])].sort((a, b) => a - b);
+
 /**
  * Reads text inside images: pages that are scans, and pictures on text pages.
  * `deep` is the "Missed something?" pass: every page, read as a picture, in
@@ -86,11 +90,10 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
     }
   });
   if (targets.length === 0) return;
-  // Put aside halfway earlier: only the pages still to go.
-  const left = deep ? targets : targets.filter((t) => !(t.page.index in reading.ocrWords));
+  // Put aside halfway earlier: only the pages still to go, and those whose Hindi is still to be read.
+  const left = deep ? targets : targets.filter((t) => !(t.page.index in reading.ocrWords) || reading.withoutHindi.includes(t.page.index));
   const total = left.length;
   let added = 0;
-  const withoutHindi: number[] = [];
   try {
     if (total > 0) {
       set({ ocr: { status: 'running', done: 0, total, loadingEngine: true, deep } });
@@ -120,10 +123,9 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         latest = { done, within };
         show();
       },
-      onPage: (found, page, words) => {
+      onPage: (found, page, words, unsure) => {
         const missing = takeHindiMissing();
         if (signal.aborted) return;
-        if (missing) withoutHindi.push(page);
         // Whole-image suggestions are left out of the comparison: the details
         // found inside an image are what replaces them.
         const now = get();
@@ -133,17 +135,18 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         added += fresh.length;
         set({
           ocrCandidates: fresh.length ? [...now.ocrCandidates, ...fresh] : now.ocrCandidates,
-          // A deeper pass reads the page again; the first reading's words are kept.
-          ocrWords: page in now.ocrWords ? now.ocrWords : { ...now.ocrWords, [page]: page < LAYOUT_PAGES ? words : [] },
+          // A deeper pass reads the page again; the first reading's words are kept, unless that one had no Hindi.
+          ocrWords: page in now.ocrWords && !now.withoutHindi.includes(page) ? now.ocrWords : { ...now.ocrWords, [page]: words },
+          unread: mark(now.unread, page, unsure || missing),
+          withoutHindi: mark(now.withoutHindi, page, missing),
         });
         show();
       },
     });
     if (signal.aborted) return; // a newer pass took over; it reports its own result
-    if (withoutHindi.length > 0) {
+    if (get().withoutHindi.length > 0) {
       // What was read stays. "Try again" reads these pages once more.
-      const ocrWords = Object.fromEntries(Object.entries(get().ocrWords).filter(([page]) => !withoutHindi.includes(Number(page))));
-      set({ ocrWords, ocr: { status: 'error', message: 'Hindi reader not downloaded', offline: !navigator.onLine, deep, hindiPages: withoutHindi } });
+      set({ ocr: { status: 'error', message: 'Hindi reader not downloaded', offline: !navigator.onLine, deep, hindiPages: get().withoutHindi } });
       return;
     }
     set({ ocr: { status: 'done', found: deep ? added : get().ocrCandidates.length, areas, deep } });

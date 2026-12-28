@@ -20,7 +20,17 @@ export function describeLoadError(kind: LoadError['kind']): { title: string; det
     case 'docx-unreadable':
       return {
         title: "This Word file can't be read",
-        detail: 'It may be damaged, or an old .doc file. Open it in Word or Google Docs and save it as PDF, then open that.',
+        detail: 'It may be damaged. Open it in Word or Google Docs and save it as PDF, then open that.',
+      };
+    case 'old-word':
+      return {
+        title: 'This is an older Word file (.doc)',
+        detail: 'Redacty opens the newer kind. Open it in Word or Google Docs, save it as .docx or PDF, then open that.',
+      };
+    case 'locked-word':
+      return {
+        title: 'This Word file is locked with a password',
+        detail: "Redacty can't unlock Word files. Open it in Word, save a copy as PDF, then open that.",
       };
     case 'image-unreadable':
       return {
