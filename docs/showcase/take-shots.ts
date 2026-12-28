@@ -46,7 +46,9 @@ const shoot = async (page: Page, name: string, clip?: Clip) => {
 const sample = async (page: Page) => {
   await page.getByRole('button', { name: 'sample payslip' }).click();
   await page.getByTestId('suggestion-outline').first().waitFor({ timeout: 30_000 });
+  // The deeper scan runs by itself for a few seconds, with a note while it does.
   await page.waitForTimeout(1500);
+  await page.getByText('Scanning deeper').waitFor({ state: 'hidden', timeout: 40_000 });
 };
 
 if (wants('editor')) {
@@ -71,7 +73,7 @@ if (wants('hindi')) {
   const box = (await page.getByTestId('page-1').boundingBox())!;
   const clip = { x: box.x + box.width * 0.06, y: box.y + box.height * 0.165, width: box.width * 0.88, height: box.height * 0.67 };
   await shoot(page, 'hindi-found.jpg', clip);
-  await page.getByRole('button', { name: /^Redact all \d+/ }).click();
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact All \d+/ }).click();
   await shoot(page, 'hindi-hidden.jpg', clip);
   await page.context().close();
 }
