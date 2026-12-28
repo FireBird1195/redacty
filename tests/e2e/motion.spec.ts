@@ -38,7 +38,9 @@ test('a redacted suggestion turns from yellow to black on the page and in the li
   const row = page.getByTestId('suggestion').first();
   await row.getByRole('button', { name: /^Redact/ }).click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(1);
-  await expect(page.locator('.ink-wipe')).toHaveCount(1);
+  // On the page, and on the small picture of it in the files panel.
+  await expect(page.getByTestId('page-1').locator('.ink-wipe')).toHaveCount(1);
+  await expect(page.getByTestId('file-preview').locator('.ink-wipe')).toHaveCount(1);
   await expect(traces(page, 'suggestion')).toHaveCount(1);
   await expect(row.locator('.strike-in')).toHaveCount(1);
   await playback(page, 1);

@@ -15,6 +15,8 @@ interface Props {
   /** Kept by the parent, because each file gets a fresh toolbar. */
   view: LayoutsView;
   onView: (v: LayoutsView) => void;
+  /** Only holds the button's place while a file opens: what it has to say waits for the file. */
+  still?: boolean;
 }
 
 /** closed, the one-time note, the list, the box to name a layout, or "Saved". */
@@ -25,7 +27,7 @@ export type LayoutsView = 'closed' | 'note' | 'list' | 'name' | 'saved';
  * small note next to it says what it does. The note never covers the page or
  * takes the keyboard away; it waits until it's wanted.
  */
-export function LayoutsButton({ batch, state, view, onView }: Props) {
+export function LayoutsButton({ batch, state, view, onView, still = false }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const { savedLayouts, picked, fits, layoutReady } = state;
   const isNew = layoutReady && savedLayouts.length === 0;
@@ -34,10 +36,10 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
   // It lights up once for each thing it has to say, not again on every file.
   const news: Hint | null = isNew ? 'layouts-new' : fits ? 'layouts-fit' : null;
   useEffect(() => {
-    if (!news || hintSeen(news)) return;
+    if (still || !news || hintSeen(news)) return;
     markHintSeen(news);
     button.current?.classList.add('glow');
-  }, [news]);
+  }, [news, still]);
 
   // Phones: the tools scroll sideways, so bring this one into view when the note opens.
   useEffect(() => {
@@ -52,7 +54,7 @@ export function LayoutsButton({ batch, state, view, onView }: Props) {
         aria-label={`Saved Layouts${isNew ? ' New' : picked ? `, using ${picked.name}` : fits ? `. ${fits.name} fits this file` : ''}`}
         aria-expanded={view !== 'closed'}
         data-tip={hint}
-        data-testid="layouts-button"
+        data-testid={still ? undefined : 'layouts-button'}
         onClick={() => onView(view === 'closed' ? (isNew ? 'note' : 'list') : 'closed')}
         className={[
           'relative flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 ed:h-9 ed:min-w-9 ed:flex-row ed:gap-1.5',

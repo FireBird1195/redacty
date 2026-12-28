@@ -59,22 +59,23 @@ test('the side panels fold down to an icon and back, and the pages get the room'
   await expectPageRendered(page, 1);
   // The buttons live in the panels, not in the tool strip.
   const tools = page.getByRole('toolbar', { name: 'Redaction tools' });
-  const pages = page.getByRole('complementary', { name: 'Page thumbnails' }).getByRole('button', { name: 'Pages', exact: true });
+  const list = page.getByRole('complementary', { name: 'Files', exact: true });
+  const files = list.getByRole('button', { name: 'Files', exact: true });
   const review = page.getByRole('complementary', { name: 'Suggested redactions' }).getByRole('button', { name: 'Review 7 left' });
-  await expect(tools.getByRole('button', { name: /^(Pages|Review)/ })).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: /^(Files|Review)/ })).toHaveCount(0);
   const width = async () => (await page.getByTestId('page-scroller').boundingBox())!.width;
   // Open, both buttons are in the top right corner of their panel, at the same height.
-  expect((await pages.boundingBox())!.y).toBe((await review.boundingBox())!.y);
-  const before = { pages: await pages.boundingBox(), review: await review.boundingBox(), width: await width() };
+  expect((await files.boundingBox())!.y).toBe((await review.boundingBox())!.y);
+  const before = { files: await files.boundingBox(), review: await review.boundingBox(), width: await width() };
 
-  await pages.click();
+  await files.click();
   await review.click();
-  await expect(page.getByTestId('thumbnails')).toBeHidden();
+  await expect(list.getByTestId('file-preview')).toHaveCount(0);
   await expect(page.getByTestId('suggestions-panel')).toBeHidden();
   expect(await width()).toBeGreaterThan(before.width + 400);
   // The left one goes to the edge, at the same height; the right one is there already. What's left to do still shows.
-  const folded = (await pages.boundingBox())!;
-  expect(folded.y).toBe(before.pages!.y);
+  const folded = (await files.boundingBox())!;
+  expect(folded.y).toBe(before.files!.y);
   expect(folded.x).toBeLessThan(10);
   expect(await review.boundingBox()).toEqual(before.review);
   await expect(review).toContainText('7');

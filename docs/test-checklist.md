@@ -80,7 +80,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 4.2 | "Black out" | One box covering the whole page |
 | 4.3 | `02-multi-page.pdf`: Remove page 2 | Page greys out with "Removed from the export" and "Put page 2 back" |
 | 4.4 | `01-one-page-text.pdf`: try to Remove | Button disabled (an export needs at least one page) |
-| 4.5 | Desktop: thumbnails are open on the left ("Pages" hides/shows them). Phone: no thumbnails; the page pill (top right) shows "2 / 5" and jumps to a page by number | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
+| 4.5 | Desktop: the file and its page thumbnails are open on the left ("Files" hides/shows them). Phone: no thumbnails; the page pill (top right) shows "2 / 5" and jumps to a page by number | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
 
 ## 5. Suggestions (automatic detection)
 
@@ -189,7 +189,7 @@ dialog, output preview, privacy page. Questions to ask yourself:
 
 | # | Action | Expected |
 |---|---|---|
-| 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit at the middle left and right |
+| 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit beside the file name, and nothing else on the screen moves |
 | 10.5 | "Redact all files" above the file list | No question: black bars go from file to file, whatever kind of document each is, and a small message says "3 files redacted". "Undo" takes it back. "Redact All" in the Review list leaves the other files alone |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |

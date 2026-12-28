@@ -19,7 +19,7 @@ test('a sideways phone photo opens upright, is read, comes back as a photo, and 
   // The camera saved it on its side; the page comes out upright (wider than tall, like the card).
   const box = (await first.boundingBox())!;
   expect(box.width).toBeGreaterThan(box.height);
-  await expect(page.getByText('25-card-photo-sideways.jpg')).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: '25-card-photo-sideways.jpg' })).toBeVisible();
 
   await expect(page.getByTestId('ocr-done')).toBeVisible({ timeout: 90_000 });
   const panel = page.getByTestId('suggestions-panel');
