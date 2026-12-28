@@ -4,20 +4,23 @@
  *
  *   NODE_PATH=<folder with pptxgenjs and sharp> node docs/showcase/build-deck.cjs
  *
- * Writes docs/showcase/redacty-showcase.pptx. Convert to PDF for LinkedIn with
- * PowerPoint (File > Export > PDF) or LibreOffice.
+ * Writes docs/showcase/redacty-showcase.pptx, in fonts every computer has.
+ * With SITE_FONTS=1 it uses the site's own fonts (Inter Tight and Courier
+ * Prime, which must be installed); that version is only for making the PDF:
+ *   SITE_FONTS=1 OUT=/tmp/redacty-showcase.pptx node docs/showcase/build-deck.cjs
+ *   soffice --headless --convert-to pdf --outdir docs/showcase /tmp/redacty-showcase.pptx
+ * The app pictures come from take-shots.ts.
  * Every name and number on the slides and screenshots is invented.
  */
 const path = require('node:path');
 const pptxgen = require('pptxgenjs');
 const sharp = require('sharp');
 
-const OUT = path.join(__dirname, 'redacty-showcase.pptx');
+const OUT = process.env.OUT ?? path.join(__dirname, 'redacty-showcase.pptx');
 const A = (f) => path.join(__dirname, 'assets', f);
 
-// The live site, once it's deployed. Shown on the last slide so the PDF works
-// when it's forwarded outside LinkedIn too.
-const LIVE_URL = process.env.LIVE_URL ?? '';
+// Shown on the last slide, so the PDF works when it's forwarded outside LinkedIn too.
+const LIVE_URL = 'https://redacty.tejaspande1195.workers.dev';
 
 // Case-file palette (same values as the site).
 const K = {
@@ -37,8 +40,9 @@ const K = {
   white: 'FFFFFF',
   rule: 'CFC5B3',
 };
-const SANS = 'Arial';
-const TYPE = 'Courier New'; // typewriter labels, like the site's Courier Prime
+const SITE_FONTS = Boolean(process.env.SITE_FONTS);
+const SANS = SITE_FONTS ? 'Inter Tight' : 'Arial';
+const TYPE = SITE_FONTS ? 'Courier Prime' : 'Courier New'; // typewriter labels, like the site's Courier Prime
 
 const W = 7.5;
 const H = 9.375;
@@ -47,7 +51,7 @@ const pres = new pptxgen();
 pres.defineLayout({ name: 'PORTRAIT_4x5', width: W, height: H });
 pres.layout = 'PORTRAIT_4x5';
 pres.author = 'Tejas Pande';
-pres.title = 'Redacty: black it out, for real';
+pres.title = 'Redacty: share what’s needed, nothing more';
 pres.theme = { headFontFace: SANS, bodyFontFace: SANS };
 
 // Layouts: a dark desk, and a dark desk with a cream case sheet on it.
@@ -82,18 +86,18 @@ function stamp(slide, text, x, y, w, h, color, rotate, size = 17) {
   slide.addText(text, {
     x, y, w, h, rotate,
     fontFace: TYPE, fontSize: size, bold: true, color, charSpacing: 3, align: 'center', valign: 'middle',
-    line: { color, width: 3 }, margin: 0.05, isTextBox: true, objectName: `Stamp ${text}`,
+    line: { color, width: 3 }, margin: 0, isTextBox: true, objectName: `Stamp ${text}`,
   });
 }
 function sticky(slide, text, x, y, w, h, rotate = -2) {
   slide.addText(text, {
     x, y, w, h, rotate,
-    fontFace: SANS, fontSize: 15, bold: true, color: K.ink, fill: { color: K.sticky }, valign: 'middle', margin: 0.15,
+    fontFace: SANS, fontSize: 15, bold: true, color: K.ink, fill: { color: K.sticky }, valign: 'middle', align: 'center', margin: 4,
     shadow: { type: 'outer', color: '000000', opacity: 0.35, blur: 8, offset: 3, angle: 90 }, isTextBox: true, objectName: 'Sticky note',
   });
 }
 function title(slide, text, opts = {}) {
-  slide.addText(text, { x: 0.75, y: opts.y ?? 1.25, w: W - 1.5, h: opts.h ?? 1.3, fontFace: SANS, fontSize: opts.size ?? 34, bold: true, color: opts.color ?? K.ink, valign: 'top', margin: 0, isTextBox: true, objectName: 'Title' });
+  slide.addText(text, { x: opts.x ?? 0.75, y: opts.y ?? 1.25, w: W - 2 * (opts.x ?? 0.75), h: opts.h ?? 1.3, fontFace: SANS, fontSize: opts.size ?? 34, bold: true, color: opts.color ?? K.ink, valign: 'top', margin: 0, isTextBox: true, objectName: 'Title' });
 }
 function body(slide, text, x, y, w, h, opts = {}) {
   slide.addText(text, { x, y, w, h, fontFace: SANS, fontSize: opts.size ?? 17, color: opts.color ?? K.ink2, valign: 'top', margin: 0, isTextBox: true, ...opts.extra });
@@ -101,10 +105,10 @@ function body(slide, text, x, y, w, h, opts = {}) {
 function wordmark(slide, x, y, scale = 1) {
   const h = 0.62 * scale;
   slide.addShape(pres.shapes.RECTANGLE, { x, y, w: 2.05 * scale, h, fill: { color: K.cream }, line: { color: K.cream }, objectName: 'Logo chip' });
-  slide.addText('Red', { x: x + 0.12 * scale, y, w: 0.72 * scale, h, fontFace: SANS, fontSize: 24 * scale, bold: true, color: K.ink, valign: 'middle', margin: 0, isTextBox: true });
-  slide.addShape(pres.shapes.RECTANGLE, { x: x + 0.82 * scale, y: y + 0.08 * scale, w: 1.13 * scale, h: h - 0.16 * scale, fill: { color: '000000' }, line: { color: '000000' } });
+  slide.addText('Red', { x: x + 0.12 * scale, y, w: 0.7 * scale, h, fontFace: SANS, fontSize: 24 * scale, bold: true, color: K.ink, align: 'right', valign: 'middle', margin: 0, isTextBox: true });
+  slide.addShape(pres.shapes.RECTANGLE, { x: x + 0.85 * scale, y: y + 0.08 * scale, w: 1.1 * scale, h: h - 0.16 * scale, fill: { color: '000000' }, line: { color: '000000' } });
   slide.addText('acty', {
-    x: x + 0.87 * scale, y: y + 0.13 * scale, w: 1.03 * scale, h: h - 0.26 * scale,
+    x: x + 0.9 * scale, y: y + 0.13 * scale, w: 1.0 * scale, h: h - 0.26 * scale,
     fontFace: SANS, fontSize: 24 * scale, bold: true, color: K.white, align: 'center', valign: 'middle', margin: 0,
     line: { color: K.white, width: 1, dashType: 'dash' }, isTextBox: true,
   });
@@ -131,6 +135,7 @@ const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   offline: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/><path d="M3 3l18 18"/>',
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
+  no: '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>',
   cloud: '<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9H7Z"/>',
 };
 
@@ -139,15 +144,16 @@ const ICONS = {
   for (const [k, v] of Object.entries(ICONS)) ic[k] = await icon(v);
   const icChalk = {};
   for (const k of ['laptop', 'cloud']) icChalk[k] = await icon(ICONS[k], K.ink2);
+  const icNo = await icon(ICONS.no, K.gold);
 
   // 1. Cover ────────────────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'DESK' });
     tag(s, 'CASE #001', 0.6, 0.6, true);
     wordmark(s, 0.6, 1.35, 1.25);
-    s.addText("Share what's needed.\nNothing more.", { x: 0.6, y: 2.75, w: 6.4, h: 2.4, fontFace: SANS, fontSize: 46, bold: true, color: K.chalk, valign: 'top', margin: 0, paraSpaceAfter: 0, isTextBox: true, objectName: 'Title' });
-    body(s, 'A free PDF redaction tool that never uploads your file.', 0.6, 5.25, 5.9, 1.0, { size: 22, color: K.chalkDim });
-    stamp(s, 'NOTHING\nUPLOADED', 3.9, 6.55, 2.6, 1.15, K.gold, -8);
+    s.addText("Share what's needed.\nNothing more.", { x: 0.6, y: 2.75, w: 6.4, h: 2.4, fontFace: SANS, fontSize: SITE_FONTS ? 46 : 42, bold: true, color: K.chalk, valign: 'top', margin: 0, paraSpaceAfter: 0, isTextBox: true, objectName: 'Title' });
+    body(s, 'A free tool that hides the private parts of PDFs, photos and Word files. Your file never leaves your device.', 0.6, 5.0, 6.1, 1.3, { size: 22, color: K.chalkDim });
+    stamp(s, 'NOTHING\nUPLOADED', 3.9, 6.75, 2.6, 1.15, K.gold, -8);
     s.addText('Swipe  →', { x: 0.6, y: 7.2, w: 2.5, h: 0.4, fontFace: TYPE, fontSize: 15, bold: true, color: K.chalk, charSpacing: 2, margin: 0, isTextBox: true });
     s.addNotes('Cover. One promise: redaction that actually removes the data, and the file never leaves your device.');
   }
@@ -156,12 +162,12 @@ const ICONS = {
   {
     const s = pres.addSlide({ masterName: 'SHEET' });
     tag(s, '01 · THE PROBLEM', 0.75, 0.75);
-    title(s, 'Most “redacted” PDFs aren’t');
-    body(s, 'Many apps just lay a black box on top. Your confidential info sits right underneath, and anyone can copy it out.', 0.75, 2.6, 6.0, 1.1, { size: 17 });
+    title(s, 'A black box isn’t redaction', { size: 32 });
+    body(s, 'Draw one over your account number and the number is often still in the file, ready to copy.', 0.75, 2.1, 6.0, 1.3, { size: 20 });
 
     const colW = 2.85;
     const cols = [
-      { x: 0.75, label: 'Most tools', ok: false },
+      { x: 0.75, label: 'Box drawn on top', ok: false },
       { x: 0.75 + colW + 0.3, label: 'Redacty', ok: true },
     ];
     for (const c of cols) {
@@ -195,7 +201,7 @@ const ICONS = {
       ['home', 'Renting a flat', 'Send ID proof without your whole life story.'],
       ['bank', 'Getting a loan', 'Share statements. Hide what they don’t need.'],
       ['job', 'Starting a job', 'HR wants proof, not your bank balance.'],
-      ['tax', 'Doing your taxes', 'Send the CA what’s needed. Black out the rest.'],
+      ['tax', 'Doing your taxes', 'Give your CA only what’s needed.'],
     ];
     const cw = 2.85;
     const ch = 2.2;
@@ -207,7 +213,7 @@ const ICONS = {
       s.addText(t, { x: x + 0.25, y: y + 0.8, w: cw - 0.5, h: 0.45, fontFace: SANS, fontSize: 18, bold: true, color: K.ink, margin: 0, isTextBox: true });
       s.addText(d, { x: x + 0.25, y: y + 1.25, w: cw - 0.5, h: 0.95, fontFace: SANS, fontSize: 15, color: K.ink2, valign: 'top', margin: 0, isTextBox: true });
     });
-    sticky(s, 'Landlords, banks, HR, your CA: they need a copy, not everything on it.', 0.9, 7.7, 5.7, 0.62, -1.5);
+    sticky(s, 'They need a copy, not everything on it.', 1.2, 7.72, 5.1, 0.55, -1.5);
     s.addNotes('Personas: the four most common reasons people send ID and financial documents in India.');
   }
 
@@ -217,9 +223,9 @@ const ICONS = {
     tag(s, '03 · HOW IT WORKS', 0.75, 0.75);
     title(s, 'Three steps. That’s the whole thing.');
     const steps = [
-      ['Open your PDF', 'It opens right here, in your browser tab. Nothing is uploaded.'],
-      ['Tap what to hide', 'It highlights PAN, Aadhaar, account numbers and more. One tap turns them black.'],
-      ['Save the clean copy', 'It checks the new file before you download it.'],
+      ['Open your file', 'It opens in your browser tab. Nothing is uploaded.'],
+      ['Tap what to hide', 'It highlights names, IDs, bank details and more. One tap turns them black.'],
+      ['Save the clean copy', 'It checks the new file before you can download it.'],
     ];
     steps.forEach(([t, d], i) => {
       const y = 2.9 + i * 1.75;
@@ -232,32 +238,68 @@ const ICONS = {
     const pw = 2.35;
     const ph = pw * (1688 / 780);
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 4.45, y: 2.75, w: pw + 0.2, h: ph + 0.2, rectRadius: 0.18, fill: { color: K.ink }, line: { color: K.ink }, objectName: 'Phone frame' });
-    s.addImage({ path: A('phone-editor.jpg'), x: 4.55, y: 2.85, w: pw, h: ph, altText: 'Redacty on a phone, with a payslip and its private details blacked out (all made up)' });
-    s.addNotes('How it works: open, tap, save. The phone screenshot shows a made-up payslip with every private detail marked.');
+    s.addImage({ path: A('phone-editor.jpg'), x: 4.55, y: 2.85, w: pw, h: ph, altText: 'Redacty on a phone, with a payslip and its private details highlighted (all made up)' });
+    s.addNotes('How it works: open, tap, save. The phone screenshot shows a made-up payslip with every private detail highlighted.');
   }
 
   // 5. The workspace ────────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'DESK' });
     tag(s, '04 · THE WORKSPACE', 0.6, 0.6, true);
-    title(s, 'It suggests.\nYou decide.', { color: K.chalk, y: 1.2, h: 1.8, size: 40 });
+    title(s, 'It suggests.\nYou decide.', { x: 0.6, color: K.chalk, y: 1.2, h: 1.8, size: 40 });
     const iw = 6.3;
     const ih = iw * (1000 / 1600);
-    s.addImage({ path: A('editor.jpg'), x: 0.6, y: 3.2, w: iw, h: ih, altText: 'The Redacty editor: a made-up payslip with ten details blacked out and a review list on the right', shadow: { type: 'outer', color: '000000', opacity: 0.5, blur: 12, offset: 4, angle: 90 } });
-    sticky(s, 'Nothing turns black until you say so.', 3.85, 2.75, 3.0, 0.7, 2);
-    body(s, 'Spots PAN, Aadhaar, bank and card numbers, UPI IDs, phone numbers, emails, names, addresses, QR codes and photos. It reads text inside scans too, on your device.', 0.6, 7.3, 6.3, 1.4, { size: 16, color: K.chalk });
+    s.addImage({ path: A('editor.jpg'), x: 0.6, y: 3.2, w: iw, h: ih, altText: 'The Redacty editor: a made-up payslip with its private details highlighted and a review list on the right', shadow: { type: 'outer', color: '000000', opacity: 0.5, blur: 12, offset: 4, angle: 90 } });
+    sticky(s, 'Nothing turns black until you say so.', 3.75, 2.35, 3.15, 0.75, 2);
+    body(s, 'It points out names, addresses, PAN, Aadhaar, bank details, UPI IDs, phone numbers, QR codes and photos. It can miss things, so you always have the last look.', 0.6, 7.3, 6.3, 1.4, { size: 16, color: K.chalk });
     s.addNotes('The workspace: suggestions are highlighted, never applied automatically. The person reviews each one.');
   }
 
-  // 6. Why it's safe ────────────────────────────────────────────────────────
+  // 6. Hindi and English ─────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'SHEET' });
-    tag(s, '05 · WHY IT’S SAFE', 0.75, 0.75);
+    tag(s, '05 · BUILT FOR INDIA', 0.75, 0.75);
+    title(s, 'It reads Hindi and English');
+    body(s, 'An ID card often carries your name twice, once in each script. Hiding only one gives you away.', 0.75, 2.0, 6.0, 0.8, { size: 17 });
+    const cw = 4.9;
+    const ch = cw * (774 / 1526);
+    const cx = (W - cw) / 2;
+    const top = 2.95;
+    s.addImage({ path: A('hindi-found.jpg'), x: cx, y: top, w: cw, h: ch, altText: 'A made-up ID card with the name in Hindi and in English, the birth date, address and enrolment number highlighted' });
+    s.addImage({ path: A('hindi-hidden.jpg'), x: cx, y: top + ch + 0.2, w: cw, h: ch, altText: 'The same card with all of those details blacked out' });
+    stamp(s, 'FOUND', cx + cw * 0.62, top + ch * 0.36, 1.6, 0.5, K.stamp, 6, 15);
+    stamp(s, 'HIDDEN', cx + cw * 0.62, top + ch * 1.36 + 0.2, 1.6, 0.5, K.teal, 6, 15);
+    s.addNotes('Hindi and English: names, addresses and birth dates are found in both scripts, on the device. The card is made up.');
+  }
+
+  // 7. Many files ────────────────────────────────────────────────────────────
+  {
+    const s = pres.addSlide({ masterName: 'DESK' });
+    tag(s, '06 · A WHOLE STACK', 0.6, 0.6, true);
+    title(s, 'One file, or the whole pile', { x: 0.6, color: K.chalk, y: 1.2, h: 0.75, size: 34 });
+    const iw = 4.35;
+    s.addImage({ path: A('files.jpg'), x: (W - iw) / 2, y: 2.05, w: iw, h: iw, altText: 'Made-up payslips with their private details blacked out, going into one PDF' });
+    const points = [
+      ['Hide it once', 'Redact one payslip and the same spots are suggested in the others.'],
+      ['Find it everywhere', 'Type a name or a number to see every place it appears in the file.'],
+      ['Send one PDF', 'Join photos, PDFs and Word files, or keep them separate.'],
+    ];
+    points.forEach(([t, d], i) => {
+      const y = 6.6 + i * 0.66;
+      s.addText([{ text: t + '. ', options: { bold: true, color: K.gold } }, { text: d, options: { color: K.chalk } }], { x: 0.6, y, w: 6.3, h: 0.6, fontFace: SANS, fontSize: 15, valign: 'top', margin: 0, isTextBox: true });
+    });
+    s.addNotes('Many files: the same spots, a find tool, and one PDF at the end. The payslips are made up.');
+  }
+
+  // 8. Why it's safe ────────────────────────────────────────────────────────
+  {
+    const s = pres.addSlide({ masterName: 'SHEET' });
+    tag(s, '07 · WHY IT’S SAFE', 0.75, 0.75);
     title(s, 'Your file stays home');
     // Flow comparison.
     const fy = 2.45;
     const rows = [
-      { label: 'Most PDF websites', note: 'Your file goes to their computer.', bad: true },
+      { label: 'Upload-first websites', note: 'Your file goes to their computer.', bad: true },
       { label: 'Redacty', note: 'Everything happens on your device.', bad: false },
     ];
     rows.forEach((r, i) => {
@@ -276,20 +318,20 @@ const ICONS = {
     const points = [
       ['lock', 'No upload, by design', 'The site has no server code that could receive a file.'],
       ['shield', 'Talks to no one else', 'Browser rules block it from contacting any other site. Check it in DevTools.'],
-      ['offline', 'Works offline once loaded', 'Turn off Wi-Fi after the page opens and it keeps working.'],
+      ['offline', 'Try it offline', 'Open the page, turn off Wi-Fi and redact a PDF. It still works.'],
     ];
     points.forEach(([icn, t, d], i) => {
       const y = 5.75 + i * 0.95;
       s.addImage({ data: ic[icn], x: 0.8, y: y + 0.05, w: 0.5, h: 0.5, altText: t });
       s.addText([{ text: t + '. ', options: { bold: true, color: K.ink } }, { text: d, options: { color: K.ink2 } }], { x: 1.5, y, w: 5.25, h: 0.85, fontFace: SANS, fontSize: 14, valign: 'top', margin: 0, isTextBox: true });
     });
-    s.addNotes('Privacy: there is no backend. The Content-Security-Policy limits network requests to the site itself, and the app works offline once loaded.');
+    s.addNotes('Privacy: there is no backend. The Content-Security-Policy limits network requests to the site itself, and a PDF can be redacted with the network off once the page has loaded. (On a phone, reading text in photos needs a connection the first time.)');
   }
 
-  // 7. Proof ────────────────────────────────────────────────────────────────
+  // 9. Proof ────────────────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'SHEET' });
-    tag(s, '06 · PROOF, NOT PROMISES', 0.75, 0.75);
+    tag(s, '08 · PROOF, NOT PROMISES', 0.75, 0.75);
     title(s, 'Checked before you can download it', { h: 1.3 });
     const rx = 1.05;
     const ry = 3.3;
@@ -303,50 +345,43 @@ const ICONS = {
       s.addText('OK', { x: rx + rw - 0.85, y, w: 0.5, h: 0.36, fontFace: TYPE, fontSize: 13, bold: true, color: K.teal, align: 'right', margin: 0, isTextBox: true });
     });
     s.addShape(pres.shapes.LINE, { x: rx + 0.35, y: ry + 3.7, w: rw - 0.7, h: 0, line: { color: K.ink2, width: 1, dashType: 'dash' } });
-    s.addText('TOTAL', { x: rx + 0.35, y: ry + 3.85, w: 2, h: 0.36, fontFace: TYPE, fontSize: 14, bold: true, color: K.ink, margin: 0, isTextBox: true });
-    s.addText('6 / 6', { x: rx + rw - 1.35, y: ry + 3.85, w: 1.0, h: 0.36, fontFace: TYPE, fontSize: 14, bold: true, color: K.ink, align: 'right', margin: 0, isTextBox: true });
+    s.addText('RESULT', { x: rx + 0.35, y: ry + 3.85, w: 2, h: 0.36, fontFace: TYPE, fontSize: 14, bold: true, color: K.ink, margin: 0, isTextBox: true });
+    s.addText('READY TO SHARE', { x: rx + rw - 2.85, y: ry + 3.85, w: 2.5, h: 0.36, fontFace: TYPE, fontSize: 14, bold: true, color: K.teal, align: 'right', margin: 0, isTextBox: true });
     stamp(s, 'PASSED', rx + rw - 1.6, ry - 0.5, 1.75, 0.6, K.teal, -10);
-    body(s, 'Every page becomes an image, so there’s no text underneath to copy. If any check fails, there’s no download button.', 0.75, 8.0, 6.0, 0.6, { size: 14 });
+    body(s, 'Every page becomes a picture, so there’s nothing underneath to copy. If a check fails, you get the reason instead of the file.', 0.75, 8.0, 6.0, 0.6, { size: 14 });
     s.addNotes('Verification: the exported file is reopened in the browser and tested (page count, sizes, no text layer, no metadata, no annotations, attachments or scripts) before the download button appears.');
   }
 
-  // 8. How it was built ─────────────────────────────────────────────────────
+  // 10. Decisions ───────────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'DESK' });
-    tag(s, '07 · HOW IT WAS BUILT', 0.6, 0.6, true);
-    title(s, 'Built like a product, not a demo', { color: K.chalk, y: 1.2, h: 1.5, size: 36 });
-    const stats = [
-      ['0', 'files uploaded, ever'],
-      ['6', 'safety checks on every export'],
-      ['320', 'automated tests'],
-      ['AA', 'colour contrast (WCAG)'],
+    tag(s, '09 · PRODUCT DECISIONS', 0.6, 0.6, true);
+    title(s, 'Building it meant\nsaying no', { x: 0.6, color: K.chalk, y: 1.2, h: 1.4, size: 38 });
+    const noes = [
+      ['No to the easy fix', 'Redacty rebuilds every page as a picture. You lose selectable text and gain certainty.'],
+      ['No to “trust me”', 'It checks its own work before you can download anything.'],
+      ['No to autopilot', 'It suggests what looks private. A person makes the call.'],
+      ['No to pretending', 'It can miss things, so it says so and asks you to look.'],
     ];
-    stats.forEach(([n, l], i) => {
-      const x = 0.6 + (i % 2) * 3.2;
-      const y = 3.0 + Math.floor(i / 2) * 1.75;
-      s.addText(n, { x, y, w: 3.0, h: 0.95, fontFace: SANS, fontSize: 54, bold: true, color: K.gold, margin: 0, isTextBox: true });
-      s.addText(l, { x, y: y + 0.95, w: 3.0, h: 0.5, fontFace: SANS, fontSize: 15, color: K.chalk, margin: 0, isTextBox: true });
+    noes.forEach(([t, d], i) => {
+      const y = 2.95 + i * 1.35;
+      s.addImage({ data: icNo, x: 0.6, y: y + 0.03, w: 0.5, h: 0.5, altText: '' });
+      s.addText(t, { x: 1.35, y, w: 5.5, h: 0.42, fontFace: SANS, fontSize: 21, bold: true, color: K.chalk, valign: 'top', margin: 0, isTextBox: true });
+      s.addText(d, { x: 1.35, y: y + 0.45, w: 5.5, h: 0.7, fontFace: SANS, fontSize: 16, color: K.chalkDim, valign: 'top', margin: 0, isTextBox: true });
     });
-    const notes = [
-      'Case-file design: manila folders, rubber stamps, receipts.',
-      'Waiting is designed: say what’s next, show real progress, end on a receipt.',
-      'Every security claim has a test that proves it.',
-    ];
-    s.addText(notes.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < notes.length - 1 } })), { x: 0.6, y: 6.55, w: 6.3, h: 1.55, fontFace: SANS, fontSize: 14, color: K.chalk, paraSpaceAfter: 6, valign: 'top', margin: 0, isTextBox: true });
-    s.addText('React · TypeScript · PDF.js · pdf-lib · Tesseract OCR · Playwright', { x: 0.6, y: 8.15, w: 6.3, h: 0.35, fontFace: TYPE, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
-    s.addNotes('Craft: 225 unit tests and 95 browser tests at the time of writing. Contrast checked against WCAG AA.');
+    s.addNotes('Four product decisions, each with its trade-off.');
   }
 
-  // 9. Close ────────────────────────────────────────────────────────────────
+  // 11. Close ────────────────────────────────────────────────────────────────
   {
     const s = pres.addSlide({ masterName: 'DESK' });
     stamp(s, 'CASE CLOSED', 0.6, 0.9, 3.2, 0.75, K.gold, -6);
     s.addText('Try it on your next “just a copy”.', { x: 0.6, y: 2.4, w: 6.3, h: 2.4, fontFace: SANS, fontSize: 44, bold: true, color: K.chalk, valign: 'top', margin: 0, isTextBox: true, objectName: 'Title' });
     body(s, 'Free. No sign-up. Nothing uploaded.', 0.6, 4.9, 6.3, 0.6, { size: 22, color: K.chalkDim });
-    s.addText(LIVE_URL ? `${LIVE_URL.replace(/^https?:\/\//, '')}  ·  link in the comments` : 'Link in the comments  ↓', { x: 0.6, y: 5.8, w: 6.3, h: 0.5, fontFace: TYPE, fontSize: 18, bold: true, color: K.gold, charSpacing: 1, margin: 0, isTextBox: true });
+    s.addText(LIVE_URL.replace(/^https?:\/\//, ''), { x: 0.6, y: 5.8, w: 6.3, h: 0.5, fontFace: TYPE, fontSize: 17, bold: true, color: K.gold, hyperlink: { url: LIVE_URL }, margin: 0, isTextBox: true });
     wordmark(s, 0.6, 7.0, 1.0);
     s.addText('Cooked up by Tejas Pande', { x: 2.85, y: 7.0, w: 4.0, h: 0.62, fontFace: SANS, fontSize: 16, bold: true, color: K.chalk, valign: 'middle', margin: 0, isTextBox: true });
-    s.addText('Every name and number in these screenshots is made up.', { x: 0.6, y: 7.9, w: 6.3, h: 0.35, fontFace: SANS, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
+    s.addText('Every name and number in these slides is made up.', { x: 0.6, y: 7.9, w: 6.3, h: 0.35, fontFace: SANS, fontSize: 11, color: K.chalkDim, margin: 0, isTextBox: true });
     s.addNotes('Close: one call to action, and the maker.');
   }
 

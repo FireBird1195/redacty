@@ -1,65 +1,78 @@
-# LinkedIn post: Redacty showcase
+# LinkedIn posts
 
-Upload `redacty-showcase.pdf` as a **document** post (Start a post → "+" → Add a document), give it the title
-"Redacty: black it out, for real", and paste the text below. Put the live link in the first comment: LinkedIn shows
-posts with links in the body to fewer people.
+Two posts, so each one has a single job. The demo video can go on its own a few days later.
 
-Only the first ~210 characters show before "…see more", so the first three lines have to earn the click.
+## 1. Launch post (with the slides)
+
+Start a post, choose "Add a document", upload `redacty-showcase.pdf` and title it "Redacty: share what's needed,
+nothing more". The first two lines are all people see before "see more".
 
 ---
 
-Most "redacted" PDFs aren't redacted.
-They're just wearing sunglasses.
+A black box doesn't redact a PDF.
+It just gives it sunglasses.
 
-Someone draws a black box over the account number, hits save, and sends it off feeling responsible. The number is still sitting right underneath. Select, copy, paste. Hello again.
+You cover your account number, hit save and send it off feeling responsible. The number is often still sitting underneath. Select, copy, paste. Hello again.
 
-I learned this the way we learn most important things: by getting it wrong myself.
+So I built Redacty. It removes private details from PDFs, photos and Word files, and your file never leaves your phone or laptop. No sign-up. No uploads.
 
-So I built Redacty. It removes private details from a PDF for real, and your file never leaves your phone or laptop. No sign-up. No uploads. Once it’s loaded, it even works with the Wi-Fi off. (I checked. Many times. My router has trust issues now.)
-
-But the part I actually want to talk about is this: building it was mostly an exercise in saying no.
+The part I want to talk about is that building it was mostly an exercise in saying no.
 
 No to the easy fix.
-A black box on top is easy. Redacty rebuilds every page as a fresh image, so there's nothing underneath left to find. The cost is that you can't select text in the final file. I'll take that trade every single time.
+Redacty rebuilds every page as a picture, so there's nothing underneath left to find. The cost is that you can't select text in the final file. I'll take that trade every time.
 
 No to "trust me".
-Before you can download anything, it checks its own work. Six checks, every file. If one fails, you don't get a file. You get the reason.
+It checks its own work before you can download anything. If a check fails, you don't get the file. You get the reason.
 
 No to autopilot.
-It spots what looks private (PAN, Aadhaar, bank details, UPI IDs and more), but nothing gets blacked out until you say so. Software that decides what's private for you is confident about the wrong thing.
+It points out what looks private: names, addresses, PAN, Aadhaar, bank details. Nothing goes black until you say so.
 
 No to pretending it's perfect.
-Scanned pages are read by an image reader, and image readers miss things. So the app says exactly that, out loud, and asks you to look it over. Honesty is a feature. It's just not one anybody screenshots.
+It can miss things, so it says that out loud and asks you to look the page over.
 
-The bit I'm quietly proud of: every promise on the site has a test behind it. 320 of them. Because "your file stays on your device" should be something you can verify, not a vibe.
+My favourite part is that it reads Hindi as well as English. A lot of Indian ID cards carry your name twice, and hiding only one of them isn't hiding it.
 
-And since a tool about privacy anxiety shouldn't feel anxious, I designed it like a case file. Folders, stamps, a receipt at the end. Paperwork, but the kind that's on your side.
+Swipe through to see how it works. The link is in the comments.
 
-Swipe through to see how it works. Link in the comments.
+If you try it and it misses something, tell me what kind of detail it was. Never the detail itself. That's rather the whole point.
 
-If you're building something where trust is the product, I'd love to compare notes.
-
-And if Redacty misses something on your document, tell me what kind of detail it was. Never the detail itself. That's rather the whole point.
-
-#ProductManagement #ProductDesign #Privacy #UXDesign #BuildInPublic
+#ProductManagement #ProductDesign #Privacy #BuildInPublic
 
 ---
 
-**First comment:** Try it here: <live link>. Free, no sign-up, and nothing gets uploaded. Every name and number in
-the slides is made up.
+**First comment:** Try it here: https://redacty.tejaspande1195.workers.dev. It's free, there's no sign-up and nothing
+gets uploaded. There's a made-up payslip on the home page if you'd rather not use your own.
 
-**Alt text for the document:** A 9-slide carousel explaining Redacty, a free in-browser PDF redaction tool. Every
-name and number in the screenshots is made up.
+**Alt text:** Slides about Redacty, a free tool that hides private details in documents without uploading them. Every
+name and number in them is made up.
 
-## Why it's written this way
+## 2. PRD post (with the one-page PRD)
 
-- **Hook in two lines.** A short, slightly contrarian claim plus one image ("wearing sunglasses") fits above the
-  "see more" cut.
-- **For PMs and recruiters:** the middle section is four product decisions, each with the trade-off named
-  (selectable text, blocked downloads, no auto-redaction, admitting OCR limits). That shows judgement, not just
-  features.
-- **Numbers that are true and checkable:** 6 checks, 320 tests (225 unit + 95 browser), zero uploads.
-- **Voice:** blunt openers and short "No to…" lines; warmth and self-deprecation in the asides (the router, "on
-  your side"). One joke per idea, no more.
-- **A soft call to action** for people hiring ("compare notes") rather than "I'm open to work", which you can add
-  if you want it explicit.
+Upload `Redacty-one-page-PRD.pdf` as a document and title it "Redacty: the PRD on one page".
+
+---
+
+I made the PRD for Redacty fit on one page.
+
+The long version keeps every idea. One page makes you choose the ones the product can't live without.
+
+These are the three lines I'd fight for:
+
+The file stays on the device. Asking people to upload a private document so you can protect it makes no sense to me.
+
+A person decides. The product points out what looks private, and never hides anything on its own.
+
+The result gets checked. If the new file fails a check, you're told why and you don't get it.
+
+I also wrote down what we're not doing, and what I still don't know. The biggest open question is whether people trust the result enough to press send.
+
+If you write PRDs, what would you cut from this one?
+
+#ProductManagement #PRD #ProductDesign
+
+---
+
+**First comment:** The product is live here: https://redacty.tejaspande1195.workers.dev
+
+**Alt text:** A one-page product requirements document for Redacty by Tejas Pande, with the objective, background,
+requirements, trade-offs, what is out of scope and open questions.
