@@ -16,10 +16,10 @@ interface ToggleProps {
 }
 
 /**
- * Folds a side panel away and brings it back. It lives in the panel itself and
- * stays in the same spot either way, so a second click undoes the first.
+ * Folds a side panel away and brings it back. It lives in the panel itself, in
+ * the top right corner of either one.
  */
-export function PanelToggle({ side, name, open, onToggle, controls, left = 0, done = false }: ToggleProps) {
+function PanelToggle({ side, name, open, onToggle, controls, left = 0, done = false }: ToggleProps) {
   const words = name.toLowerCase();
   const note = left > 0 ? ` (${left} left)` : done ? ' (all done)' : '';
   return (
@@ -58,12 +58,12 @@ export function PanelToggle({ side, name, open, onToggle, controls, left = 0, do
 /** How wide a side panel is when folded: its button, with 4 px each side, and the border. */
 export const FOLDED = 'ed:w-[45px]';
 
-/** The top of a side panel: its name, and the button on the screen's edge. Larger screens only. */
-export function PanelBar(toggle: ToggleProps) {
+/** The top of a side panel: its name, and the button that folds it. Larger screens only. */
+export function PanelBar({ title, ...toggle }: ToggleProps & { /** Shown instead of the name. */ title?: string }) {
   return (
-    <div className={`hidden h-11 shrink-0 items-center gap-1.5 px-1 ed:flex ${toggle.side === 'right' ? 'flex-row-reverse' : ''}`}>
+    <div className="hidden h-11 shrink-0 flex-row-reverse items-center gap-1.5 px-1 ed:flex">
       <PanelToggle {...toggle} />
-      {toggle.open && <h2 className={`min-w-0 flex-1 truncate text-[15px] font-bold tracking-[-0.01em] ${toggle.side === 'right' ? 'pl-3' : ''}`}>{toggle.name}</h2>}
+      {toggle.open && <h2 className="min-w-0 flex-1 truncate pl-3 text-[15px] font-bold tracking-[-0.01em]">{title ?? toggle.name}</h2>}
     </div>
   );
 }

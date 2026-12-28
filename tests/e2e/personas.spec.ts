@@ -68,15 +68,18 @@ test('find a word and redact it everywhere, in one step that can be undone', asy
   await expect(find.getByRole('status')).toContainText('Not found in this file.');
 });
 
-test('"Redact all files" asks before hiding more than the person chose', async ({ page }) => {
+test('"Redact all files" can go back to only what the person chose', async ({ page }) => {
   const slips = await Promise.all([0, 1, 2].map((n) => makePayslip('columns', n)));
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(slips.map((s) => ({ name: s.name, mimeType: 'application/pdf', buffer: Buffer.from(s.bytes) })));
   await expectPageRendered(page, 1);
   await rows(page).filter({ has: page.locator('[data-decide]') }).first().locator('[data-decide]').click();
   await page.getByTestId('redact-all-files').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Only the 1 spot I chose' }).click();
+  // Everything at once, with no question in the way.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const previews = page.getByTestId('files-panel').getByTestId('file-preview');
+  for (const n of [0, 1, 2]) await expect(previews.nth(n)).toHaveAttribute('data-status', /boxes/, { timeout: 30_000 });
+  await page.getByTestId('sweep-note').getByRole('button', { name: 'Only hide the 1 spot I chose' }).click();
   for (const n of [0, 1, 2]) await expect(previews.nth(n)).toContainText('1 box', { timeout: 30_000 });
 });
 

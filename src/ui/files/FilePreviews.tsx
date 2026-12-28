@@ -15,23 +15,59 @@ interface Props {
   onGo: (id: string) => void;
   /** Where the current file's own pages are drawn (by the editor). */
   slotRef?: (el: HTMLElement | null) => void;
+  /** Phones: one line each, with the whole name, and the button for all of them underneath. */
+  row?: { onRedactAll: () => void; onUndoAll: () => void };
+}
+
+interface RedactAllProps {
+  batch: Batch;
+  state: BatchState;
   onRedactAll: () => void;
   onUndoAll: () => void;
-  onAdd?: () => void;
-  /** Phones: one line each, with the whole name. */
-  row?: boolean;
+  big?: boolean;
+}
+
+/** Something has to be suggested or hidden, here or in another file, before there is anything to do. */
+const canRedactAll = (batch: Batch, state: BatchState) => {
+  const here = batch.current;
+  return !here.problem && (here.redactions.present.boxes.length > 0 || batch.pending(here).length > 0 || state.learned.length > 0 || !!state.picked || state.files.some((f) => !f.problem && batch.pending(f).length > 0));
+};
+
+function RedactAllFiles({ batch, state, onRedactAll, onUndoAll, big = false }: RedactAllProps) {
+  const can = canRedactAll(batch, state);
+  return (
+    <>
+      <button type="button" onClick={onRedactAll} disabled={!can} title={can ? undefined : 'Nothing to redact yet'} className={`${btn.primary} ${big ? 'h-12 text-[15px]' : `${btn.small} h-8`} flex-1`} data-testid="redact-all-files">
+        Redact all files
+      </button>
+      {state.sweep && (
+        <button type="button" onClick={onUndoAll} aria-label="Undo for all files" data-tip="Undo for all files" data-tip-align="end" className={`${btn.icon} ${big ? 'size-12' : 'size-8'}`}>
+          <Icon name="undo" className="size-[18px]" />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Larger screens: what can be done with the whole set, level with the editor's tools. */
+export function FilesTools({ onAdd, ...all }: RedactAllProps & { onAdd: () => void }) {
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-manila-edge bg-manila px-3">
+      <RedactAllFiles {...all} />
+      <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align="end" className={`${btn.icon} size-8`} data-testid="add-files">
+        <Icon name="plus" className="size-[18px]" />
+      </button>
+    </div>
+  );
 }
 
 /**
  * Every file as a small page, like a print preview. Boxes show on them as
  * they are added, so "Redact all" can be seen going from file to file.
  */
-export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoAll, onAdd, row = false }: Props) {
+export function FilePreviews({ batch, state, onGo, slotRef, row }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const { files, currentId, sweep } = state;
-  const here = batch.current;
-  // Something has to be hidden, or suggested, before there is anything to repeat.
-  const canRedact = !here.problem && (here.redactions.present.boxes.length > 0 || batch.pending(here).length > 0 || state.learned.length > 0 || !!state.picked);
 
   // Keep the current file in view.
   useEffect(() => {
@@ -57,20 +93,8 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [sweptAt]);
 
-  const redactAll = (
-    <>
-      <button type="button" onClick={onRedactAll} disabled={!canRedact} title={canRedact ? undefined : 'Hide something in this file first'} className={`${btn.primary} ${row ? 'h-12 text-[15px]' : `${btn.small} h-8`} flex-1`} data-testid="redact-all-files">
-        Redact all files
-      </button>
-      {sweep && (
-        <button type="button" onClick={onUndoAll} aria-label="Undo for all files" data-tip="Undo for all files" data-tip-align="end" className={`${btn.icon} ${row ? 'size-12' : 'size-8'}`}>
-          <Icon name="undo" className="size-[18px]" />
-        </button>
-      )}
-    </>
-  );
   const items = files.map((f) => (
-    <Preview key={f.id} batch={batch} f={f} current={f.id === currentId} sweepAt={sweep?.at ?? 0} onGo={onGo} slotRef={!row && f.id === currentId ? slotRef : undefined} row={row} />
+    <Preview key={f.id} batch={batch} f={f} current={f.id === currentId} sweepAt={sweep?.at ?? 0} onGo={onGo} slotRef={!row && f.id === currentId ? slotRef : undefined} row={!!row} />
   ));
   if (row)
     return (
@@ -79,21 +103,13 @@ export function FilePreviews({ batch, state, onGo, slotRef, onRedactAll, onUndoA
           <ol>{items}</ol>
         </div>
         <div className="flex shrink-0 items-center gap-2 border-t border-rule px-4 py-3 short:py-1.5">
-          {canRedact || sweep ? redactAll : <p className="flex min-h-12 items-center text-[14px] text-ink-2">Cover something in this file, and you can do the same in all of them from here.</p>}
+          {canRedactAll(batch, state) || sweep ? <RedactAllFiles batch={batch} state={state} {...row} big /> : <p className="flex min-h-12 items-center text-[14px] text-ink-2">Nothing to redact yet. When something is, you can do it in all of them from here.</p>}
         </div>
       </>
     );
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-manila-edge bg-manila px-3">
-        {redactAll}
-        <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align="end" className={`${btn.icon} size-8`} data-testid="add-files">
-          <Icon name="plus" className="size-[18px]" />
-        </button>
-      </div>
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <ol className="flex flex-col gap-4">{items}</ol>
-      </div>
+    <div ref={list} className="min-h-0 flex-1 scroll-py-2 overflow-y-auto px-3 pt-1 pb-4">
+      <ol className="flex flex-col gap-4">{items}</ol>
     </div>
   );
 }

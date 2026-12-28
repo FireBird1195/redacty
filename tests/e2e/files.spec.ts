@@ -30,6 +30,11 @@ async function redactAll(page: Page) {
   await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact all/ }).click();
 }
 
+async function redactHere(page: Page) {
+  await expectPageRendered(page, 1);
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Just this file' }).click({ timeout: 20_000 });
+}
+
 test('folded side panels stay folded from file to file', async ({ page }) => {
   await open(page, slips.slice(0, 2).map(pdf));
   await expectPageRendered(page, 1);
@@ -60,8 +65,6 @@ test('the whole journey: redact one, redact them all, save the layout, check, do
   await expect(previews(page).nth(1)).toHaveAttribute('data-status', /suggestion/);
 
   await redactAll(page);
-  await scan(page, 'All files, or just this one');
-  await page.getByRole('button', { name: 'All 6 files' }).click();
   const note = page.getByTestId('sweep-note');
   await expect(note).toContainText('6 files redacted');
   for (let i = 0; i < 6; i++) await expect(previews(page).nth(i)).toHaveAttribute('data-status', /boxes|look/);
@@ -71,7 +74,6 @@ test('the whole journey: redact one, redact them all, save the layout, check, do
   await expect(page.getByTestId('redaction-box')).toHaveCount(0);
   await expect(previews(page).nth(3)).toHaveAttribute('data-status', /suggestion/);
   await redactAll(page);
-  await page.getByRole('button', { name: 'All 6 files' }).click();
 
   // The layout note comes by itself, doesn't take the keyboard, and names the layout.
   const layout = page.getByTestId('layouts-note');
@@ -123,8 +125,7 @@ test('the whole journey: redact one, redact them all, save the layout, check, do
 test('a saved layout is offered next time, suggests in every similar file, and can be renamed and deleted', async ({ page }) => {
   await open(page, slips.slice(0, 2).map(pdf));
   await readyAt(page, 1);
-  await redactAll(page);
-  await page.getByRole('button', { name: 'Just this one' }).click();
+  await redactHere(page);
   await expect(page.getByTestId('redaction-box').first()).toBeVisible();
   await expect(previews(page).nth(1)).toHaveAttribute('data-status', /suggestion/);
   const note = page.getByTestId('layouts-note');
@@ -157,14 +158,12 @@ test('a saved layout is offered next time, suggests in every similar file, and c
 
 test('"Not now" puts the note away for good, and the icon still works', async ({ page }) => {
   await open(page, slips.slice(0, 3).map(pdf));
-  await redactAll(page);
-  await page.getByRole('button', { name: 'Just this one' }).click();
+  await redactHere(page);
   const note = page.getByTestId('layouts-note');
   await note.getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: 'Next file' }).click();
   await expect(here(page)).toContainText(slips[1].name);
-  // "Just this one" was the answer: it isn't asked again.
-  await redactAll(page);
+  await redactHere(page);
   await expect(page.getByTestId('redaction-box').first()).toBeVisible();
   await page.waitForTimeout(1800);
   await expect(note).toBeHidden();
@@ -207,7 +206,6 @@ test('"Only the open file" exports the one on screen, and Next file carries on',
   await open(page, slips.slice(0, 2).map(pdf));
   await readyAt(page, 1);
   await redactAll(page);
-  await page.getByRole('button', { name: 'All 2 files' }).click();
   await expect(previews(page).nth(1)).toHaveAttribute('data-status', /boxes|look/);
   const dialog = await openExport(page);
   const all = dialog.getByRole('radio', { name: 'All 2 files' });
@@ -232,9 +230,8 @@ test('a few files download as separate PDFs, and files with nothing hidden start
   await open(page, [pdf(slips[0]), pdf(slips[1]), fixture('02-multi-page.pdf')]);
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
-  await page.getByRole('button', { name: 'All 3 files' }).click();
-  await expect(page.getByTestId('sweep-note')).toContainText('1 looks different, skipped');
-  await expect(previews(page).nth(2)).toHaveAttribute('data-status', 'Looks different');
+  await expect(page.getByTestId('sweep-note')).toContainText('nothing found in 1');
+  await expect(previews(page).nth(2)).toHaveAttribute('data-status', 'Ready');
   const dialog = await openExport(page);
   await expect(dialog.getByTestId('export-summary')).toContainText('2 files');
   const last = dialog.getByRole('checkbox', { name: /02-multi-page\.pdf/ });
@@ -359,8 +356,7 @@ test('locked and damaged files are dealt with in place, and never block the othe
 
 test('closing with work in several files asks first', async ({ page }) => {
   await open(page, slips.slice(0, 2).map(pdf));
-  await redactAll(page);
-  await page.getByRole('button', { name: 'Just this one' }).click();
+  await redactHere(page);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Close all 2 files?' })).toBeVisible();
   await page.getByRole('button', { name: 'Discard and close' }).click();
@@ -372,7 +368,6 @@ test('with reduced motion, everything works and nothing moves', async ({ page })
   await open(page, slips.slice(0, 3).map(pdf));
   for (let i = 0; i < 3; i++) await readyAt(page, i);
   await redactAll(page);
-  await page.getByRole('button', { name: 'All 3 files' }).click();
   await expect(page.getByTestId('sweep-note')).toContainText('3 files redacted');
   await expect(previews(page).nth(2)).toHaveAttribute('data-status', /boxes|look/);
   const moving = await page.evaluate(

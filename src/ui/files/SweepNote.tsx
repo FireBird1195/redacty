@@ -4,7 +4,7 @@ import { Icon } from '../Icon';
 import { btn } from '../kit';
 
 /** What "Redact all files" did, what it left for the person, and the way back. */
-export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: Batch; state: BatchState; giveWay: boolean; onUndo: () => void; onClose: () => void }) {
+export function SweepNote({ batch, state, giveWay, onUndo, onOnlyChosen, onClose }: { batch: Batch; state: BatchState; giveWay: boolean; onUndo: () => void; onOnlyChosen: () => void; onClose: () => void }) {
   const { files, sweep } = state;
   if (!sweep) return null;
   const n = Object.values(sweep.boxIds).filter((ids) => ids.length > 0).length;
@@ -12,6 +12,9 @@ export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: B
   const different = files.filter((f) => f.bulk === 'different').length;
   const locked = files.filter((f) => f.bulk === 'waiting' && isLocked(f)).length;
   const waiting = files.filter((f) => f.bulk === 'waiting' && !isLocked(f)).length;
+  // Read, and nothing private turned up: say so, rather than let it pass for redacted.
+  const empty = files.filter((f) => f.bulk === 'done' && f.redactions.present.boxes.length === 0 && !needsLook(batch, f)).length;
+  const { chosen } = sweep;
   const be = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   // Short enough for one line on most phones.
   const parts = [
@@ -19,6 +22,7 @@ export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: B
     locked ? `${locked} locked` : '',
     look ? `${be(look, 'needs', 'need')} a look` : '',
     different ? `${be(different, 'looks', 'look')} different, skipped` : '',
+    empty ? `nothing found in ${empty}` : '',
   ].filter(Boolean);
   return (
     <div className={`pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center max-ed:bottom-3 ${giveWay ? 'max-ed:hidden' : ''}`}>
@@ -32,6 +36,12 @@ export function SweepNote({ batch, state, giveWay, onUndo, onClose }: { batch: B
             {n} {n === 1 ? 'file' : 'files'} redacted
           </span>
           {parts.length > 0 && <span className="mt-0.5 block text-[13px] text-chalk-dim">{parts.join(' · ')}</span>}
+          {/* They had hidden a few things and left the rest, which may have been on purpose. */}
+          {chosen && (
+            <button type="button" onClick={onOnlyChosen} className="mt-1 block text-[13px] text-chalk underline underline-offset-2 hover:no-underline max-ed:py-1.5">
+              {chosen.layout ? 'Only hide what my layout covers' : `Only hide the ${chosen.spots === 1 ? '1 spot' : `${chosen.spots} spots`} I chose`}
+            </button>
+          )}
         </p>
         <div className="flex shrink-0 items-center">
           <button type="button" onClick={onUndo} aria-label="Undo all" data-tip="Undo for all files" className={`${btn.gold} h-10! gap-1.5 px-3!`}>

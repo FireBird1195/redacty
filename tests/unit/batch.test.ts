@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/batch/preview', () => ({ drawPreview: async () => ({ url: 'blob:preview', aspect: 0.7, rotation: 0, bytes: 8000 }) }));
-vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: async () => [] }));
+vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: vi.fn(async () => []) }));
 
+import { findBarcodesOnPage } from '../../src/detect/barcodes';
 import { Batch, isLocked, needsLook } from '../../src/batch/Batch';
 import { combine, coveredShare } from '../../src/batch/combine';
 import { estimateBytes, isBare, isStuck, isUnseen, MOST_SEPARATE, MOST_SEPARATE_BYTES, sizeLabel, usualPick, wayFor, writeToFolder } from '../../src/batch/downloads';
@@ -74,7 +75,7 @@ describe('working on many files', () => {
     expect(batch.get().files.flatMap(boxes)).toEqual([]);
   });
 
-  it('redacts every similar file, leaves a different one alone, and takes it all back in one step', async () => {
+  it('redacts every file and takes it all back in one step', async () => {
     open(slip(0), slip(1), slip(2), fixture('02-multi-page.pdf'));
     await allRead();
     // The person's own box, before the bulk press: undo must not touch it.
@@ -87,13 +88,48 @@ describe('working on many files', () => {
       expect(needsLook(batch, at(n))).toBe(false);
       expect(boxes(at(n)).length).toBeGreaterThan(3);
     }
-    expect(at(3).bulk).toBe('different');
+    // Read, with nothing private in it.
+    expect(at(3).bulk).toBe('done');
     expect(boxes(at(3))).toEqual([]);
 
     batch.undoAllFiles();
     expect(boxes(at(0)).map((b) => b.id)).toEqual(['mine']);
     expect([1, 2, 3].flatMap((n) => boxes(at(n)))).toEqual([]);
     expect(batch.get().files.every((f) => f.bulk === 'none')).toBe(true);
+  });
+
+  it('covers everything suggested in files that look nothing like each other', async () => {
+    open(fixture('05-fake-pii.pdf'), fixture('06-split-identifiers.pdf'), fixture('21-investment-statement.pdf'), slip(0));
+    await allRead();
+    const found = batch.get().files.map((f) => batch.pending(f).length);
+    for (const n of found) expect(n).toBeGreaterThan(0);
+    // Ignoring one detail here says nothing about documents of another kind.
+    const kept = batch.pending(at(0)).find((c) => c.category === 'pan')!;
+    batch.reject(at(0).id, kept);
+    batch.redactAllFiles();
+    for (const f of batch.get().files) expect(batch.pending(f), f.name).toEqual([]);
+    expect(boxes(at(0)).some((b) => b.detectionId === kept.id)).toBe(false);
+    for (const n of [1, 2, 3]) expect(new Set(boxes(at(n)).map((b) => b.detectionId)).size).toBe(found[n]);
+    batch.undoAllFiles();
+    expect(batch.get().files.flatMap(boxes)).toEqual([]);
+  });
+
+  it('covers what turns up later in the open file, but not a box taken off since', async () => {
+    const code = { id: 'code-0', page: 0, category: 'barcode', matchedText: 'x', rects: [{ x: 0.8, y: 0.8, width: 0.1, height: 0.1 }], validation: 'format-only' } as DetectionCandidate;
+    // Held back until "Redact all files" has been pressed.
+    let turnUp: (codes: DetectionCandidate[]) => void = () => {};
+    vi.mocked(findBarcodesOnPage).mockImplementationOnce(() => new Promise((done) => (turnUp = done)));
+    open(slip(0), slip(1));
+    await settled(() => batch.pending(at(0)).length > 0 && vi.mocked(findBarcodesOnPage).mock.calls.length > 0);
+    expect(at(0).reading.finished).toBe(false);
+    const [first] = batch.pending(at(0));
+    batch.redactAllFiles();
+    expect(at(0).bulk).toBe('waiting');
+    batch.edit(at(0).id, { type: 'removeMany', ids: boxes(at(0)).filter((b) => b.detectionId === first.id).map((b) => b.id) });
+    turnUp([code]);
+    await settled(() => at(0).bulk === 'done');
+    expect(boxes(at(0)).some((b) => b.detectionId === code.id)).toBe(true);
+    expect(batch.pending(at(0)).map((c) => c.id)).toEqual([first.id]);
   });
 
   it('redacts a file that was still being read once it is ready', async () => {
@@ -132,15 +168,18 @@ describe('working on many files', () => {
     expect(needsLook(batch, at(1))).toBe(false);
   });
 
-  it('asks before hiding more than the person chose, and can hide only that in every file', async () => {
-    open(slip(0), slip(1), slip(2));
+  it('hides everything, and can go back to only what the person chose, in every file like it', async () => {
+    open(slip(0), slip(1), slip(2), fixture('05-fake-pii.pdf'));
     await allRead();
-    expect(batch.chosenHere()).toBeNull(); // nothing decided yet: "everything suggested" is the only reading
+    expect(batch.chosenHere()).toBeNull();
     const pan = batch.pending(at(0)).find((c) => c.category === 'pan')!;
     const others = batch.pending(at(0)).length - 1;
     batch.accept(at(0).id, [pan]);
-    expect(batch.chosenHere()).toEqual({ spots: 1, open: others });
+    batch.redactAllFiles();
+    expect(batch.pending(at(0))).toEqual([]);
+    expect(batch.get().sweep?.chosen).toEqual({ spots: 1 });
 
+    batch.undoAllFiles();
     batch.redactAllFiles({ onlyChosen: true });
     expect(boxes(at(0)).map((b) => b.detectionId)).toEqual([pan.id]);
     for (const n of [1, 2]) {
@@ -151,6 +190,8 @@ describe('working on many files', () => {
       expect(batch.pending(at(n)).length).toBeGreaterThan(0);
       expect(batch.toReview(at(n))).toEqual([]);
     }
+    expect(at(3).bulk).toBe('different');
+    expect(boxes(at(3))).toEqual([]);
 
     batch.undoAllFiles();
     expect(batch.pending(at(0))).toHaveLength(others);
