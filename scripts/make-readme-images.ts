@@ -94,7 +94,6 @@ if (wants('files')) {
   const page = await open(DESKTOP);
   await openPayslips(page, 6);
   await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact all/ }).click();
-  await page.getByRole('button', { name: 'All 6 files' }).click();
   await page.getByTestId('sweep-note').waitFor();
   await save(page, 'many-files');
   await page.getByRole('button', { name: /^Export/ }).first().click();
@@ -115,9 +114,7 @@ if (wants('phones')) {
   const many = await open(PHONE);
   await openPayslips(many, 4);
   await many.getByRole('button', { name: /^Review/ }).click();
-  await many.getByRole('button', { name: /^Redact all \d+/ }).click();
-  const all = many.getByRole('button', { name: 'All 4 files' });
-  await all.click();
+  await many.getByTestId('review-carousel').getByRole('button', { name: 'Redact all files' }).click();
   await many.getByRole('button', { name: 'Done', exact: true }).click();
   await many.getByTestId('sweep-note').getByRole('button', { name: 'Dismiss' }).click();
   await save(many, 'phone-files');

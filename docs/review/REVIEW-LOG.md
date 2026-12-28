@@ -439,3 +439,12 @@ Nothing that was boxed ever survived in a finished file. What went wrong, and wh
 - After "Redact all files", kinds left visible on purpose are no longer counted as "not reviewed". A kind that was both hidden and kept (a staff number and a bank account are both account numbers) still is.
 - Old `.doc` files and Word files with a password get their own message.
 
+
+## Redact all, and a calmer Review list (28 Dec 2026)
+
+Asked for: with four different files open, "Redact all" should redact all four, without stopping to ask. The button that hides the file list sat beside the logo, and the Review list said the same things several times.
+
+- "Redact all files" skipped every file that didn't look like the one on screen, so four different documents meant one was redacted. It now covers everything suggested in every open file, including what turns up in a file still being read. Details the person ignored stay visible.
+- The two questions before it are gone. A small message says how many files were redacted and which still need a look, with Undo beside it. Where someone had already hidden a few spots, the message also offers to hide only those (the HR case from the round above). "Just this file" is a button of its own.
+- The file count is now the heading of the file list, and the button that hides the list sits in the same corner, at the same height, as the one on the Review panel.
+- Review list: one notice about scans instead of two, one line of advice at the end instead of three in different places, and "Missed something?" beside it. Each row is the detail, Redact and a cross to ignore it. Why it was suggested shows when pointed at, is read out by screen readers, and is still on the phone's cards.

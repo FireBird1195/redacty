@@ -89,12 +89,12 @@ The Review list is on the right on wide screens ("Review (N)" hides/shows it; on
 | # | File | Expected |
 |---|---|---|
 | 5.1 | `05-fake-pii.pdf` | 7 suggestions: name Asha Testuser, email, PAN ABCPT1234Q, Aadhaar 2345 6789 0124, phone, card 4111 1111 1111 1111, SSN. **Not** suggested: the card ending 1112 (bad checksum) or 1234 5678 9012 (Aadhaar can't start with 1) |
-| 5.2 | Same | Aadhaar and card say "checksum valid"; PAN, email, phone say "format matches"; name says "next to its label" |
+| 5.2 | Same, pointing at a value | Aadhaar and card say "checksum valid"; PAN, email, phone say "format matches"; name says "next to its label" |
 | 5.3 | Same | Every suggestion shows a dashed yellow outline on the page, over the value only (never the label). Tapping an outline redacts it |
 | 5.4 | Click a finding's value, or "Next finding" | Jumps to it on the page and a blue ring marks it |
 | 5.5 | Redact one; Ignore one; then "Ignored. Restore" | Box appears / row greys out / back to pending |
 | 5.6 | Redact a suggestion, then Undo | Box gone and the suggestion is pending again |
-| 5.7 | "Redact all N" and "Redact these N" | Adds boxes for all pending (or that category) in one undo step |
+| 5.7 | "Redact all N" and "Redact these" | Adds boxes for all pending (or that category) in one undo step |
 | 5.8 | `06-split-identifiers.pdf` | Numbers split across text pieces or lines are still found and fully covered |
 | 5.9 | `17-other-fonts.pdf` | Found in Times, Courier and bold fonts; boxes cover the whole value |
 | 5.10 | `21-investment-statement.pdf` | Masked PAN (ABXXXXXX4Q), both DP IDs, both client IDs, folio, bank account, GSTIN, UPI ID, address, the long reference number, and the name. Labels like "DP ID" and "Folio No" are not covered. IFSC is not suggested (it identifies a bank branch, not a person) |
@@ -188,7 +188,7 @@ dialog, output preview, privacy page. Questions to ask yourself:
 | # | Action | Expected |
 |---|---|---|
 | 10.4 | Pick 3 similar PDFs together | The first opens. The rest show on the left, with suggestions as they're read. Arrows sit at the middle left and right |
-| 10.5 | "Redact all" in the Review list | "Redact all 3 files, or just this one?" All: black bars go from file to file. "Undo all" takes it back |
+| 10.5 | "Redact all 3 files" in the Review list | No question: black bars go from file to file, whatever kind of document each is, and a small message says "3 files redacted". "Undo" takes it back. "Just this file" leaves the others alone |
 | 10.6 | Wait a moment | The Saved Layouts icon lights up with a small note. Save layout, name it. Close, open a similar file: "fits this file" |
 | 10.7 | Left and right arrow keys | Change file. Not while typing, or with a box selected |
 | 10.8 | Export, Separate files | Up to 5 files come separately, more as one zip. Files you haven't looked at are counted first |

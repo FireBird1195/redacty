@@ -28,6 +28,7 @@ test('keyboard only: add a box, move and resize it with arrow keys', async ({ pa
 test('"What did we miss?" opens an email that contains nothing from the document', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   await expectPageRendered(page, 1);
+  await page.getByRole('button', { name: 'Missed something?' }).click();
   const link = page.getByTestId('report-missed');
   const href = (await link.getAttribute('href'))!;
   expect(href.startsWith('mailto:')).toBe(true);

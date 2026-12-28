@@ -7,6 +7,7 @@ import { sameDetail } from './repeats';
 import { imagesToRead } from '../../detect/imageCandidates';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
+import type { AllFiles } from './Viewer';
 import { btn, link, notice } from '../kit';
 import { openingExternalApp } from '../../lib/leaveGuard';
 import { Icon } from '../Icon';
@@ -44,9 +45,10 @@ interface Props {
   onDeepScan: () => void;
   statusOf: (c: DetectionCandidate) => CandidateStatus;
   onAccept: (candidates: DetectionCandidate[]) => void;
-  /** "Redact all": with several files open, it may ask about the others too. */
+  /** Redact everything suggested in this file. */
   onAcceptAll: () => void;
-  severalFiles: boolean;
+  /** Redact everything in every open file, while another one still has something open. */
+  allFiles?: AllFiles;
   onReject: (c: DetectionCandidate) => void;
   onRestore: (c: DetectionCandidate) => void;
   onShow: (c: DetectionCandidate) => void;
@@ -64,7 +66,7 @@ const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', acc
  * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, severalFiles, onReject, onRestore, onShow, find, unread } = props;
+  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, allFiles, onReject, onRestore, onShow, find, unread } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [missedOpen, setMissedOpen] = useState(false);
@@ -127,7 +129,7 @@ export function SuggestionsPanel(props: Props) {
   }
 
   return (
-    <div ref={panel} className="flex flex-col text-sm" data-testid="suggestions-panel">
+    <div ref={panel} className="flex scroll-mt-4 flex-col text-sm" data-testid="suggestions-panel">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3 ed:pt-0">
         <div className="min-w-0 flex-1 outline-none" tabIndex={-1} data-summary>
           <p
@@ -145,7 +147,7 @@ export function SuggestionsPanel(props: Props) {
             )}
           </p>
           {/* Goal gradient: a bar that fills as each finding is decided. The words above say the same. */}
-          {scan.status === 'done' && candidates.length > 0 && (
+          {scan.status === 'done' && pending.length < candidates.length && (
             <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
               <div
                 className={`h-full rounded-full transition-[width] motion-reduce:transition-none duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
@@ -154,29 +156,12 @@ export function SuggestionsPanel(props: Props) {
             </div>
           )}
         </div>
-        {scan.status === 'done' && (
-          <button
-            type="button"
-            onClick={() => setMissedOpen((o) => !o)}
-            aria-expanded={missedOpen}
-            disabled={busy || ocr.status === 'running'}
-            className={`${btn.quiet} ${btn.small} shrink-0 underline decoration-dotted underline-offset-4`}
-          >
-            Missed something?
+        {scan.status === 'done' && pending.length > 0 && (
+          <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small} -mr-2.5 shrink-0`}>
+            Next finding
           </button>
         )}
       </div>
-      {missedOpen && scan.status === 'done' && (
-        <MissedCard
-          deepDone={ocr.status === 'done' && !!ocr.deep}
-          onDeepScan={() => {
-            setMissedOpen(false);
-            onDeepScan();
-          }}
-          onClose={() => setMissedOpen(false)}
-        />
-      )}
-
       {scan.status === 'done' && (
         <>
           {find}
@@ -184,22 +169,31 @@ export function SuggestionsPanel(props: Props) {
             <Notices unread={unread} scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
           </div>
 
-          {pending.length > 0 && (
-            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-rule bg-paper px-4 py-2.5">
-              {(pending.length > 1 || severalFiles) && (
-                <button type="button" onClick={(e) => {
+          {pending.length > 0 && (pending.length > 1 || allFiles) && (
+            <div className="sticky top-0 z-10 flex items-center gap-2 bg-paper px-4 py-3">
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (allFiles) allFiles.onRedact();
+                  else onAcceptAll();
+                  moveOn(e.currentTarget);
+                }}
+                className={`${btn.primary} flex-1`}
+              >
+                {allFiles ? `Redact all ${allFiles.count} files` : `Redact all ${pending.length}`}
+              </button>
+              {allFiles && (
+                <button
+                  type="button"
+                  onClick={(e) => {
                     onAcceptAll();
                     moveOn(e.currentTarget);
-                  }} className={`${btn.secondary} ${btn.small}`}>
-                  Redact all {pending.length}
+                  }}
+                  className={btn.secondary}
+                >
+                  Just this file
                 </button>
               )}
-              <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small}`}>
-                Next finding
-              </button>
-              <p className="basis-full text-[13px] text-ink-2" data-testid="keep-needed">
-                These are suggestions, not instructions. Keep anything the person you're sending it to needs to check.
-              </p>
             </div>
           )}
 
@@ -208,17 +202,17 @@ export function SuggestionsPanel(props: Props) {
             if (items.length === 0) return null;
             const pendingHere = items.filter((c) => statusOf(c) === 'pending');
             return (
-              <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`} className="border-b border-rule">
-                <div className="flex items-baseline justify-between px-4 pt-3 pb-1">
+              <section key={category} aria-label={CATEGORY_LABELS[category]} data-testid={`category-${category}`} className="pb-2">
+                <div className="flex items-baseline justify-between px-4 pt-2 pb-0.5">
                   <h3 className="font-semibold">
-                    {CATEGORY_LABELS[category]} <span className="font-normal text-ink-2">{items.length}</span>
+                    {CATEGORY_LABELS[category]} {items.length > 1 && <span className="font-normal text-ink-2">{items.length}</span>}
                   </h3>
                   {pendingHere.length > 1 && (
                     <button type="button" onClick={(e) => {
                         onAccept(pendingHere);
                         moveOn(e.currentTarget);
                       }} className={`${link} text-[13px]`}>
-                      Redact these {pendingHere.length}
+                      Redact these
                     </button>
                   )}
                 </div>
@@ -228,6 +222,7 @@ export function SuggestionsPanel(props: Props) {
                       key={c.id}
                       c={c}
                       status={statusOf(c)}
+                      showPage={scan.result.pageText.length > 1}
                       onAccept={(from) => {
                         onAccept([c]);
                         moveOn(from);
@@ -264,15 +259,30 @@ export function SuggestionsPanel(props: Props) {
             );
           })}
 
-          <div className="flex flex-col gap-2 px-4 py-4 text-[13px] text-ink-2">
-            <p>
-              Suggestions come from patterns checked on this device. A match doesn't prove a number is real, and some
-              details can be missed, especially names, addresses and amounts. Look over every page before exporting.
-            </p>
-            <a href={MISSED_URL} onClick={openingExternalApp} className={link} data-testid="report-missed">
-              Did we miss something? Tell us what kind (never the details)
-            </a>
+          <div className="border-t border-rule px-4 py-3 text-[13px] text-ink-2">
+            <p data-testid="keep-needed">These are suggestions, and some details can be missed. Look over every page, and keep what the reader needs.</p>
+            <button
+              type="button"
+              onClick={() => setMissedOpen((o) => !o)}
+              aria-expanded={missedOpen}
+              disabled={busy || ocr.status === 'running'}
+              className={`${link} mt-1 py-1 disabled:cursor-not-allowed disabled:opacity-40`}
+            >
+              Missed something?
+            </button>
           </div>
+          {missedOpen && (
+            <MissedCard
+              deepDone={ocr.status === 'done' && !!ocr.deep}
+              onDeepScan={() => {
+                setMissedOpen(false);
+                onDeepScan();
+                // Its progress shows at the top of the list.
+                panel.current?.scrollIntoView({ block: 'start' });
+              }}
+              onClose={() => setMissedOpen(false)}
+            />
+          )}
         </>
       )}
     </div>
@@ -306,9 +316,8 @@ function Notices({
     <>
       {scanned.length > 0 && (
         <p className={notice.warn} data-testid="scan-warning">
-          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'} (a
-          picture of a page), so we read {scanned.length === 1 ? 'it' : 'them'} with the image reader. That can miss things.
-          Please look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
+          {scanned.length === 1 ? 'Page' : 'Pages'} {listPages(scanned)} {scanned.length === 1 ? 'is a scan' : 'are scans'}, so details
+          can be missed or misread. Look {scanned.length === 1 ? 'it' : 'them'} over and box anything left.
         </p>
       )}
       {pictured.length > 0 && ocr.status !== 'done' && (
@@ -347,7 +356,7 @@ function Notices({
             : "The QR code reader couldn't download because you're offline. Box any codes you see yourself, or reconnect and open the file again."}
         </p>
       )}
-      {(needsOcr || ocr.status !== 'idle') && <OcrCard ocr={ocr} onRun={onRunOcr} />}
+      {(needsOcr || ocr.status !== 'idle') && <OcrCard ocr={ocr} onRun={onRunOcr} said={scanned.length > 0} />}
       {textPages > 0 && candidates.length === 0 && barcodes.status !== 'scanning' && (
         <div className={notice.info} data-testid="no-detections-box">
           <p data-testid="no-detections">No sensitive data detected. Please box anything we missed.</p>
@@ -362,7 +371,7 @@ function Notices({
  * progress report: named stages and a bar that only moves when a page is
  * done (labour illusion, but honest), and a note that you can keep working.
  */
-function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
+function OcrCard({ ocr, onRun, said }: { ocr: OcrState; onRun: () => void; /** The notice above already says to look the page over. */ said: boolean }) {
   if (ocr.status === 'running') {
     const dl = ocr.loadingEngine ? ocr.download : undefined;
     const known = dl && dl.total > 0;
@@ -404,11 +413,11 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
   }
   if (ocr.status === 'done') {
     return (
-      <p className={notice.info} data-testid="ocr-done">
+      <p role="status" className={said && !ocr.deep ? 'sr-only' : notice.info} data-testid="ocr-done">
         {ocr.deep
           ? `Deeper scan done: ${ocr.found === 0 ? 'nothing new found' : `${ocr.found} new ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added`}.`
-          : `Read text in ${ocr.areas} image ${ocr.areas === 1 ? 'area' : 'areas'}: ${ocr.found} ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added.`}{' '}
-        Reading images is less reliable than reading text, so check those areas yourself too.
+          : `${ocr.found} ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added from images.`}
+        {!said && ' Text in images can be missed or misread, so look those over too.'}
       </p>
     );
   }
@@ -438,7 +447,7 @@ function OcrCard({ ocr, onRun }: { ocr: OcrState; onRun: () => void }) {
 /** "Missed something?": what to do when a detail wasn't suggested. */
 function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDeepScan: () => void; onClose: () => void }) {
   return (
-    <div className="fade-in border-b border-rule bg-sticky/70 px-4 py-3" data-testid="missed-card">
+    <div className="fade-in bg-sticky/70 px-4 py-3" data-testid="missed-card">
       <div className="flex items-start justify-between gap-3">
         <p className="font-semibold">Happens to the best of us.</p>
         <button type="button" onClick={onClose} aria-label="Close" className={`${btn.icon} -mt-1.5 -mr-2 size-8`}>
@@ -457,7 +466,7 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
         <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
       </ol>
       <p className="mt-2">
-        <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`}>
+        <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`} data-testid="report-missed">
           Tell us what kind we missed (never the details)
         </a>
       </p>
@@ -468,6 +477,8 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
 function SuggestionRow(props: {
   c: DetectionCandidate;
   status: CandidateStatus;
+  /** Only worth saying when there is more than one. */
+  showPage: boolean;
   onAccept: (from: HTMLElement) => void;
   onReject: (from: HTMLElement) => void;
   onRestore: (from: HTMLElement) => void;
@@ -487,19 +498,11 @@ function SuggestionRow(props: {
       data-testid="suggestion"
       data-status={status}
       data-category={c.category}
-      className="flex items-start gap-3 px-4 py-2 hover:bg-shade"
+      className="flex items-center gap-3 px-4 py-1 hover:bg-shade"
     >
-      {status === 'pending' ? (
-        // The same yellow as the boxes on the page.
-        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0 border border-dashed border-ink/50 bg-hl" />
-      ) : status === 'accepted' ? (
-        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0 bg-redact" />
-      ) : (
-        <span aria-hidden className="mt-1.5 h-2.5 w-4 shrink-0" />
-      )}
       <div className="min-w-0 flex-1">
       <button type="button" onClick={props.onShow} className="block w-full text-left">
-        <span className="block font-mono text-[13px] [overflow-wrap:anywhere]">
+        <span className="block font-mono text-[13px] [overflow-wrap:anywhere]" title={status === 'pending' ? `Suggested because: ${reason(c)}` : undefined}>
           {status === 'accepted' && !props.revealed ? (
             // Once marked, the value is hidden here too (screen sharing, people
             // looking over a shoulder). "Show" brings it back.
@@ -520,9 +523,13 @@ function SuggestionRow(props: {
             </span>
           )}
         </span>
-        <span className="mt-0.5 block text-[13px] text-ink-2">
-          Page {c.page + 1}, {reason(c)}
-          {c.fromImage ? ', read from an image' : ''}
+        {/* Why it was suggested is the same few words over and over, so it shows when pointed at instead. */}
+        <span className={props.showPage ? 'mt-0.5 block text-[13px] text-ink-2' : 'sr-only'}>
+          Page {c.page + 1}
+          <span className="sr-only">
+            , {reason(c)}
+            {c.fromImage ? ', read from an image' : ''}
+          </span>
           <span className="sr-only">. Status: </span>
           <span className="sr-only" data-testid="finding-status">
             {STATUS_WORD[status]}
@@ -536,20 +543,19 @@ function SuggestionRow(props: {
         </button>
       )}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex min-h-8 shrink-0 items-center gap-1">
         {status === 'pending' && (
           <>
-            <button type="button" data-decide onClick={(e) => props.onAccept(e.currentTarget)} className={`${btn.secondary} ${btn.small}`} aria-label={`Redact ${c.matchedText}`}>
+            <button type="button" data-decide onClick={(e) => props.onAccept(e.currentTarget)} className={`${btn.secondary} ${btn.small} ed:h-8!`} aria-label={`Redact ${c.matchedText}`}>
               Redact
             </button>
-            <button type="button" onClick={(e) => props.onReject(e.currentTarget)} className={`${btn.quiet} ${btn.small} text-ink-2`} aria-label={`Ignore ${c.matchedText}`}>
-              Ignore
+            <button type="button" onClick={(e) => props.onReject(e.currentTarget)} className={`${btn.icon} text-ink-2 ed:size-8!`} aria-label={`Ignore ${c.matchedText}`} data-tip="Ignore, keep it visible" data-tip-align="end">
+              <Icon name="close" className="size-4" />
             </button>
           </>
         )}
         {status === 'accepted' && (
           <>
-            <span className="py-1 text-[13px] text-ink-2">Marked</span>
             <button
               type="button"
               onClick={props.onToggleReveal}
