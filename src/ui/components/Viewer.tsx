@@ -16,6 +16,7 @@ import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageTag } from './PageTag';
 import { PageView } from './PageView';
 import { TurningPage } from './TurningPage';
+import { MAX_FIT_WIDTH, SIDE_PADDING } from './pageRoom';
 import { FOLDED, PanelBar } from './PanelBar';
 import { RedactionLayer } from './RedactionLayer';
 import { extractPageText } from '../../pdf/text';
@@ -41,8 +42,8 @@ import { Backdrop } from './Backdrop';
 import { gesture } from '../gesture';
 import { ConfirmDialog } from './ConfirmDialog';
 import { btn } from '../kit';
-import { Icon, type IconName } from '../Icon';
-import { Wordmark } from '../brand/Wordmark';
+import { Icon } from '../Icon';
+import { ToolBar, TopBar, ZoomChip, type Tool } from './EditorBars';
 
 interface Props {
   batch: Batch;
@@ -60,37 +61,32 @@ interface Props {
   reveal: boolean;
   /** Opens the Export screen. */
   onExport: () => void;
-  /** With one file open, the button to add more is here; with several, it's in the previews. */
+  /** Phones: with one file open, the button to add more is in the top bar; with several, it's in the list of files. */
   onAdd?: () => void;
   /** Sent back from the Export screen to look at this page. */
   check: { page: number } | null;
   /** The Review column on larger screens. Kept outside, so it stays as it was left from file to file. */
   reviewOpen: boolean;
   onReviewOpen: (open: boolean) => void;
-  /** Only with several files. */
-  files?: FilesControls;
+  files: FilesControls;
   /** The Saved Layouts tool. */
   layouts: ReactNode;
 }
 
-/** What the editor needs to know about the other files. */
+/** What the editor needs to know about the set of files it's in. */
 export interface FilesControls {
   open: boolean;
   /** Where this file's pages go, in the previews panel. */
   slot: HTMLElement | null;
-  /** The arrows and messages over the pages. */
-  stage: ReactNode;
+  /** The arrows to the other files, for the top bar. */
+  arrows?: ReactNode;
+  /** Messages over the pages. */
+  stage?: ReactNode;
   /** Phones: the way on to the next file, after the last page. */
-  next: ReactNode;
+  next?: ReactNode;
 }
 
 type Sheet = 'findings' | 'review' | null;
-
-/** Widest a page gets at 100% zoom on large screens, in CSS pixels. */
-const MAX_FIT_WIDTH = 880;
-const SIDE_PADDING = 16;
-/** Room beside the page for the arrows to the other files. */
-const ARROW_PADDING = 72;
 
 /**
  * Scrollable, zoomable column of pages.
@@ -118,8 +114,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
   const [drawMode, setDrawMode] = useState(true);
   /** The page that was in view when Select was turned on: the prompt shows there. */
   const [selectFrom, setSelectFrom] = useState(0);
-  // Side panels start open where there's room. On phones they are bottom sheets.
-  const [thumbsOpen, setThumbsOpen] = useState(() => window.innerWidth >= 1024);
   // A panel the person opens slides out from its edge. Ones already open just sit there.
   const [usedPanels, setUsedPanels] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -239,8 +233,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     setSheet(null);
   }
 
-  const toolStrip = useScrollHint();
-
   // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo,
   // Delete/Backspace removes the selected box, Escape deselects.
   useEffect(() => {
@@ -269,9 +261,11 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [redactions.selectedId]);
 
-  useEffect(() => {
+  // Measured before the first paint, so the desk is never seen without a page on it.
+  useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    setAvailableWidth(el.clientWidth);
     const ro = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
@@ -408,10 +402,38 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [check, laidOut]);
 
-  const sidePadding = files && availableWidth > 720 ? ARROW_PADDING : SIDE_PADDING;
-  const columnWidth = Math.max(0, Math.min(availableWidth - sidePadding * 2, MAX_FIT_WIDTH));
+  const columnWidth = Math.max(0, Math.min(availableWidth - SIDE_PADDING * 2, MAX_FIT_WIDTH));
   const boxCount = redactions.present.boxes.length;
   const currentRemoved = isRemoved(viewer.currentPage);
+
+  function runTool(tool: Tool) {
+    const page = viewer.currentPage;
+    switch (tool) {
+      case 'addBox':
+        return addBoxWithKeyboard();
+      case 'find':
+        return openFind();
+      case 'clearAll':
+        return setConfirmClear(true);
+      case 'undo':
+      case 'redo':
+        return edit({ type: tool });
+      case 'turnLeft':
+        return edit({ type: 'turnPage', page, by: -90 });
+      case 'turnRight':
+        return edit({ type: 'turnPage', page, by: 90 });
+      case 'blackOut':
+        return edit({ type: 'add', rect: { id: newId(), page, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } });
+      case 'clearPage':
+        return edit({ type: 'clearPage', page });
+      case 'removePage':
+        return edit({ type: 'setRemoved', page, removed: true });
+      case 'putBack':
+        return edit({ type: 'setRemoved', page, removed: false });
+      default:
+        return dispatch({ type: tool });
+    }
+  }
 
   const thumbnails = (
     <Thumbnails
@@ -420,7 +442,6 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
       boxes={redactions.present.boxes}
       removed={isRemoved}
       current={viewer.currentPage}
-      inline={!!files}
       onGo={(p) => {
         goTo(p);
         setSheet(null);
@@ -432,228 +453,54 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     // Phones: the bars join the desk around them, so the strip of files (which
     // outlives any one file) can sit between the pages and the tools.
     <div className="flex min-h-0 flex-1 flex-col bg-paper max-ed:contents">
-      {/* Top bar: which file, which page, and the way out. Export is the
-          main action, so it sits where the eye ends; Close is a separate X at
-          the far edge. */}
-      <div className="ed-dark flex h-13 shrink-0 items-center gap-1 border-b border-black/40 bg-night px-2 sm:gap-2 sm:px-3">
-        {/* Phones: undo and redo top left, the way most phone editors do it. */}
-        <div role="group" aria-label="Undo and redo" className="flex shrink-0 items-center ed:hidden">
-          <ToolbarButton icon="undo" label="Undo" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
-          <ToolbarButton icon="redo" label="Redo" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
-        </div>
-        {/* The logo goes home, like on any site. With unsaved work it asks first
-            (the same question as Close), so a stray click can't lose boxes. */}
-        <button
-          type="button"
-          onClick={() => onClose()}
-          aria-label="Redacty home page"
-          data-tip="Home"
-          data-tip-align="start"
-          className={`hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink ${files?.open ? '' : 'lg:block'}`}
-        >
-          <Wordmark />
-        </button>
-        <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]" title={info.fileName}>
-          {info.fileName}
-        </p>
-        <nav aria-label="Page navigation" className="flex shrink-0 items-center max-ed:hidden">
-          <ToolbarButton icon="chevronLeft" label="Previous page" disabled={viewer.currentPage === 0} onClick={() => goTo(viewer.currentPage - 1)} />
-          <span className="min-w-[5.5rem] text-center text-sm tabular-nums" aria-live="polite" data-testid="page-indicator">
-            Page {viewer.currentPage + 1} of {info.pageCount}
-          </span>
-          <ToolbarButton
-            icon="chevronRight"
-            label="Next page"
-            disabled={viewer.currentPage >= info.pageCount - 1}
-            onClick={() => goTo(viewer.currentPage + 1)}
-          />
-        </nav>
-        <span className="hidden xl:contents">
-          <button type="button" onClick={onPrivacy} className={`${btn.quiet} text-ink-2`}>
-            How privacy works
-          </button>
-        </span>
-        {onAdd && <ToolbarButton icon="addFile" label="Add files" onClick={onAdd} />}
-        <button type="button" onClick={onExport} className={`${btn.gold} max-ed:hidden`}>
-          <Icon name="download" className="size-[18px]" />
-          Export
-        </button>
-        {/* Phones: Review and Export (download) top right. */}
-        <span className="flex shrink-0 items-center gap-1 ed:hidden">
-          <button
-            type="button"
-            onClick={() => {
-              // Suggestions left: go through them one by one on the page.
-              // Otherwise (still checking, nothing found, all done): the full list.
-              if (sheet === 'findings' || sheet === 'review') {
-                setSheet(null);
-                setHighlightId(null);
-              } else setSheet(scan.status === 'done' && pendingCount > 0 ? 'review' : 'findings');
-            }}
-            aria-pressed={sheet === 'findings' || sheet === 'review'}
-            className={`${btn.icon} relative`}
-          >
-            <Icon name="review" className="size-5" />
-            {/* Spoken as "Review 7 left", so voice control users can say what they see. */}
-            <span className="sr-only">Review</span>
-            {scan.status === 'done' && pendingCount > 0 && (
-              <>
-                {' '}
-                <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-stamp px-1 text-center text-[11px] leading-4 font-semibold text-white tabular-nums">
-                  {pendingCount}
-                </span>
-                <span className="sr-only"> left</span>
-              </>
-            )}
-            {scan.status === 'done' && candidates.length > 0 && pendingCount === 0 && <span className="sr-only"> (all done)</span>}
-          </button>
-          <button
-            type="button"
-            onClick={onExport}
-            className="relative inline-flex size-10 items-center justify-center rounded-[var(--radius-ctl)] bg-gold text-case-ink"
-          >
-            <Icon name="download" className="size-5" />
-            <span className="sr-only">Export</span>
-            {/* The box count, here instead of at the cut-off end of the bottom bar. */}
-            {boxCount > 0 && (
-              <>
-                {' '}
-                <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-case-ink px-1 text-center text-[11px] leading-4 font-semibold text-cream tabular-nums">
-                  {boxCount}
-                </span>
-                <span className="sr-only"> {boxCount === 1 ? 'box' : 'boxes'}</span>
-              </>
-            )}
-          </button>
-        </span>
-        <span aria-hidden className="mx-0.5 h-6 w-px bg-rule" />
-        <button type="button" onClick={() => onClose()} aria-label="Close" data-tip="Close this file" data-tip-align="end" className={`${btn.icon} shrink-0`}>
-          <Icon name="close" className="size-5" />
-        </button>
-      </div>
-
-      {/* Tools. Left to right: how a drag behaves, the box tools people use
-          most (add, clear), undo and redo, then one-time actions for the page
-          you're on, then view controls. Icons explain themselves on hover; on
-          phones each has a label underneath, and the strip sits at the bottom,
-          just above the main actions, where a thumb reaches. */}
-      <div
-        ref={toolStrip.ref}
-        onScroll={toolStrip.update}
-        style={toolStrip.style}
-        role="toolbar"
-        aria-label="Redaction tools"
-        className={[
-          'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-manila-edge bg-manila px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-sm max-ed:order-3 sm:px-3 ed:h-12 ed:overflow-visible ed:border-t-0 ed:border-b ed:py-0',
-          sheet === 'review' ? 'max-ed:hidden' : '',
-        ].join(' ')}
-      >
-        <div role="group" aria-label="Pointer mode" className="hidden rounded-[var(--radius-ctl)] p-0.5 ring-1 ring-rule-strong ring-inset ed:flex">
-          <SegmentButton pressed={!drawMode} onClick={() => {
-              setDrawMode(false);
-              if (drawMode) setSelectFrom(viewer.currentPage);
-            }}
-            title="Drag across text to redact it, or click a box to move or resize it"
-            icon="pointer"
-            compact={!!files}
-          >
-            Select
-          </SegmentButton>
-          <SegmentButton pressed={drawMode} onClick={() => setDrawMode(true)} title="Drag on a page to draw a black box" icon="draw" compact={!!files}>
-            Draw boxes
-          </SegmentButton>
-        </div>
-        {/* Boxes first: what people do most. Page changes come after. */}
-        <div role="group" aria-label="Boxes" className="flex items-center gap-0.5">
-          <ToolDivider className="hidden ed:block" />
-          <ToolButton icon="addBox" short="Add box" label="Add box" tip="Add a box (move it with the arrow keys)" onClick={addBoxWithKeyboard} />
-          <ToolButton icon="search" short="Find" label="Find" tip="Find a word and redact it everywhere" onClick={openFind} />
-          <ToolButton icon="clearAll" short="Clear all" label="Clear all boxes" tip="Remove every box (asks first)" disabled={boxCount === 0} onClick={() => setConfirmClear(true)} />
-        </div>
-        {layouts}
-        <ToolDivider className="ed:hidden" />
-        <div role="group" aria-label="History" className="hidden items-center ed:flex">
-          <ToolDivider />
-          <ToolButton icon="undo" label="Undo" tip="Undo (Ctrl+Z)" disabled={!canUndo(redactions)} onClick={() => edit({ type: 'undo' })} />
-          <ToolButton icon="redo" label="Redo" tip="Redo (Ctrl+Shift+Z)" disabled={!canRedo(redactions)} onClick={() => edit({ type: 'redo' })} />
-        </div>
-        <ToolDivider className="hidden ed:block" />
-        <div role="group" aria-label={`Page ${viewer.currentPage + 1} tools`} className="flex items-center gap-0.5">
-          <span className={`hidden px-1 font-mono text-[12px] tracking-[0.14em] whitespace-nowrap text-ink-2 uppercase ${files ? '2xl:inline' : 'lg:inline'}`}>Page {viewer.currentPage + 1}</span>
-          <ToolButton
-            icon="rotateLeft"
-            short="Rotate left"
-            label={`Rotate left, page ${viewer.currentPage + 1}`}
-            tip="Rotate this page left"
-            disabled={currentRemoved}
-            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: -90 })}
-          />
-          <ToolButton
-            icon="rotateRight"
-            short="Rotate right"
-            label={`Rotate right, page ${viewer.currentPage + 1}`}
-            tip="Rotate this page right"
-            disabled={currentRemoved}
-            onClick={() => edit({ type: 'turnPage', page: viewer.currentPage, by: 90 })}
-          />
-          <ToolButton
-            icon="blackOutPage"
-            short="Black out page"
-            label={`Black out page ${viewer.currentPage + 1}`}
-            tip="Black out this whole page"
-            disabled={currentRemoved}
-            onClick={() =>
-              edit({ type: 'add', rect: { id: newId(), page: viewer.currentPage, rect: { x: 0, y: 0, width: 1, height: 1 }, source: 'manual' } })
-            }
-          />
-          {/* Phones have Clear all, which is enough next to Undo. */}
-          <span className="max-ed:hidden ed:contents">
-          <ToolButton
-            icon="eraser"
-            short="Clear page"
-            label={`Clear page ${viewer.currentPage + 1}`}
-            tip="Remove the boxes on this page"
-            disabled={boxesOnPage(redactions, viewer.currentPage).length === 0}
-            onClick={() => edit({ type: 'clearPage', page: viewer.currentPage })}
-          />
-          </span>
-          {currentRemoved ? (
-            <ToolButton
-              icon="restorePage"
-              short="Put back"
-              label={`Put back page ${viewer.currentPage + 1}`}
-              tip="Put this page back in the export"
-              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: false })}
-            />
-          ) : (
-            <ToolButton
-              icon="removePage"
-              short="Remove page"
-              label={`Remove page ${viewer.currentPage + 1}`}
-              tip={keptPages.length > 1 ? 'Remove this page from the export (you can put it back)' : "Can't remove the only page"}
-              disabled={keptPages.length <= 1}
-              onClick={() => edit({ type: 'setRemoved', page: viewer.currentPage, removed: true })}
-            />
-          )}
-        </div>
-        <span className={`ml-auto shrink-0 px-2 text-[13px] whitespace-nowrap text-ink-2 tabular-nums max-ed:sr-only ${files ? 'max-xl:sr-only' : ''}`} aria-live="polite" data-testid="box-count">
-          {boxCount === 1 ? '1 box' : `${boxCount} boxes`}
-        </span>
-        <div className={`hidden items-center ed:flex ${files ? 'max-xl:ml-auto' : ''}`} role="group" aria-label="Zoom">
-          <ToolbarButton icon="zoomOut" label="Zoom out" disabled={viewer.zoom <= MIN_ZOOM} onClick={() => dispatch({ type: 'zoomOut' })} small />
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'zoomFit' })}
-            className="h-8 min-w-12 rounded-[var(--radius-ctl)] px-1.5 text-[13px] tabular-nums hover:bg-shade"
-            aria-label={`${Math.round(viewer.zoom * 100)}%, fit page to width`}
-            data-tip="Fit page to width"
-            data-testid="zoom-level"
-          >
-            {Math.round(viewer.zoom * 100)}%
-          </button>
-          <ToolbarButton icon="zoomIn" label="Zoom in" disabled={viewer.zoom >= MAX_ZOOM} onClick={() => dispatch({ type: 'zoomIn' })} small />
-        </div>
-      </div>
+      <TopBar
+        name={info.fileName}
+        filesOpen={files.open}
+        arrows={files.arrows}
+        page={viewer.currentPage}
+        pageCount={info.pageCount}
+        onPage={goTo}
+        canUndo={canUndo(redactions)}
+        canRedo={canRedo(redactions)}
+        onUndo={() => edit({ type: 'undo' })}
+        onRedo={() => edit({ type: 'redo' })}
+        onPrivacy={onPrivacy}
+        onAdd={onAdd}
+        onExport={onExport}
+        review={{
+          open: sheet === 'findings' || sheet === 'review',
+          left: scan.status === 'done' ? pendingCount : 0,
+          done: scan.status === 'done' && candidates.length > 0 && pendingCount === 0,
+          onPress: () => {
+            // Suggestions left: go through them one by one on the page.
+            // Otherwise (still checking, nothing found, all done): the full list.
+            if (sheet === 'findings' || sheet === 'review') {
+              setSheet(null);
+              setHighlightId(null);
+            } else setSheet(scan.status === 'done' && pendingCount > 0 ? 'review' : 'findings');
+          },
+        }}
+        boxCount={boxCount}
+        onClose={() => onClose()}
+      />
+      <ToolBar
+        reviewing={sheet === 'review'}
+        drawMode={drawMode}
+        onDrawMode={(on) => {
+          setDrawMode(on);
+          if (!on && drawMode) setSelectFrom(viewer.currentPage);
+        }}
+        page={viewer.currentPage}
+        removed={currentRemoved}
+        canRemove={keptPages.length > 1}
+        pageHasBoxes={boxesOnPage(redactions, viewer.currentPage).length > 0}
+        boxCount={boxCount}
+        canUndo={canUndo(redactions)}
+        canRedo={canRedo(redactions)}
+        zoom={viewer.zoom}
+        onTool={runTool}
+        layouts={layouts}
+      />
 
       <div className="relative flex min-h-0 flex-1">
         <ZoomChip
@@ -662,35 +509,13 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           onIn={() => dispatch({ type: 'zoomIn' })}
           onOut={() => dispatch({ type: 'zoomOut' })}
         />
-        {/* Page thumbnails: a side column on larger screens; on phones the
-            pages simply scroll. With several files, the pages
-            are listed under this file in the previews panel instead. */}
-        {files?.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
-        {!files && (
-          <aside
-            aria-label="Page thumbnails"
-            className={`hidden shrink-0 flex-col border-r border-rule bg-paper ed:flex ${thumbsOpen ? 'ed:w-40' : FOLDED}`}
-          >
-            <PanelBar
-              side="left"
-              name="Pages"
-              open={thumbsOpen}
-              onToggle={() => {
-                setThumbsOpen((o) => !o);
-                setUsedPanels(true);
-              }}
-              controls="pages-list"
-            />
-            <div id="pages-list" className={thumbsOpen ? `min-h-0 flex-1 ${usedPanels ? 'from-left' : ''}` : 'hidden'}>
-              {thumbnails}
-            </div>
-          </aside>
-        )}
-
+        {/* Larger screens: this file's pages are listed under it in the files
+            panel. On phones the pages simply scroll. */}
+        {files.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
         <div className="relative flex min-h-0 min-w-0 flex-1">
         <div
           ref={scroller}
-          className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-desk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
+          className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-desk [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
           data-testid="page-scroller"
           // Reachable by keyboard so the arrow keys scroll the pages.
           tabIndex={0}
@@ -704,7 +529,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
           }}
         >
           {columnWidth > 0 && (
-            <div ref={column} className={`relative flex w-max min-w-full flex-col overflow-x-clip items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: sidePadding }}>
+            <div ref={column} className={`relative flex w-max min-w-full flex-col overflow-x-clip items-center gap-6 py-6 ${reveal ? 'come-into-focus' : ''}`} style={{ paddingInline: SIDE_PADDING }}>
               {savedWork && (
                 <div
                   role="region"
@@ -809,13 +634,13 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                   </div>
                 );
               })}
-              {files?.next && <div className="ed:hidden" style={{ width: columnWidth }}>{files.next}</div>}
+              {files.next && <div className="ed:hidden" style={{ width: columnWidth }}>{files.next}</div>}
               {sheet === 'review' && <ReviewShade column={column} current={pendingCount > 0 ? highlightId : null} onClose={endReview} />}
             </div>
           )}
         </div>
-        {info.pageCount > 1 && laidOut && <PageTag scroller={scroller} current={viewer.currentPage} total={info.pageCount} endRoom={!!files?.next} onGo={goTo} />}
-        {files?.stage}
+        {info.pageCount > 1 && laidOut && <PageTag scroller={scroller} current={viewer.currentPage} total={info.pageCount} endRoom={!!files.next} onGo={goTo} />}
+        {files.stage}
         </div>
 
         {/* Review: a side column on larger screens, a sheet on phones. */}
@@ -916,120 +741,6 @@ function wordLoaders(proxy: OpenedPdf['proxy']) {
   };
 }
 
-function ToolbarButton(props: { icon: IconName; label: string; disabled?: boolean; onClick: () => void; small?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      data-tip={props.label}
-      disabled={props.disabled}
-      onClick={props.onClick}
-      className={props.small ? `${btn.icon} size-8` : btn.icon}
-    >
-      <Icon name={props.icon} className={props.small ? 'size-[18px]' : 'size-5'} />
-    </button>
-  );
-}
-
-function SegmentButton(props: { pressed: boolean; onClick: () => void; title: string; icon: IconName; /** Only the icon on narrower screens, where the previews take some of the room. */ compact?: boolean; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.pressed}
-      data-tip={props.title}
-      data-tip-align="start"
-      onClick={props.onClick}
-      className={[
-        'inline-flex h-7 items-center gap-1.5 rounded-[3px] px-2.5 text-[13px] font-medium whitespace-nowrap',
-        props.pressed ? 'bg-ink text-paper' : 'text-ink hover:bg-shade',
-      ].join(' ')}
-    >
-      <Icon name={props.icon} className="size-4" />
-      <span className={props.compact ? 'max-xl:sr-only' : ''}>{props.children}</span>
-    </button>
-  );
-}
-
-/**
- * On phones the tool strip scrolls sideways. Fade whichever edge has more
- * tools behind it, so a cut-off button reads as "swipe for more", not as a
- * layout bug.
- */
-function useScrollHint() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: false, end: false });
-  const update = () => {
-    const el = ref.current;
-    if (!el) return;
-    const start = el.scrollLeft > 4;
-    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
-    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
-  };
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const fade = `linear-gradient(to right, ${edges.start ? 'transparent, black 40px' : 'black'}, ${edges.end ? 'black calc(100% - 48px), transparent' : 'black'})`;
-  const style = edges.start || edges.end ? { maskImage: fade, WebkitMaskImage: fade } : undefined;
-  return { ref, update, style, edges };
-}
-
-/** Phones: zoom out / how far / zoom in, top right, with a few presets behind the number. Pinch for anything in between. */
-function ZoomChip({ zoom, onZoom, onIn, onOut }: { zoom: number; onZoom: (zoom: number) => void; onIn: () => void; onOut: () => void }) {
-  const [open, setOpen] = useState(false);
-  const presets = [
-    { zoom: 1, label: 'Fit width' },
-    { zoom: 1.5, label: '150%' },
-    { zoom: 2, label: '200%' },
-    { zoom: 3, label: '300%' },
-  ];
-  return (
-    <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5 ed:hidden">
-      <div className="flex h-9 items-center rounded-full bg-night/85 text-chalk shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-sm">
-        <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={onOut} className="grid h-9 w-9 place-items-center rounded-l-full disabled:opacity-40">
-          <Icon name="zoomOut" className="size-[18px]" />
-        </button>
-        <button
-          type="button"
-          data-testid="zoom-chip"
-          aria-expanded={open}
-          aria-label={`Zoom ${Math.round(zoom * 100)}%. Pick a size`}
-          onClick={() => setOpen((o) => !o)}
-          className="h-9 min-w-12 px-1 font-mono text-[13px] tabular-nums"
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={onIn} className="grid h-9 w-9 place-items-center rounded-r-full disabled:opacity-40">
-          <Icon name="zoomIn" className="size-[18px]" />
-        </button>
-      </div>
-      {open && <Backdrop onClose={() => setOpen(false)} className="-z-1" />}
-      {open && (
-        <div role="group" aria-label="Zoom presets" className="fade-in flex flex-col overflow-hidden rounded-lg bg-paper shadow-[0_8px_24px_rgb(0_0_0/0.4)]">
-          {presets.map((p) => (
-            <button
-              key={p.zoom}
-              type="button"
-              aria-pressed={Math.abs(zoom - p.zoom) < 0.01}
-              onClick={() => {
-                onZoom(p.zoom);
-                setOpen(false);
-              }}
-              className="h-11 px-4 text-left text-[14px] hover:bg-shade aria-pressed:font-semibold"
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** Page by page, then top to bottom and left to right, the way the page is read. */
 function readingOrder(a: DetectionCandidate, b: DetectionCandidate): number {
   const ra = a.rects[0];
@@ -1047,25 +758,4 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
       </button>
     </div>
   );
-}
-
-/** An icon tool: hover label on desktop, a short text label under it on phones. */
-export function ToolButton(props: { icon: IconName; label: string; tip?: string; short?: string; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      data-tip={props.tip ?? props.label}
-      disabled={props.disabled}
-      onClick={props.onClick}
-      className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-ctl)] px-1.5 text-ink hover:bg-shade disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent ed:size-9 ed:min-w-0 ed:px-0"
-    >
-      <Icon name={props.icon} className="size-5" />
-      <span className="text-[10.5px] leading-none whitespace-nowrap ed:hidden">{props.short ?? props.label}</span>
-    </button>
-  );
-}
-
-function ToolDivider({ className = '' }: { className?: string }) {
-  return <span aria-hidden className={`mx-1 h-6 w-px shrink-0 bg-manila-edge ${className}`} />;
 }

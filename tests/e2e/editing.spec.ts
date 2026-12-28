@@ -152,12 +152,12 @@ test('thumbnails jump to a page and show removed pages', async ({ page }) => {
   await openFixture(page, '02-multi-page.pdf');
   await expectPageRendered(page, 1);
   // Thumbnails start open on wide screens; the icon in the panel folds them away and brings them back.
-  const pagesToggle = page.getByRole('button', { name: 'Pages', exact: true });
-  await expect(pagesToggle).toHaveAttribute('aria-expanded', 'true');
-  await pagesToggle.click();
-  await expect(pagesToggle).toHaveAttribute('aria-expanded', 'false');
+  const filesToggle = page.getByRole('button', { name: 'Files', exact: true });
+  await expect(filesToggle).toHaveAttribute('aria-expanded', 'true');
+  await filesToggle.click();
+  await expect(filesToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('thumbnails')).toBeHidden();
-  await pagesToggle.click();
+  await filesToggle.click();
   const thumbs = page.getByTestId('thumbnails');
   await expect(thumbs.getByRole('button')).toHaveCount(5);
   await goToPage(page, 3);

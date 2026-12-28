@@ -4,7 +4,7 @@
  * file being worked on is in the middle, and moving between files never leaves
  * this screen.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Batch, isLocked } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
 import { isOpeningExternalApp } from '../../lib/leaveGuard';
@@ -15,7 +15,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FOLDED, PanelBar } from '../components/PanelBar';
 import { Viewer } from '../components/Viewer';
 import { Icon } from '../Icon';
-import { btn } from '../kit';
 import { useWindowFileDrop } from '../home/useWindowFileDrop';
 import { DropOverlay } from '../components/DropOverlay';
 import { ExportScreen } from './ExportScreen';
@@ -23,10 +22,10 @@ import { FRESH_PLAN, type ExportPlan } from './exportPlan';
 import { FileArrows } from './FileArrows';
 import { FileList } from './FileList';
 import { FileStrip, NextFile } from './FileStrip';
-import { BlankPage, FilePreviews, FilesTools } from './FilePreviews';
+import { FilePreviews, FilesTools } from './FilePreviews';
 import { hintSeen, markHintSeen } from '../hintsSeen';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
-import { Opening } from './Opening';
+import { Placeholder } from './Placeholder';
 import { ProblemPopup, TooManyFiles, UnlockPopup } from './popups';
 import { SweepNote } from './SweepNote';
 
@@ -201,42 +200,36 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
 
   return (
     <div className="flex min-h-0 flex-1 bg-desk">
-      {several && (
-        <aside
-          aria-label="Files"
-          data-testid="files-panel"
-          className={`hidden shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex ${panelOpen ? 'ed:w-[184px] xl:w-[212px]' : FOLDED}`}
-        >
-          <div className="ed-dark flex h-13 shrink-0 items-center border-b border-black/40 bg-night px-3">
-            {panelOpen && (
-              <button type="button" onClick={() => requestClose()} aria-label="Redacty home page" className="shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink">
-                <Wordmark />
-              </button>
-            )}
-          </div>
-          {panelOpen ? (
-            <FilesTools batch={batch} state={state} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} />
-          ) : (
-            // Folded: the tool strip's colour carries on to the edge.
-            <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila" />
+      {/* The same panel for one file or many, so adding a second one moves nothing. */}
+      <aside
+        aria-label="Files"
+        data-testid="files-panel"
+        className={`hidden shrink-0 flex-col border-r border-manila-edge bg-paper ed:flex ${panelOpen ? 'ed:w-[184px] xl:w-[212px]' : FOLDED}`}
+      >
+        <div className="ed-dark flex h-13 shrink-0 items-center border-b border-black/40 bg-night px-3">
+          {panelOpen && (
+            <button type="button" onClick={() => requestClose()} aria-label="Redacty home page" className="shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink">
+              <Wordmark />
+            </button>
           )}
-          {/* The same heading as the Review panel's, at the same height, with its button in the same corner. */}
-          <PanelBar
-            side="left"
-            name="Files"
-            title={`${files.length} files`}
-            open={panelOpen}
-            onToggle={() => {
-              setPanelOpen((o) => !o);
-              setUsedPanel(true);
-            }}
-            controls="files-list"
-          />
-          <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
-            {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} />}
-          </div>
-        </aside>
-      )}
+        </div>
+        <FilesTools batch={batch} state={state} folded={!panelOpen} onRedactAll={redactEveryFile} onUndoAll={() => batch.undoAllFiles()} onAdd={() => choose()} />
+        {/* The same heading as the Review panel's, at the same height, with its button in the same corner. */}
+        <PanelBar
+          side="left"
+          name="Files"
+          title={several ? `${files.length} files` : '1 file'}
+          open={panelOpen}
+          onToggle={() => {
+            setPanelOpen((o) => !o);
+            setUsedPanel(true);
+          }}
+          controls="files-list"
+        />
+        <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
+          {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} />}
+        </div>
+      </aside>
       <div className="group/desk relative flex bg-paper min-h-0 min-w-0 flex-1 flex-col">
         {several && (
           <p className="sr-only" role="status">
@@ -262,26 +255,31 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             check={check?.id === currentId ? check : null}
             reviewOpen={reviewOpen}
             onReviewOpen={setReviewOpen}
-            files={
-              several
-                ? {
-                    open: panelOpen,
-                    slot,
-                    stage: (
-                      <>
-                        {arrows}
-                        {sweep && sweepSeen !== sweep.at && <SweepNote batch={batch} state={state} giveWay={layouts !== 'closed'} onUndo={() => batch.undoAllFiles()} onOnlyChosen={onlyWhatIChose} onClose={() => setSweepSeen(sweep.at)} />}
-                      </>
-                    ),
-                    next: next && <NextFile batch={batch} f={next} of={files.length} onGo={go} />,
-                  }
-                : undefined
-            }
+            files={{
+              open: panelOpen,
+              slot,
+              arrows,
+              stage: several && sweep && sweepSeen !== sweep.at && (
+                <SweepNote batch={batch} state={state} giveWay={layouts !== 'closed'} onUndo={() => batch.undoAllFiles()} onOnlyChosen={onlyWhatIChose} onClose={() => setSweepSeen(sweep.at)} />
+              ),
+              next: next && <NextFile batch={batch} f={next} of={files.length} onGo={go} />,
+            }}
           />
         ) : (
-          <Placeholder key={`page-${currentId}`} file={file} from={came.from} panelOpen={several && panelOpen} onClose={() => requestClose()}>
-            {arrows}
-          </Placeholder>
+          <Placeholder
+            key={`page-${currentId}`}
+            batch={batch}
+            file={file}
+            from={came.from}
+            filesOpen={panelOpen}
+            reviewOpen={reviewOpen}
+            onReviewOpen={setReviewOpen}
+            arrows={arrows}
+            layouts={<LayoutsButton batch={batch} state={state} view="closed" onView={setLayouts} still />}
+            onAdd={several ? undefined : () => choose()}
+            onPrivacy={onPrivacy}
+            onClose={() => requestClose()}
+          />
         )}
         {several && <FileStrip batch={batch} state={state} onGo={go} listOpen={rowOpen} onList={() => setRowOpen(true)} />}
         {isLocked(file) && !doc && (
@@ -402,54 +400,6 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           add(picked);
         }}
       />
-    </div>
-  );
-}
-
-/**
- * What stands in for the editor while a file opens, or when it can't. The bars
- * are the editor's own, so only the page changes. A locked file can't be
- * drawn, so a made-up page is blurred in its place.
- */
-function Placeholder({ file, from, panelOpen, onClose, children }: { file: BatchFile; /** 1: from the right, -1: from the left. */ from: number; panelOpen: boolean; onClose: () => void; children: ReactNode }) {
-  // A file that opens in a blink shouldn't flash a message.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const t = window.setTimeout(() => setSlow(true), 250);
-    return () => window.clearTimeout(t);
-  }, []);
-  const opening = !file.problem;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col max-ed:contents">
-      <div className="ed-dark flex h-13 shrink-0 items-center gap-2 border-b border-black/40 bg-night px-3">
-        {!panelOpen && (
-          <button type="button" onClick={onClose} aria-label="Redacty home page" className="hidden shrink-0 rounded-sm bg-cream px-2 py-0.5 text-case-ink lg:block">
-            <Wordmark />
-          </button>
-        )}
-        <p className="min-w-0 flex-1 truncate pl-1 font-mono text-[14px]">{file.name}</p>
-        <button type="button" onClick={onClose} aria-label="Close" className={`${btn.icon} shrink-0`}>
-          <Icon name="close" className="size-5" />
-        </button>
-      </div>
-      <div aria-hidden className="h-12 shrink-0 border-b border-manila-edge bg-manila max-ed:hidden" />
-      <div className="relative flex min-h-0 flex-1 items-start justify-center overflow-hidden bg-desk px-4 pt-12 ed:px-18">
-        <div
-          aria-hidden
-          className={`relative w-full max-w-[880px] overflow-hidden bg-white shadow-[0_14px_32px_rgb(0_0_0/0.4)] ${opening ? '' : 'blur-md'} ${from ? 'arrive' : ''}`}
-          style={{ aspectRatio: file.preview?.aspect ?? 0.707, '--from': from } as CSSProperties}
-        >
-          {file.preview ? <img src={file.preview.url} alt="" className="size-full" /> : <BlankPage big />}
-        </div>
-        {opening && slow && !file.preview && (
-          <div className="fade-in absolute inset-x-4 top-[18%] mx-auto max-w-xl bg-cream px-6 py-8 text-case-ink shadow-[0_20px_40px_rgb(0_0_0/0.35)] sm:px-10">
-            <Opening fileName={file.name} />
-          </div>
-        )}
-        {children}
-      </div>
-      {/* The tools' place is kept, so the files stay put under the finger while one opens. */}
-      <div aria-hidden className="h-14 shrink-0 border-t border-manila-edge bg-manila max-ed:order-3 ed:hidden" />
     </div>
   );
 }

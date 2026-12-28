@@ -15,8 +15,6 @@ interface Props {
   removed: (page: number) => boolean;
   current: number;
   onGo: (page: number) => void;
-  /** Inside another list that scrolls (the previews panel), so no scrolling of its own. */
-  inline?: boolean;
 }
 
 /**
@@ -24,11 +22,11 @@ interface Props {
  * you can see at a glance which pages are done; removed pages are faded.
  * Thumbnails render lazily like full pages, so 100 pages stay cheap.
  */
-export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, inline = false }: Props) {
-  const root = useRef<HTMLDivElement>(null);
+export function Thumbnails({ proxy, pages, boxes, removed, current, onGo }: Props) {
+  // Never filled in: the files panel does the scrolling, so what is near is measured against the window.
   const screen = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} className={inline ? 'relative py-1' : 'relative h-full overflow-y-auto p-3'} data-testid="thumbnails">
+    <div className="relative py-1" data-testid="thumbnails">
       <ol className="flex flex-col items-center gap-3">
         {pages.map((page) => {
           const size = displayedSizePt(page);
@@ -54,7 +52,7 @@ export function Thumbnails({ proxy, pages, boxes, removed, current, onGo, inline
                     cssWidth={size.width * scale}
                     cssHeight={size.height * scale}
                     scale={scale}
-                    scrollRoot={inline ? screen : root}
+                    scrollRoot={screen}
                     thumbnail
                   >
                     {boxes

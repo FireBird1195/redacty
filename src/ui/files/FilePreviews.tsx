@@ -49,14 +49,22 @@ function RedactAllFiles({ batch, state, onRedactAll, onUndoAll, big = false }: R
   );
 }
 
-/** Larger screens: what can be done with the whole set, level with the editor's tools. */
-export function FilesTools({ onAdd, ...all }: RedactAllProps & { onAdd: () => void }) {
+/** Larger screens: what can be done with the whole set, level with the editor's tools. "Add files" is in the same corner for one file and for many. */
+export function FilesTools({ onAdd, folded, ...all }: RedactAllProps & { onAdd: () => void; /** The panel is folded: only the button to add files fits. */ folded: boolean }) {
+  const several = all.state.files.length > 1;
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-manila-edge bg-manila px-3">
-      <RedactAllFiles {...all} />
-      <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align="end" className={`${btn.icon} size-8`} data-testid="add-files">
-        <Icon name="plus" className="size-[18px]" />
-      </button>
+    <div className={`flex h-12 shrink-0 items-center gap-2 border-b border-manila-edge bg-manila ${folded ? 'justify-center' : 'px-3'}`}>
+      {!folded && several && <RedactAllFiles {...all} />}
+      {!folded && !several ? (
+        <button type="button" onClick={onAdd} className={`${btn.quiet} h-8 flex-1 pr-[9px] text-[13px]`} data-testid="add-files">
+          Add files
+          <Icon name="plus" className="ml-auto size-[18px]" />
+        </button>
+      ) : (
+        <button type="button" onClick={onAdd} aria-label="Add files" data-tip="Add files" data-tip-align={folded ? 'start' : 'end'} className={`${btn.icon} size-8`} data-testid="add-files">
+          <Icon name="plus" className="size-[18px]" />
+        </button>
+      )}
     </div>
   );
 }

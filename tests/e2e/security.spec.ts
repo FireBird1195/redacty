@@ -57,7 +57,9 @@ test('a hostile file name is shown as plain text, never run as code', async ({ p
   const evil = '<img src=x onerror=alert(1)>.pdf';
   await page.getByTestId('file-input').setInputFiles({ name: evil, mimeType: 'application/pdf', buffer: readFileSync(fixturePath('01-one-page-text.pdf')) });
   await expectPageRendered(page, 1);
-  await expect(page.getByText(evil)).toBeVisible();
+  // In the top bar and in the files panel.
+  await expect(page.getByText(evil)).toHaveCount(2);
+  for (const name of await page.getByText(evil).all()) await expect(name).toBeVisible();
   expect(await page.locator('img[src="x"]').count()).toBe(0);
   expect(dialogs).toBe(0);
 });
