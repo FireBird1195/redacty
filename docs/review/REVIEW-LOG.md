@@ -448,3 +448,15 @@ Asked for: with four different files open, "Redact all" should redact all four, 
 - The two questions before it are gone. A small message says how many files were redacted and which still need a look, with Undo beside it. Where someone had already hidden a few spots, the message also offers to hide only those (the HR case from the round above). "Just this file" is a button of its own.
 - The file count is now the heading of the file list, and the button that hides the list sits in the same corner, at the same height, as the one on the Review panel.
 - Review list: one notice about scans instead of two, one line of advice at the end instead of three in different places, and "Missed something?" beside it. Each row is the detail, Redact and a cross to ignore it. Why it was suggested shows when pointed at, is read out by screen readers, and is still on the phone's cards.
+
+## One Redact All, undo in place, and a deeper scan by itself (28 Dec 2026)
+
+Asked for: one "Redact All" button in the Review list, for the open file only. A way to undo a redaction right there. "Show" should show the detail on the document. The deeper scan shouldn't be tucked away inside "Missed something?": it should run in the background until nothing new is found, without holding up the export.
+
+- The Review list has one button, "Redact All", for the file on screen. Every open file at once stays where the files are: "Redact all files", above the file list (on phones, under it).
+- Once pressed, "Undo All" is in the same place, and takes back only what that button did. Each redacted row has an Undo of its own.
+- "Show" now goes to the spot and makes its box see-through on the page, with a black edge and faint stripes so it still reads as a box. The row says it is still hidden in the export. The export draws every box solid black, whatever is shown on screen, and stops if one doesn't read back as black.
+- The deeper scan starts once every open file has been read, with the file on screen first. A page where it finds something is looked at again at another size (reading the same picture twice gives the same answer), until a look finds nothing new, four at most. It stops for anything more useful and carries on from the same page.
+- What it finds is only suggested, even after "Redact All". A file that was redacted or downloaded by then says "2 more found" in the file list.
+- On 11 sample files it found nothing the other checks had missed and suggested nothing wrong. It took about 8 seconds a page on a computer.
+- Phones run it only when the image reader is there already, so nobody downloads 16 MB for it unasked. "Missed something?" offers it there.

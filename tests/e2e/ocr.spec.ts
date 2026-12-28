@@ -1,5 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
+import { openExport } from './exportHelpers.ts';
 import { expectPageRendered, openFixture } from './helpers.ts';
 
 test.setTimeout(120_000);
@@ -64,14 +65,21 @@ test('photocopied ID card with bilingual labels: OCR finds the PAN, name and dat
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
 });
 
-test('"Missed something?" scans deeper without listing anything twice and keeps decisions', async ({ page }) => {
+test('the deeper scan runs by itself, lists nothing twice and keeps decisions', async ({ page }) => {
   await openFixture(page, '05-fake-pii.pdf');
   const panel = page.getByTestId('suggestions-panel');
   await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
   await panel.getByRole('button', { name: `Redact ${FAKE.pan}` }).click();
-  await panel.getByRole('button', { name: 'Missed something?' }).click();
-  await panel.getByRole('button', { name: 'Scan deeper' }).click();
-  await expect(page.getByTestId('ocr-done')).toContainText('Deeper scan done', { timeout: 90_000 });
+  const deeper = panel.getByTestId('deep-scan');
+  await expect(deeper).toContainText('Scanning deeper. You can export any time.');
+  // Export is ready meanwhile, and says nothing about waiting.
+  await openExport(page);
+  await expect(page.getByTestId('export-start')).toBeEnabled();
+  await expect(page.getByTestId('export-notice')).not.toContainText('Still');
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(deeper).toHaveAttribute('data-status', 'done', { timeout: 90_000 });
+  await expect(deeper).toContainText('nothing new found');
+  await expect(panel.getByTestId('findings-summary')).toContainText('7 found');
   // Marked values are hidden in the list, so count by category: still one PAN, still marked.
   await expect(panel.locator('[data-testid=suggestion][data-category=pan]')).toHaveCount(1);
   await expect(page.locator('[data-category=pan]')).toHaveAttribute('data-status', 'accepted');

@@ -83,7 +83,7 @@ if (wants('desktop')) {
   await save(page, 'home');
   await sample(page);
   await save(page, 'editor-suggestions');
-  await page.getByRole('button', { name: /^Redact all \d+/ }).click();
+  await page.getByRole('button', { name: /^Redact All \d+/ }).click();
   await page.getByRole('button', { name: /^Export/ }).first().click();
   await finish(page);
   await save(page, 'verification-report');
@@ -93,7 +93,7 @@ if (wants('desktop')) {
 if (wants('files')) {
   const page = await open(DESKTOP);
   await openPayslips(page, 6);
-  await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact all/ }).click();
+  await page.getByTestId('redact-all-files').click();
   await page.getByTestId('sweep-note').waitFor();
   await save(page, 'many-files');
   await page.getByRole('button', { name: /^Export/ }).first().click();
@@ -113,9 +113,10 @@ if (wants('phones')) {
 
   const many = await open(PHONE);
   await openPayslips(many, 4);
-  await many.getByRole('button', { name: /^Review/ }).click();
-  await many.getByTestId('review-carousel').getByRole('button', { name: 'Redact all files' }).click();
-  await many.getByRole('button', { name: 'Done', exact: true }).click();
+  await many.getByTestId('all-files').click();
+  const row = many.getByTestId('files-row');
+  await row.getByTestId('redact-all-files').click();
+  await row.getByTestId('file-preview').first().getByRole('button').click();
   await many.getByTestId('sweep-note').getByRole('button', { name: 'Dismiss' }).click();
   await save(many, 'phone-files');
   await many.getByRole('button', { name: /^Export/ }).first().click();
@@ -157,7 +158,7 @@ if (wants('demo')) {
   const panel = page.getByTestId('suggestions-panel');
   await press(panel.getByTestId('category-name').getByRole('button', { name: /^Redact/ }).first());
   await page.waitForTimeout(700);
-  await press(panel.getByRole('button', { name: /^Redact all \d+/ }));
+  await press(panel.getByRole('button', { name: /^Redact All \d+/ }));
   await page.waitForTimeout(1300);
   await press(page.getByRole('button', { name: /^Export/ }).first());
   await page.waitForTimeout(1500);

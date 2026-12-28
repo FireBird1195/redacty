@@ -139,11 +139,6 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   }, [layoutReady, state.savedLayouts.length, exporting, rowOpen, sweep, doc]);
 
   // ── Redact all ──
-  const others = files.filter((f) => f !== file && (!f.problem || isLocked(f)));
-  function redactHere() {
-    batch.accept(currentId, batch.pending(file));
-    batch.finishCurrent();
-  }
   // No question first: the message says what was done, with the way back beside it.
   const redactEveryFile = () => batch.redactAllFiles();
   function onlyWhatIChose() {
@@ -259,8 +254,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             onRemember={setRemember}
             onClose={requestClose}
             onPrivacy={onPrivacy}
-            onRedactAll={redactHere}
-            allFiles={several && batch.othersOpen() ? { count: others.length + 1, onRedact: redactEveryFile } : undefined}
+            onRedactAll={() => batch.redactAll()}
             reveal={state.unlocked}
             layouts={<LayoutsButton batch={batch} state={state} view={layouts} onView={setLayouts} />}
             onExport={() => setExporting(true)}

@@ -1,4 +1,4 @@
-import { needsLook, isLocked, type Batch } from '../../batch/Batch';
+import { needsLook, isLate, isLocked, type Batch } from '../../batch/Batch';
 import type { BatchFile } from '../../batch/types';
 import type { IconName } from '../Icon';
 
@@ -15,6 +15,9 @@ export function statusOf(batch: Batch, f: BatchFile): FileStatus {
   if (isLocked(f)) return { text: 'Locked', tone: 'look', icon: 'lock' };
   if (f.problem) return { text: "Can't open", tone: 'stop', icon: 'cross' };
   const boxes = f.redactions.present.boxes.length;
+  // The deeper scan found something after the person had redacted this file, or downloaded it.
+  const late = boxes ? batch.toReview(f).filter(isLate).length : 0;
+  if (late) return { text: `${late} more found`, tone: 'look', icon: 'look' };
   if (f.saved) return { text: 'Downloaded', tone: 'good', icon: 'check' };
   if (needsLook(batch, f)) return { text: 'Needs a look', tone: 'look', icon: 'look' };
   if (boxes) return { text: count(boxes, 'box', 'boxes'), tone: 'plain' };

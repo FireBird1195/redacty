@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { listPages } from '../../detect/scan';
-import type { OcrState, ScanState } from '../../batch/types';
+import type { DeepState, OcrState, ScanState } from '../../batch/types';
 import type { BarcodeScanState } from '../../state/barcodeScan';
 import { reason } from './findingReason';
 import { sameDetail } from './repeats';
 import { imagesToRead } from '../../detect/imageCandidates';
 import { CATEGORY_LABELS, CATEGORY_ORDER, type DetectionCandidate } from '../../types/detection';
 import { BRAND, contactHref } from '../../brand';
-import type { AllFiles } from './Viewer';
 import { btn, link, notice } from '../kit';
 import { openingExternalApp } from '../../lib/leaveGuard';
 import { Icon } from '../Icon';
@@ -41,14 +40,21 @@ interface Props {
   candidates: DetectionCandidate[];
   ocr: OcrState;
   onRunOcr: () => void;
-  /** "Missed something?": read every page again as a picture, more thoroughly. */
-  onDeepScan: () => void;
+  /** The deeper scan, once the other checks are done. */
+  deep?: DeepState;
+  /** Starts the deeper scan, where it doesn't start by itself. */
+  onDeepScan?: () => void;
   statusOf: (c: DetectionCandidate) => CandidateStatus;
   onAccept: (candidates: DetectionCandidate[]) => void;
   /** Redact everything suggested in this file. */
   onAcceptAll: () => void;
-  /** Redact everything in every open file, while another one still has something open. */
-  allFiles?: AllFiles;
+  /** Takes "Redact All" back. Only while there is something of it left. */
+  onUndoAll?: () => void;
+  /** Takes the black box off one detail again. */
+  onUndo: (c: DetectionCandidate) => void;
+  /** Redacted details brought back into view, here and on the page. */
+  shown: ReadonlySet<string>;
+  onToggleShown: (c: DetectionCandidate) => void;
   onReject: (c: DetectionCandidate) => void;
   onRestore: (c: DetectionCandidate) => void;
   onShow: (c: DetectionCandidate) => void;
@@ -66,9 +72,8 @@ const STATUS_WORD: Record<CandidateStatus, string> = { pending: 'Suggested', acc
  * the page next to the list shows them anyway.
  */
 export function SuggestionsPanel(props: Props) {
-  const { scan, barcodes, candidates, ocr, onRunOcr, onDeepScan, statusOf, onAccept, onAcceptAll, allFiles, onReject, onRestore, onShow, find, unread } = props;
+  const { scan, barcodes, candidates, ocr, onRunOcr, deep, onDeepScan, statusOf, onAccept, onAcceptAll, onUndoAll, onUndo, shown, onToggleShown, onReject, onRestore, onShow, find, unread } = props;
   const [lastShown, setLastShown] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [missedOpen, setMissedOpen] = useState(false);
 
   const busy = scan.status === 'scanning' || barcodes.status === 'scanning';
@@ -110,9 +115,7 @@ export function SuggestionsPanel(props: Props) {
         : barcodes.status === 'scanning'
           ? `Looking for QR codes, barcodes and photos: page ${barcodes.done + 1} of ${barcodes.total}…`
           : ocr.status === 'running'
-            ? ocr.deep
-              ? 'Scanning deeper…'
-              : 'Reading text in images…'
+            ? 'Reading text in images…'
             : candidates.length === 0
               ? 'Check finished'
               : pending.length === 0
@@ -155,6 +158,7 @@ export function SuggestionsPanel(props: Props) {
               />
             </div>
           )}
+          {deep && !onDeepScan && <DeepLine deep={deep} />}
         </div>
         {scan.status === 'done' && pending.length > 0 && (
           <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small} -mr-2.5 shrink-0`}>
@@ -169,29 +173,31 @@ export function SuggestionsPanel(props: Props) {
             <Notices unread={unread} scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
           </div>
 
-          {pending.length > 0 && (pending.length > 1 || allFiles) && (
-            <div className="sticky top-0 z-10 flex items-center gap-2 bg-paper px-4 py-3">
-              <button
-                type="button"
-                onClick={(e) => {
-                  if (allFiles) allFiles.onRedact();
-                  else onAcceptAll();
-                  moveOn(e.currentTarget);
-                }}
-                className={`${btn.primary} flex-1`}
-              >
-                {allFiles ? `Redact all ${allFiles.count} files` : `Redact all ${pending.length}`}
-              </button>
-              {allFiles && (
+          {/* One button for this file. Once pressed, the way back is in the same place. */}
+          {(pending.length > 1 || onUndoAll) && (
+            <div className="sticky top-0 z-10 flex bg-paper px-4 py-3">
+              {pending.length > 1 ? (
                 <button
                   type="button"
                   onClick={(e) => {
                     onAcceptAll();
                     moveOn(e.currentTarget);
                   }}
-                  className={btn.secondary}
+                  className={`${btn.primary} flex-1`}
                 >
-                  Just this file
+                  Redact All<span className="sr-only"> {pending.length}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    onUndoAll?.();
+                    moveOn(e.currentTarget);
+                  }}
+                  className={`${btn.secondary} flex-1`}
+                >
+                  <Icon name="undo" className="size-[18px]" />
+                  Undo All
                 </button>
               )}
             </div>
@@ -244,14 +250,15 @@ export function SuggestionsPanel(props: Props) {
                         setLastShown(c.id);
                         onShow(c);
                       }}
-                      revealed={revealed.has(c.id)}
-                      onToggleReveal={() =>
-                        setRevealed((r) => {
-                          const next = new Set(r);
-                          if (!next.delete(c.id)) next.add(c.id);
-                          return next;
-                        })
-                      }
+                      onUndo={(from) => {
+                        onUndo(c);
+                        moveOn(from);
+                      }}
+                      shown={shown.has(c.id)}
+                      onToggleShown={() => {
+                        setLastShown(c.id);
+                        onToggleShown(c);
+                      }}
                     />
                   ))}
                 </ul>
@@ -273,13 +280,15 @@ export function SuggestionsPanel(props: Props) {
           </div>
           {missedOpen && (
             <MissedCard
-              deepDone={ocr.status === 'done' && !!ocr.deep}
-              onDeepScan={() => {
-                setMissedOpen(false);
-                onDeepScan();
-                // Its progress shows at the top of the list.
-                panel.current?.scrollIntoView({ block: 'start' });
-              }}
+              onDeepScan={
+                onDeepScan &&
+                (() => {
+                  setMissedOpen(false);
+                  onDeepScan();
+                  // Its progress shows at the top of the list.
+                  panel.current?.scrollIntoView({ block: 'start' });
+                })
+              }
               onClose={() => setMissedOpen(false)}
             />
           )}
@@ -387,7 +396,7 @@ function OcrCard({ ocr, onRun, said }: { ocr: OcrState; onRun: () => void; /** T
         <p className="font-semibold">
           {ocr.loadingEngine
             ? 'Getting the image reader ready…'
-            : `${ocr.deep ? 'Scanning deeper' : 'Reading text in images'}: ${ocr.total === 1 ? 'page' : `${Math.min(ocr.done + 1, ocr.total)} of ${ocr.total}`}…`}
+            : `Reading text in images: ${ocr.total === 1 ? 'page' : `${Math.min(ocr.done + 1, ocr.total)} of ${ocr.total}`}…`}
         </p>
         <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
           <div
@@ -413,10 +422,9 @@ function OcrCard({ ocr, onRun, said }: { ocr: OcrState; onRun: () => void; /** T
   }
   if (ocr.status === 'done') {
     return (
-      <p role="status" className={said && !ocr.deep ? 'sr-only' : notice.info} data-testid="ocr-done">
-        {ocr.deep
-          ? `Deeper scan done: ${ocr.found === 0 ? 'nothing new found' : `${ocr.found} new ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added`}.`
-          : `${ocr.found} ${ocr.found === 1 ? 'suggestion' : 'suggestions'} added from images.`}
+      // Nothing found isn't news. The end of the list says to look over every page.
+      <p role="status" className={said || ocr.found === 0 ? 'sr-only' : notice.info} data-testid="ocr-done">
+        {ocr.found} {ocr.found === 1 ? 'suggestion' : 'suggestions'} added from images.
         {!said && ' Text in images can be missed or misread, so look those over too.'}
       </p>
     );
@@ -444,8 +452,25 @@ function OcrCard({ ocr, onRun, said }: { ocr: OcrState; onRun: () => void; /** T
   );
 }
 
+/** The deeper scan, in one quiet line: it runs by itself, and nothing waits for it. */
+function DeepLine({ deep }: { deep: DeepState }) {
+  const { status, left, look, found } = deep;
+  if (status === 'failed') return null;
+  const done = status === 'done';
+  return (
+    <p role="status" data-testid="deep-scan" data-status={status} data-look={look} className={done && found === 0 ? 'sr-only' : 'mt-1.5 text-[13px] text-ink-2'}>
+      {done
+        ? found === 0
+          ? 'Deeper scan finished, nothing new found.'
+          : `The deeper scan found ${found} more.`
+        : 'Scanning deeper. You can export any time.'}
+      {!done && (left?.length ?? 0) > 1 && <span aria-hidden> {left!.length} pages to go.</span>}
+    </p>
+  );
+}
+
 /** "Missed something?": what to do when a detail wasn't suggested. */
-function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDeepScan: () => void; onClose: () => void }) {
+function MissedCard({ onDeepScan, onClose }: { onDeepScan?: () => void; onClose: () => void }) {
   return (
     <div className="fade-in bg-sticky/70 px-4 py-3" data-testid="missed-card">
       <div className="flex items-start justify-between gap-3">
@@ -455,15 +480,18 @@ function MissedCard({ deepDone, onDeepScan, onClose }: { deepDone: boolean; onDe
         </button>
       </div>
       <ol className="mt-1.5 list-decimal space-y-1.5 pl-5">
-        <li>
-          {deepDone ? 'Already scanned deeper. Try once more if the page is faint:' : 'Scan deeper. Every page is read again as a picture, which catches text in scans, stamps and odd fonts. Slower, but thorough.'}
-          <div className="mt-1.5">
-            <button type="button" onClick={onDeepScan} className={`${btn.primary} ${btn.small}`}>
-              Scan deeper
-            </button>
-          </div>
-        </li>
-        <li>Still not there? Drag a box over it yourself. Boxes you draw are always removed.</li>
+        <li>Drag a box over it yourself. Boxes you draw are always removed.</li>
+        <li>Written in more than one place? Type it into Find to redact it everywhere.</li>
+        {onDeepScan && (
+          <li>
+            Scan deeper. Every page is read again as a picture, which catches text in stamps and odd fonts. This downloads the image reader first (16 MB).
+            <div className="mt-1.5">
+              <button type="button" onClick={onDeepScan} className={`${btn.primary} ${btn.small}`}>
+                Scan deeper
+              </button>
+            </div>
+          </li>
+        )}
       </ol>
       <p className="mt-2">
         <a href={MISSED_URL} onClick={openingExternalApp} className={`${link} text-[13px]`} data-testid="report-missed">
@@ -486,8 +514,10 @@ function SuggestionRow(props: {
   repeats: number;
   onAcceptRepeats: (from: HTMLElement) => void;
   onShow: () => void;
-  revealed: boolean;
-  onToggleReveal: () => void;
+  /** Redacted, but brought back into view. */
+  shown: boolean;
+  onToggleShown: () => void;
+  onUndo: (from: HTMLElement) => void;
 }) {
   const { c, status } = props;
   // Marked while the list is open: the value is struck out here as its box is drawn on the page.
@@ -503,7 +533,7 @@ function SuggestionRow(props: {
       <div className="min-w-0 flex-1">
       <button type="button" onClick={props.onShow} className="block w-full text-left">
         <span className="block font-mono text-[13px] [overflow-wrap:anywhere]" title={status === 'pending' ? `Suggested because: ${reason(c)}` : undefined}>
-          {status === 'accepted' && !props.revealed ? (
+          {status === 'accepted' && !props.shown ? (
             // Once marked, the value is hidden here too (screen sharing, people
             // looking over a shoulder). "Show" brings it back.
             <>
@@ -524,8 +554,9 @@ function SuggestionRow(props: {
           )}
         </span>
         {/* Why it was suggested is the same few words over and over, so it shows when pointed at instead. */}
-        <span className={props.showPage ? 'mt-0.5 block text-[13px] text-ink-2' : 'sr-only'}>
+        <span className={props.showPage || props.shown ? 'mt-0.5 block text-[13px] text-ink-2' : 'sr-only'}>
           Page {c.page + 1}
+          {props.shown && ', still hidden in the export'}
           <span className="sr-only">
             , {reason(c)}
             {c.fromImage ? ', read from an image' : ''}
@@ -555,17 +586,19 @@ function SuggestionRow(props: {
           </>
         )}
         {status === 'accepted' && (
-          <>
+          <span className="flex gap-3">
             <button
               type="button"
-              onClick={props.onToggleReveal}
-              aria-pressed={props.revealed}
-              aria-label={props.revealed ? 'Hide this detail' : 'Show this detail'}
-              className={`${link} py-1 text-[13px]`}
+              onClick={props.onToggleShown}
+              aria-label={props.shown ? 'Hide this detail' : 'Show this detail'}
+              className={`${link} py-1 text-[13px] max-ed:py-2`}
             >
-              {props.revealed ? 'Hide' : 'Show'}
+              {props.shown ? 'Hide' : 'Show'}
             </button>
-          </>
+            <button type="button" onClick={(e) => props.onUndo(e.currentTarget)} aria-label="Undo, take the black box off this detail" className={`${link} py-1 text-[13px] max-ed:py-2`}>
+              Undo
+            </button>
+          </span>
         )}
         {status === 'rejected' && (
           <button type="button" onClick={(e) => props.onRestore(e.currentTarget)} className={`${link} py-1 text-[13px]`} aria-label="Ignored. Restore">

@@ -664,7 +664,7 @@ function median(v: number[]): number {
 
 /**
  * Areas to look for text in. The whole image is always one. In a thorough
- * read ("Scan deeper"), a big image is also looked at in overlapping tiles
+ * read (the deeper scan), a big image is also looked at in overlapping tiles
  * near full resolution, which finds small print the whole-image view shrinks
  * away.
  */

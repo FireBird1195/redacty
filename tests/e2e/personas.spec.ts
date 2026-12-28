@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { makePayslip } from '../scorecard/payslips.ts';
+import { exportAndPreview } from './exportHelpers.ts';
 import { expectPageRendered, fixturePath, openFixture } from './helpers.ts';
 
 test.setTimeout(120_000);
@@ -81,6 +82,59 @@ test('"Redact all files" can go back to only what the person chose', async ({ pa
   for (const n of [0, 1, 2]) await expect(previews.nth(n)).toHaveAttribute('data-status', /boxes/, { timeout: 30_000 });
   await page.getByTestId('sweep-note').getByRole('button', { name: 'Only hide the 1 spot I chose' }).click();
   for (const n of [0, 1, 2]) await expect(previews.nth(n)).toContainText('1 box', { timeout: 30_000 });
+});
+
+test('a redacted detail: Show opens its box up on the page, Hide closes it, and Undo takes it off, all from the list', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await panel.getByRole('button', { name: 'Redact All 7' }).click();
+  const box = page.getByTestId('redaction-box');
+  await expect(box).toHaveCount(7);
+  const pan = panel.locator('[data-testid=suggestion][data-category=pan]');
+  const open = page.locator('[data-see-through]');
+
+  await pan.getByRole('button', { name: 'Show this detail' }).click();
+  await expect(pan).toContainText('still hidden in the export');
+  await expect(open).toHaveCount(1);
+  await expect(open).toBeInViewport();
+  expect(await open.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await pan.getByRole('button', { name: 'Hide this detail' }).click();
+  await expect(open).toHaveCount(0);
+  // A press on the opened box closes it too.
+  await pan.getByRole('button', { name: 'Show this detail' }).click();
+  await open.click();
+  await expect(open).toHaveCount(0);
+  await expect(box).toHaveCount(7);
+
+  await pan.getByRole('button', { name: 'Show this detail' }).click();
+  await pan.getByRole('button', { name: /^Undo/ }).click();
+  await expect(box).toHaveCount(6);
+  await expect(pan).toHaveAttribute('data-status', 'pending');
+  // The keyboard stays with it, and redacted again it starts out hidden.
+  await expect(pan.locator('[data-decide]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(7);
+  await expect(open).toHaveCount(0);
+});
+
+test('a detail left open with Show is still blacked out in the export', async ({ page }) => {
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  const panel = page.getByTestId('suggestions-panel');
+  await panel.getByRole('button', { name: 'Redact All 7' }).click();
+  await panel.locator('[data-category=pan]').getByRole('button', { name: 'Show this detail' }).click();
+  await expect(page.locator('[data-see-through]')).toHaveCount(1);
+  const [x, y, w, h] = (await page.locator('[data-see-through]').getAttribute('data-rect'))!.split(',').map(Number);
+  await exportAndPreview(page);
+  // The finished file, drawn: nothing but black where the box was see-through.
+  const canvas = page.getByTestId('preview-page-1').locator('canvas');
+  await expect(canvas).toBeAttached({ timeout: 15_000 });
+  const brightest = await canvas.evaluate((c: HTMLCanvasElement, [x, y, w, h]) => {
+    const at = [Math.ceil(x * c.width) + 2, Math.ceil(y * c.height) + 2, Math.floor(w * c.width) - 4, Math.floor(h * c.height) - 4] as const;
+    return c.getContext('2d')!.getImageData(...at).data.reduce((max, v, i) => (i % 4 === 3 ? max : Math.max(max, v)), 0);
+  }, [x, y, w, h]);
+  expect(brightest).toBeLessThan(40);
 });
 
 test('deciding with the keyboard moves on to the next suggestion', async ({ page }) => {
