@@ -22,7 +22,8 @@ import { FRESH_PLAN, type ExportPlan } from './exportPlan';
 import { FileArrows } from './FileArrows';
 import { FileList } from './FileList';
 import { FileStrip, NextFile } from './FileStrip';
-import { FilePreviews, FilesTools } from './FilePreviews';
+import { FilePreviews, FilesTools, PagePicture } from './FilePreviews';
+import { statusOf } from './fileStatus';
 import { hintSeen, markHintSeen } from '../hintsSeen';
 import { LayoutsButton, type LayoutsView } from './LayoutsButton';
 import { Placeholder } from './Placeholder';
@@ -73,6 +74,8 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
   const [reviewOpen, setReviewOpen] = useState(() => window.innerWidth >= 1024);
   const [rowOpen, setRowOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [cover, setCover] = useState<HTMLElement | null>(null);
+  const [slots] = useState({ cover: setCover, pages: setSlot });
   const [layouts, setLayouts] = useState<LayoutsView>('closed');
   const [exporting, setExporting] = useState(false);
   const [plan, setPlan] = useState<ExportPlan>(FRESH_PLAN);
@@ -227,7 +230,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
           controls="files-list"
         />
         <div id="files-list" className={panelOpen ? `flex min-h-0 flex-1 flex-col ${usedPanel ? 'from-left' : ''}` : 'hidden'}>
-          {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slotRef={setSlot} />}
+          {panelOpen && <FilePreviews batch={batch} state={state} onGo={go} slots={slots} />}
         </div>
       </aside>
       <div className="group/desk relative flex bg-paper min-h-0 min-w-0 flex-1 flex-col">
@@ -258,6 +261,7 @@ function Desk({ sources, onClose, onFiles, onPrivacy, onStuck }: Omit<Props, 'fi
             files={{
               open: panelOpen,
               slot,
+              cover: { slot: cover, picture: <PagePicture batch={batch} f={file} sweepAt={sweep?.at} reading={statusOf(batch, file).tone === 'busy'} /> },
               arrows,
               stage: several && sweep && sweepSeen !== sweep.at && (
                 <SweepNote batch={batch} state={state} giveWay={layouts !== 'closed'} onUndo={() => batch.undoAllFiles()} onOnlyChosen={onlyWhatIChose} onClose={() => setSweepSeen(sweep.at)} />

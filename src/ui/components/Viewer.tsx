@@ -10,13 +10,13 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { createPortal } from 'react-dom';
 import { newId } from '../../lib/newId';
 import { fingerprintOf, type OpenedPdf } from '../../pdf/load';
-import { displayedSizePt, fitWidthScale } from '../../geometry/viewport';
+import { displayedSizePt } from '../../geometry/viewport';
 import { initialViewerState, viewerReducer } from '../../state/viewerReducer';
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/limits';
 import { PageTag } from './PageTag';
 import { PageView } from './PageView';
 import { TurningPage } from './TurningPage';
-import { MAX_FIT_WIDTH, SIDE_PADDING } from './pageRoom';
+import { MAX_FIT_WIDTH, pageWidth, photoAcross, SIDE_PADDING } from './pageRoom';
 import { FOLDED, PanelBar } from './PanelBar';
 import { RedactionLayer } from './RedactionLayer';
 import { extractPageText } from '../../pdf/text';
@@ -35,7 +35,7 @@ import type { DetectionCandidate } from '../../types/detection';
 import { boxesOnPage, canRedo, canUndo, NO_EDIT, type RedactionAction } from '../../state/redactionReducer';
 import { RememberSetting } from './RememberSetting';
 import { loadWork, purgeExpired, saveWork, type SavedWork } from '../../state/rememberBoxes';
-import { Thumbnails } from './Thumbnails';
+import { CoverPage, Thumbnails } from './Thumbnails';
 import { ReviewCarousel } from './ReviewCarousel';
 import { ReviewShade } from './ReviewShade';
 import { Backdrop } from './Backdrop';
@@ -78,6 +78,8 @@ export interface FilesControls {
   open: boolean;
   /** Where this file's pages go, in the previews panel. */
   slot: HTMLElement | null;
+  /** Its first page is the picture over its name, and the way back to that page. */
+  cover: { slot: HTMLElement | null; picture: ReactNode };
   /** The arrows to the other files, for the top bar. */
   arrows?: ReactNode;
   /** Messages over the pages. */
@@ -435,26 +437,18 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
     }
   }
 
-  const thumbnails = (
-    <Thumbnails
-      proxy={proxy}
-      pages={pages}
-      boxes={redactions.present.boxes}
-      removed={isRemoved}
-      current={viewer.currentPage}
-      onGo={(p) => {
-        goTo(p);
-        setSheet(null);
-      }}
-    />
-  );
+  const jump = (p: number) => {
+    goTo(p);
+    setSheet(null);
+  };
+  const inList = { boxes: redactions.present.boxes, removed: isRemoved, current: viewer.currentPage, onGo: jump };
 
   return (
     // Phones: the bars join the desk around them, so the strip of files (which
     // outlives any one file) can sit between the pages and the tools.
     <div className="flex min-h-0 flex-1 flex-col bg-paper max-ed:contents">
       <TopBar
-        name={info.fileName}
+        name={file.name}
         filesOpen={files.open}
         arrows={files.arrows}
         page={viewer.currentPage}
@@ -511,7 +505,8 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
         />
         {/* Larger screens: this file's pages are listed under it in the files
             panel. On phones the pages simply scroll. */}
-        {files.slot && info.pageCount > 1 && createPortal(thumbnails, files.slot)}
+        {files.slot && info.pageCount > 1 && createPortal(<Thumbnails proxy={proxy} pages={pages.slice(1)} {...inList} />, files.slot)}
+        {files.cover.slot && info.pageCount > 1 && createPortal(<CoverPage {...inList}>{files.cover.picture}</CoverPage>, files.cover.slot)}
         <div className="relative flex min-h-0 min-w-0 flex-1">
         <div
           ref={scroller}
@@ -557,8 +552,10 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                 </div>
               )}
               {pages.map((page) => {
-                const scale = fitWidthScale(page, columnWidth) * viewer.zoom;
                 const size = displayedSizePt(page);
+                const across = pageWidth(size, columnWidth, photoAcross(file.pixels, page.rotation)) * viewer.zoom;
+                const sideways = pageWidth({ width: size.height, height: size.width }, columnWidth, photoAcross(file.pixels, page.rotation + 90)) * viewer.zoom;
+                const scale = across / size.width;
                 return (
                   <div
                     key={page.index}
@@ -572,7 +569,7 @@ export function Viewer({ batch, file, doc, remember, onRemember, onClose, onPriv
                       Page {page.index + 1}
                       {info.pageCount > 1 && <span className="ed:hidden"> of {info.pageCount}</span>}
                     </p>
-                    <TurningPage rotation={page.rotation} width={size.width * scale} height={size.height * scale}>
+                    <TurningPage rotation={page.rotation} width={size.width * scale} height={size.height * scale} sideways={sideways}>
                       <PageView
                         proxy={proxy}
                         page={page}

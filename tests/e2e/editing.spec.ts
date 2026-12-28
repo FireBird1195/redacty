@@ -159,10 +159,21 @@ test('thumbnails jump to a page and show removed pages', async ({ page }) => {
   await expect(page.getByTestId('thumbnails')).toBeHidden();
   await filesToggle.click();
   const thumbs = page.getByTestId('thumbnails');
-  await expect(thumbs.getByRole('button')).toHaveCount(5);
+  // Page 1 is the file's picture, with the name right under it. The other pages follow.
+  await expect(thumbs.getByRole('button')).toHaveCount(4);
+  const cover = page.getByTestId('file-cover');
+  await expect(cover.getByRole('button', { name: 'Go to page 1' })).toHaveAttribute('aria-current', 'page');
+  const under = async () => (await page.getByTestId('file-preview').getByText('02-multi-page.pdf').boundingBox())!.y;
+  const picture = (await cover.boundingBox())!;
+  expect(await under()).toBeGreaterThanOrEqual(picture.y + picture.height);
+  expect(await under()).toBeLessThan((await thumbs.boundingBox())!.y);
   await goToPage(page, 3);
   await page.getByRole('button', { name: 'Remove page 3' }).click();
   await expect(thumbs.getByRole('button', { name: 'Go to page 3 (removed)' })).toBeVisible();
   await thumbs.getByRole('button', { name: /Go to page 4/ }).click();
   await expect(page.getByTestId('page-indicator')).toHaveText('Page 4 of 5');
+  await cover.getByRole('button', { name: 'Go to page 1' }).click();
+  await expect(page.getByTestId('page-indicator')).toHaveText('Page 1 of 5');
+  await page.getByRole('button', { name: 'Remove page 1' }).click();
+  await expect(cover.getByRole('button', { name: 'Go to page 1 (removed)' })).toBeVisible();
 });

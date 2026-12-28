@@ -13,10 +13,15 @@ interface Props {
   batch: Batch;
   state: BatchState;
   onGo: (id: string) => void;
-  /** Where the current file's own pages are drawn (by the editor). */
-  slotRef?: (el: HTMLElement | null) => void;
+  /** Where the current file's own pages are drawn (by the editor): the first over its name, the rest under it. */
+  slots?: Slots;
   /** Phones: one line each, with the whole name, and the button for all of them underneath. */
   row?: { onRedactAll: () => void; onUndoAll: () => void };
+}
+
+interface Slots {
+  cover: (el: HTMLElement | null) => void;
+  pages: (el: HTMLElement | null) => void;
 }
 
 interface RedactAllProps {
@@ -73,9 +78,9 @@ export function FilesTools({ onAdd, folded, ...all }: RedactAllProps & { onAdd: 
  * Every file as a small page, like a print preview. Boxes show on them as
  * they are added, so "Redact all" can be seen going from file to file.
  */
-export function FilePreviews({ batch, state, onGo, slotRef, row }: Props) {
+export function FilePreviews({ batch, state, onGo, slots, row }: Props) {
   const list = useRef<HTMLDivElement>(null);
-  const { files, currentId, sweep } = state;
+  const { files, currentId, doc, sweep } = state;
 
   // Keep the current file in view.
   useEffect(() => {
@@ -102,7 +107,7 @@ export function FilePreviews({ batch, state, onGo, slotRef, row }: Props) {
   }, [sweptAt]);
 
   const items = files.map((f) => (
-    <Preview key={f.id} batch={batch} f={f} current={f.id === currentId} sweepAt={sweep?.at ?? 0} onGo={onGo} slotRef={!row && f.id === currentId ? slotRef : undefined} row={!!row} />
+    <Preview key={f.id} batch={batch} f={f} current={f.id === currentId} sweepAt={sweep?.at ?? 0} onGo={onGo} slots={!row && doc && f.id === currentId ? slots : undefined} row={!!row} />
   ));
   if (row)
     return (
@@ -136,15 +141,18 @@ interface PreviewProps {
   current: boolean;
   sweepAt: number;
   onGo: (id: string) => void;
-  slotRef?: (el: HTMLElement | null) => void;
+  /** Only for the file that is open. */
+  slots?: Slots;
   row: boolean;
 }
 
-const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRef, row }: PreviewProps) {
+const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slots, row }: PreviewProps) {
   const status = statusOf(batch, f);
-  // The current file opens out: its pages take the place of the picture.
-  const opened = current && !f.problem && (f.info?.pageCount ?? 1) > 1;
+  // The current file opens out: its picture becomes the button to page 1, and the other pages are listed under it.
+  const opened = slots && (f.info?.pageCount ?? 1) > 1 ? slots : undefined;
   const pages = f.info?.pageCount;
+  // As on the desk, a long page is narrower rather than taller, so the name under it stays in view.
+  const width = Math.min(118, Math.max(48, 168 * (f.preview?.aspect ?? 0.707)));
   if (row)
     return (
       <li data-sweep={f.sweep || undefined} data-testid="file-preview" data-status={status.text}>
@@ -176,35 +184,39 @@ const Preview = memo(function Preview({ batch, f, current, sweepAt, onGo, slotRe
     );
   return (
     <li data-sweep={f.sweep || undefined} data-testid="file-preview" data-status={status.text}>
-      <button
-        type="button"
-        onClick={() => onGo(f.id)}
-        aria-current={current ? 'true' : undefined}
-        className={['group block w-full rounded-[var(--radius-ctl)] p-2 text-left', current ? 'bg-shade ring-2 ring-ink' : 'hover:bg-shade'].join(' ')}
-      >
-        {!opened && (
-          <span aria-hidden className="relative mx-auto block w-[118px]">
+      {/* The name comes under the picture, whatever the file. Its button covers the whole card, but for a picture that is a button itself. */}
+      <div className={['relative rounded-[var(--radius-ctl)] p-2', current ? 'bg-shade ring-2 ring-ink' : 'hover:bg-shade'].join(' ')}>
+        {opened ? (
+          <div ref={opened.cover} data-testid="file-cover" className="relative z-1 mx-auto" style={{ width }} />
+        ) : (
+          <span aria-hidden className="relative mx-auto block" style={{ width }}>
             <PagePicture batch={batch} f={f} sweepAt={sweepAt} reading={status.tone === 'busy'} />
           </span>
         )}
-        <span className={`${opened ? '' : 'mt-2'} flex items-baseline gap-1.5 text-[13px]`}>
-          <span className="font-mono text-[12px] text-ink-2 tabular-nums">
-            <span className="sr-only">File </span>
-            {f.number}
+        <button
+          type="button"
+          onClick={() => onGo(f.id)}
+          aria-current={current ? 'true' : undefined}
+          title={f.name}
+          className="mt-2 block w-full text-left outline-none after:absolute after:inset-0 after:rounded-[var(--radius-ctl)] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-link"
+        >
+          <span className="flex items-baseline gap-1.5 text-[13px]">
+            <span className="font-mono text-[12px] text-ink-2 tabular-nums">
+              <span className="sr-only">File </span>
+              {f.number}
+            </span>
+            <span className={`min-w-0 flex-1 truncate ${current ? 'font-semibold' : ''}`}>{f.name}</span>
           </span>
-          <span className={`min-w-0 flex-1 truncate ${current ? 'font-semibold' : ''}`} title={f.name}>
-            {f.name}
+          <span className="mt-0.5 flex items-center justify-between gap-1 text-[12px]">
+            <span className={`inline-flex items-center gap-1 rounded-[3px] ${TONE[status.tone]}`}>
+              {status.icon && <Icon name={status.icon} className="size-3.5" />}
+              {status.text}
+            </span>
+            {pages !== undefined && pages > 1 && <span className="text-ink-2">{pages} pages</span>}
           </span>
-        </span>
-        <span className="mt-0.5 flex items-center justify-between gap-1 text-[12px]">
-          <span className={`inline-flex items-center gap-1 rounded-[3px] ${TONE[status.tone]}`}>
-            {status.icon && <Icon name={status.icon} className="size-3.5" />}
-            {status.text}
-          </span>
-          {pages !== undefined && pages > 1 && <span className="text-ink-2">{pages} pages</span>}
-        </span>
-      </button>
-      {opened && <div ref={slotRef} data-testid="file-pages" className="mt-1 border-l-2 border-ink pl-1" />}
+        </button>
+      </div>
+      {opened && <div ref={opened.pages} data-testid="file-pages" className="mt-1 border-l-2 border-ink pl-1" />}
     </li>
   );
 });
