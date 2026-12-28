@@ -5,7 +5,7 @@ import type { BatchFile } from '../../batch/types';
 import { displayedSizePt } from '../../geometry/viewport';
 import { canRedo, canUndo } from '../../state/redactionReducer';
 import { ToolBar, TopBar, ZoomChip, type Idle } from '../components/EditorBars';
-import { MAX_FIT_WIDTH, SIDE_PADDING } from '../components/pageRoom';
+import { photoAcross, SIDE_PADDING, STAND_IN, standInWidths } from '../components/pageRoom';
 import { FOLDED, PanelBar } from '../components/PanelBar';
 import { BlankPage } from './FilePreviews';
 import { Opening } from './Opening';
@@ -48,6 +48,7 @@ export function Placeholder({ batch, file, from, filesOpen, reviewOpen, onReview
   const page = pages[view.page];
   const size = page && displayedSizePt(page);
   const { preview, redactions, reading } = file;
+  const aspect = size ? size.width / size.height : (preview?.aspect ?? 0.707);
   const picture = preview && view.page === 0 && (!page || page.rotation === preview.rotation) ? preview : undefined;
   const boxes = redactions.present.boxes;
   const left = reading.scan.status === 'done' ? batch.pending(file).length : 0;
@@ -57,7 +58,7 @@ export function Placeholder({ batch, file, from, filesOpen, reviewOpen, onReview
     <div className="flex min-h-0 flex-1 flex-col max-ed:contents">
       <TopBar
         idle={idle}
-        name={file.info?.fileName ?? file.name}
+        name={file.name}
         filesOpen={filesOpen}
         arrows={arrows}
         page={view.page}
@@ -93,11 +94,8 @@ export function Placeholder({ batch, file, from, filesOpen, reviewOpen, onReview
               </p>
               <div
                 data-testid="page-stand-in"
-                className={`relative overflow-hidden bg-white shadow-[0_14px_32px_rgb(0_0_0/0.4)] ${opening ? '' : 'blur-md'}`}
-                style={{
-                  width: `calc(min(100cqw - ${SIDE_PADDING * 2}px, ${MAX_FIT_WIDTH}px) * ${view.zoom})`,
-                  aspectRatio: size ? size.width / size.height : (preview?.aspect ?? 0.707),
-                }}
+                className={`relative overflow-hidden bg-white shadow-[0_14px_32px_rgb(0_0_0/0.4)] ${STAND_IN} ${opening ? '' : 'blur-md'}`}
+                style={{ ...standInWidths(aspect, view.zoom, photoAcross(file.pixels, page?.rotation ?? preview?.rotation ?? 0)), aspectRatio: aspect }}
               >
                 {picture ? <img src={picture.url} alt="" className="size-full" /> : !preview && <BlankPage big />}
               </div>

@@ -80,7 +80,7 @@ screenshot. "Decision" notes are things to decide, not bugs.
 | 4.2 | "Black out" | One box covering the whole page |
 | 4.3 | `02-multi-page.pdf`: Remove page 2 | Page greys out with "Removed from the export" and "Put page 2 back" |
 | 4.4 | `01-one-page-text.pdf`: try to Remove | Button disabled (an export needs at least one page) |
-| 4.5 | Desktop: the file and its page thumbnails are open on the left ("Files" hides/shows them). Phone: no thumbnails; the page pill (top right) shows "2 / 5" and jumps to a page by number | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
+| 4.5 | Desktop: the file's first page, its name and then its other pages are open on the left ("Files" hides/shows them). Phone: no thumbnails; the page pill (top right) shows "2 / 5" and jumps to a page by number | Boxes show as black on thumbnails; removed pages faded; clicking jumps |
 
 ## 5. Suggestions (automatic detection)
 

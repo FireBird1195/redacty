@@ -113,14 +113,16 @@ export function SuggestionsPanel(props: Props) {
       : scan.status === 'error'
         ? 'Automatic checking failed for this file. Please box sensitive areas yourself.'
         : barcodes.status === 'scanning'
-          ? `Looking for QR codes, barcodes and photos: page ${barcodes.done + 1} of ${barcodes.total}…`
-          : ocr.status === 'running'
-            ? 'Reading text in images…'
+          ? `Looking for codes and photos: ${barcodes.done + 1} of ${barcodes.total}…`
+          : ocr.status === 'running' && pending.length === 0
+            ? 'Still checking this file…' // The notes below say what is being read.
             : candidates.length === 0
               ? 'Check finished'
               : pending.length === 0
                 ? `All ${candidates.length} reviewed`
                 : `${pending.length} of ${candidates.length} still to review`;
+
+  const hasButton = pending.length > 1 || !!onUndoAll;
 
   function showNext() {
     const order = [...pending].sort((a, b) => a.page - b.page || a.rects[0].y - b.rects[0].y);
@@ -134,7 +136,7 @@ export function SuggestionsPanel(props: Props) {
   return (
     <div ref={panel} className="flex scroll-mt-4 flex-col text-sm" data-testid="suggestions-panel">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3 ed:pt-0">
-        <div className="min-w-0 flex-1 outline-none" tabIndex={-1} data-summary>
+        <div className="min-h-9 min-w-0 flex-1 outline-none" tabIndex={-1} data-summary>
           <p
             role={scan.status === 'error' ? 'alert' : 'status'}
             aria-live="polite"
@@ -149,16 +151,16 @@ export function SuggestionsPanel(props: Props) {
               </span>
             )}
           </p>
-          {/* Goal gradient: a bar that fills as each finding is decided. The words above say the same. */}
-          {scan.status === 'done' && pending.length < candidates.length && (
-            <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-shade" data-testid="review-progress">
+          {/* Goal gradient: a bar that fills as each finding is decided. The words above say the same.
+              Its place is kept from the start, so the first decision moves nothing below it. */}
+          {scan.status === 'done' && (
+            <div aria-hidden className={`mt-2 h-1.5 overflow-hidden rounded-full bg-shade ${candidates.length ? '' : 'invisible'}`} data-testid="review-progress">
               <div
                 className={`h-full rounded-full transition-[width] motion-reduce:transition-none duration-300 ease-out ${pending.length === 0 ? 'bg-pass' : 'bg-ink'}`}
-                style={{ width: `${((candidates.length - pending.length) / candidates.length) * 100}%` }}
+                style={{ width: `${((candidates.length - pending.length) / Math.max(1, candidates.length)) * 100}%` }}
               />
             </div>
           )}
-          {deep && !onDeepScan && <DeepLine deep={deep} />}
         </div>
         {scan.status === 'done' && pending.length > 0 && (
           <button type="button" onClick={showNext} className={`${btn.quiet} ${btn.small} -mr-2.5 shrink-0`}>
@@ -169,12 +171,8 @@ export function SuggestionsPanel(props: Props) {
       {scan.status === 'done' && (
         <>
           {find}
-          <div className="flex flex-col gap-3 px-4 pt-3 empty:hidden">
-            <Notices unread={unread} scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
-          </div>
-
           {/* One button for this file. Once pressed, the way back is in the same place. */}
-          {(pending.length > 1 || onUndoAll) && (
+          {hasButton && (
             <div className="sticky top-0 z-10 flex bg-paper px-4 py-3">
               {pending.length > 1 ? (
                 <button
@@ -202,6 +200,12 @@ export function SuggestionsPanel(props: Props) {
               )}
             </div>
           )}
+
+          {/* Under the button, so that it is in the same place for every kind of file. */}
+          <div className={`flex flex-col gap-3 px-4 has-[>:not(.sr-only)]:pb-3 ${hasButton ? '' : 'has-[>:not(.sr-only)]:pt-3'}`}>
+            <Notices unread={unread} scan={scan} barcodes={barcodes} candidates={candidates} ocr={ocr} onRunOcr={onRunOcr} />
+            {deep && !onDeepScan && <DeepLine deep={deep} />}
+          </div>
 
           {CATEGORY_ORDER.map((category) => {
             const items = candidates.filter((c) => c.category === category);
@@ -347,11 +351,6 @@ function Notices({
           scanned cards or QR codes). Reading the text inside them next.
         </p>
       )}
-      {barcodes.status === 'scanning' && (
-        <p role="status" className="text-ink-2" data-testid="barcode-progress">
-          Looking for QR codes, barcodes and photos: page {barcodes.done + 1} of {barcodes.total}…
-        </p>
-      )}
       {barcodes.status === 'partial' && (
         <p role="alert" className={notice.error} data-testid="barcode-partial">
           QR code check finished with a gap: {barcodes.failedPages.length === 1 ? 'page' : 'pages'} {listPages(barcodes.failedPages)}{' '}
@@ -458,7 +457,7 @@ function DeepLine({ deep }: { deep: DeepState }) {
   if (status === 'failed') return null;
   const done = status === 'done';
   return (
-    <p role="status" data-testid="deep-scan" data-status={status} data-look={look} className={done && found === 0 ? 'sr-only' : 'mt-1.5 text-[13px] text-ink-2'}>
+    <p role="status" data-testid="deep-scan" data-status={status} data-look={look} className={done && found === 0 ? 'sr-only' : 'text-[13px] text-ink-2'}>
       {done
         ? found === 0
           ? 'Deeper scan finished, nothing new found.'

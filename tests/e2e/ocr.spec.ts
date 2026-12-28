@@ -93,7 +93,7 @@ test('a coloured panel with the page text over it: each detail is suggested once
   await expectPageRendered(page, 1);
   const panel = page.getByTestId('suggestions-panel');
   await expect(panel.getByTestId('findings-summary')).toContainText('still to review', { timeout: 60_000 });
-  await expect(panel.getByTestId('barcode-progress')).toHaveCount(0, { timeout: 60_000 });
+  await expect(panel.getByTestId('findings-summary')).not.toContainText('Looking for', { timeout: 60_000 });
   // The panel is a background: no photo suggestion, nothing read twice from it.
   await expect(panel.locator('[data-category=image]')).toHaveCount(0);
   await expect(panel.locator('[data-testid=suggestion]', { hasText: 'read from an image' })).toHaveCount(0);

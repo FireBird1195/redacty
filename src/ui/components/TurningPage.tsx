@@ -12,7 +12,7 @@ const TURN_MS = 240;
  * it looked before (turned back, at its old size, top edge in the same place)
  * and lets go of that.
  */
-export function TurningPage({ rotation, width, height, children }: { rotation: Rotation; width: number; height: number; children: ReactNode }) {
+export function TurningPage({ rotation, width, height, sideways, children }: { rotation: Rotation; width: number; height: number; /** How wide it is when turned on its side. */ sideways: number; children: ReactNode }) {
   const sheet = useRef<HTMLDivElement>(null);
   const last = useRef(rotation);
   useLayoutEffect(() => {
@@ -20,8 +20,8 @@ export function TurningPage({ rotation, width, height, children }: { rotation: R
     last.current = rotation;
     const el = sheet.current;
     if (!el || (turned !== 90 && turned !== 270) || prefersStill()) return;
-    // Pages fit the width both ways up, so the old size follows from the new one.
-    const scale = width / height;
+    // What is now its height was its width.
+    const scale = sideways / height;
     const lift = (width * scale - height) / 2;
     const back = turned === 90 ? -90 : 90;
     // Not while it moves: a box drawn on a turning page would land somewhere else.

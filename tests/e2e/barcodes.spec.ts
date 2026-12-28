@@ -36,7 +36,7 @@ test('finds QR codes, barcodes and photos, and the export leaves no readable cod
   await expect(codes.filter({ hasText: 'Barcode (Code128): INV-2026-000123' })).toHaveCount(1);
   // The photo is suggested; the QR and barcode images are not suggested twice.
   await expect(panel.locator('[data-category=image]')).toHaveCount(1);
-  await expect(panel.getByTestId('barcode-progress')).toHaveCount(0);
+  await expect(panel.getByTestId('findings-summary')).not.toContainText('Looking for');
 
   await panel.getByRole('button', { name: 'Redact all 4' }).click();
   await expect(page.getByTestId('redaction-box')).toHaveCount(4);

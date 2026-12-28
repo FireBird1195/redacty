@@ -11,7 +11,9 @@ test('a Word file opens as a PDF on the device, its details are found as text, a
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(fixturePath('28-word-letter.docx'));
   await expectPageRendered(page, 1);
-  await expect(page.getByText('28-word-letter.pdf')).toBeVisible();
+  // Under its own name everywhere, though it was turned into a PDF to show it.
+  await expect(page.getByText('28-word-letter.docx')).toHaveCount(2);
+  await expect(page.getByText('28-word-letter.pdf')).toHaveCount(0);
   // One page break in the file, then a section long enough for several pages.
   await expect(page.getByTestId('page-indicator')).toHaveText(/Page 1 of [4-6]/);
 
