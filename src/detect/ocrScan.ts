@@ -113,7 +113,12 @@ export async function ocrDetect(
     onProgress?: (done: number, total: number, within?: number) => void;
     /** Each page's finds and words as soon as that page is read, so they can be shown right away. */
     onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[], /** There is writing the reader couldn't make out. */ unsure: boolean) => void;
+    /** Look harder: small print too, and text the reader finds in no particular order. */
     deep?: boolean;
+    /** Draw the page at this share of the usual size. The reader makes out different things at different sizes. */
+    size?: number;
+    /** Starts the ids of what is found, so two looks at a page never share one. */
+    idPrefix?: string;
   } = {},
 ): Promise<DetectionCandidate[]> {
   const out: DetectionCandidate[] = [];
@@ -124,7 +129,7 @@ export async function ocrDetect(
     const { page, regions } = targets[t];
     const sideways = page.rotation === 90 || page.rotation === 270;
     const [wPt, hPt] = sideways ? [page.heightPt, page.widthPt] : [page.widthPt, page.heightPt];
-    const scale = Math.min(OCR_DPI / 72, maxSide() / Math.max(wPt, hPt));
+    const scale = Math.min(OCR_DPI / 72, maxSide() / Math.max(wPt, hPt)) * (opts.size ?? 1);
 
     const pdfPage = await doc.getPage(page.index + 1);
     const canvas = document.createElement('canvas');
@@ -150,7 +155,7 @@ export async function ocrDetect(
       const pageFound: DetectionCandidate[] = [];
       const words: SelectableWord[] = [];
       let unsure = false;
-      const idPrefix = opts.deep ? 'deep' : 'ocr';
+      const idPrefix = opts.idPrefix ?? 'ocr';
       /** Runs the rules on text whose places are in `view`, and puts what they find where it is on the stored page. */
       const check = (text: TextRun[], width: number, height: number, prefix: string, toPage: (r: NormalizedRect) => NormalizedRect) => {
         const view: [number, number, number, number] = [0, 0, width, height];

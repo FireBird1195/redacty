@@ -28,7 +28,7 @@ test('a sideways phone photo opens upright, is read, comes back as a photo, and 
   await expect(fromImage.filter({ hasText: 'ASHA TESTUSER' })).toHaveCount(1);
   await expect(fromImage.filter({ hasText: '14/08/1995' })).toHaveCount(1);
 
-  await panel.getByRole('button', { name: /^Redact all/ }).click();
+  await panel.getByRole('button', { name: /^Redact All/ }).click();
   await exportPhoto(page);
   await expect(page.getByTestId('verification')).toContainText('5 of 5 checks passed');
   await expect(page.getByTestId('preview-photo')).toBeVisible();

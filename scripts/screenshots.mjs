@@ -22,7 +22,7 @@ for (const [w, h] of sizes) {
     await page.getByRole('button', { name: /^Review/ }).click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/${w}-3-review-sheet.png` });
-    await page.getByRole('button', { name: /^Redact all \d+/ }).click();
+    await page.getByRole('button', { name: /^Redact All \d+/ }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
   } else {
     if (w < 1024) {
@@ -30,7 +30,7 @@ for (const [w, h] of sizes) {
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/${w}-3-review-open.png` });
     }
-    await page.getByRole('button', { name: /^Redact all \d+/ }).click();
+    await page.getByRole('button', { name: /^Redact All \d+/ }).click();
   }
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${w}-4-marked.png` });

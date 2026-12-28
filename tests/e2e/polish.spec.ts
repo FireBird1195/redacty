@@ -206,7 +206,7 @@ test('the window itself never scrolls past the editor or the finished screen', a
   await page.keyboard.press('End');
   expect(await page.evaluate(() => scrollY)).toBe(0);
 
-  await panel.getByRole('button', { name: /^Redact all/ }).click();
+  await panel.getByRole('button', { name: /^Redact All/ }).click();
   await openExport(page);
   await page.getByTestId('export-start').click();
   await expect(page.getByTestId('preview-scroller')).toBeVisible({ timeout: 60_000 });

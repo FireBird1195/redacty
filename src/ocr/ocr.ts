@@ -99,6 +99,16 @@ function startWorker(): Promise<void> {
 }
 
 /**
+ * Is the reader fetched ahead of time? It is about 31 MB with its Hindi part,
+ * so only on a computer that hasn't asked browsers to save data.
+ */
+export function readerComesEarly(): boolean {
+  if (typeof matchMedia !== 'function') return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !conn?.saveData && matchMedia('(pointer: fine)').matches;
+}
+
+/**
  * Gets the image reader ready (downloads it the first time). `onDownload`
  * hears how much of it has arrived. Resolves with which reader will be used.
  */
@@ -156,7 +166,7 @@ export function takeHindiMissing(): boolean {
 
 /**
  * Reads the words in an image. `sparse` asks for a more thorough read (the
- * "Scan deeper" pass): the main reader also looks at a big image in tiles near
+ * deeper scan): the main reader also looks at a big image in tiles near
  * full resolution, for small print; Tesseract switches to its "find as much
  * text as possible in no particular order" mode.
  */

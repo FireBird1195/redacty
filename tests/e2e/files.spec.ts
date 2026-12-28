@@ -24,15 +24,17 @@ const previews = (page: Page) => page.getByTestId('files-panel').getByTestId('fi
 const readyAt = (page: Page, n: number) => expect(previews(page).nth(n)).not.toHaveAttribute('data-status', 'Reading…', { timeout: 30_000 });
 const here = (page: Page) => page.locator('[data-testid=files-panel] [aria-current=true]');
 
+/** Every open file, from the button over the previews. */
 async function redactAll(page: Page) {
   await expectPageRendered(page, 1);
   await expect(page.getByTestId('suggestions-panel').getByTestId('suggestion').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact all/ }).click();
+  await page.getByTestId('redact-all-files').click();
 }
 
+/** Only the file on screen, from the Review list. */
 async function redactHere(page: Page) {
   await expectPageRendered(page, 1);
-  await page.getByTestId('suggestions-panel').getByRole('button', { name: 'Just this file' }).click({ timeout: 20_000 });
+  await page.getByTestId('suggestions-panel').getByRole('button', { name: /^Redact All/ }).click({ timeout: 20_000 });
 }
 
 test('folded side panels stay folded from file to file', async ({ page }) => {
@@ -154,6 +156,20 @@ test('a saved layout is offered next time, suggests in every similar file, and c
   await page.keyboard.press('Escape');
   await expect(note).toBeHidden();
   await expect(button).toBeFocused();
+});
+
+test('"Redact All" in the list covers the open file only, and "Undo All" takes it back there', async ({ page }) => {
+  await open(page, slips.slice(0, 3).map(pdf));
+  for (let i = 0; i < 3; i++) await readyAt(page, i);
+  const panel = page.getByTestId('suggestions-panel');
+  await redactHere(page);
+  await expect(previews(page).first()).toHaveAttribute('data-status', /boxes/);
+  await expect(page.getByTestId('sweep-note')).toHaveCount(0);
+  for (const n of [1, 2]) await expect(previews(page).nth(n)).toHaveAttribute('data-status', /suggestion/);
+  await expect(panel.getByRole('button', { name: /^Redact All/ })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Undo All' }).click();
+  await expect(page.getByTestId('redaction-box')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Redact All/ })).toBeVisible();
 });
 
 test('"Not now" puts the note away for good, and the icon still works', async ({ page }) => {
