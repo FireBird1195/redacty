@@ -49,7 +49,7 @@ Redacty does neither. Here's the same payslip, hidden two ways:
 | | |
 | --- | --- |
 | **Opens** | PDFs up to 50 MB and 100 pages (password-protected too), Word files (.docx), and photos (JPG, PNG, WebP, HEIC). One, or up to 100 together, and you can add more at any time. All converted on your device. |
-| **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), international IDs (US SSN, ITIN and EIN, UK National Insurance, NHS numbers, Canadian SIN, Medicare MBI), money details (cards, IBAN, US routing and UK sort codes, bank, demat, policy and folio numbers, UPI IDs), person names (Indian and global name lists), company names, medical record numbers, dates of birth, Indian, US and UK addresses, Indian and international phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
+| **Suggests** | Indian IDs with checksums (PAN, Aadhaar, GSTIN, passport, voter ID, driving licence, ABHA, vehicle numbers), international IDs (US SSN, ITIN and EIN, UK National Insurance, NHS numbers, Canadian SIN, Medicare MBI), money details (cards, IBAN, US routing and UK sort codes, bank, demat, policy and folio numbers, UPI IDs), person names in English and Hindi, company names, medical record numbers, dates of birth, Indian, US and UK addresses, Indian and international phones, emails, QR codes and barcodes (decoded so you see what's inside), photos, and text inside scans via on-device OCR. |
 | **Lets you decide** | Nothing is blacked out until you tap it. Draw, move and resize boxes with mouse, touch, pen or keyboard. Black out or remove pages. Undo everything. |
 | **Finds a word everywhere** | Type a name or a number, see every place it appears, and redact them all at once. |
 | **Learns the layout** | Redact one payslip and the same spots are suggested in every similar file. Redact them all in one press, undo it in one press, and save the layout for next month. |
@@ -235,8 +235,8 @@ security headers from `dist/_headers`. Steps: [docs/deploy.md](docs/deploy.md).
 - OCR misreads blurry text and small print. It reads Latin letters, digits and Hindi, not other scripts. Browsers too
   old for the main reader (iOS 16.3 and older) get one without Hindi.
   The app tells you when it read a page from an image, so check those pages yourself.
-- The image reader is about 27 MB the first time it's needed (about 16 MB over the wire), plus 4 MB for Hindi, served from this site. It
-  reads a scanned page in about 1 to 3 seconds on a computer, longer on a phone.
+- The image reader is about 27 MB the first time it's needed (about 16 MB over the wire), plus 4 MB for Hindi, served
+  from this site. It reads a scanned page in about 1 to 3 seconds on a computer, longer on a phone.
 - The exported file has no selectable text. That's the point, but it's also a trade-off. Files are usually larger
   than the original.
 

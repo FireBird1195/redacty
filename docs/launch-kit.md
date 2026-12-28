@@ -32,7 +32,7 @@ Use the fake fixtures (`tests/fixtures/05-fake-pii.pdf`, `21-investment-statemen
 3. Why not use AI to detect sensitive data?
 4. How do you decide which suggestion types to add? How would you measure misses without seeing documents?
 5. What does "Format + checksum" mean, and why doesn't PAN have it?
-6. What did you cut, and why? (Peek, search-and-redact, AI detection.)
+6. What did you cut, and why? (Peek, AI detection.)
 7. What would you change for a business customer? (Audit trail, policy presets, shared layouts. Batch files are already in.)
 8. How did you test something you can't see users use? (Synthetic and adversarial fixtures, independent PDF engine.)
 9. What's the biggest remaining risk? (A missed detection the user also misses; mitigated by review copy, not solved.)

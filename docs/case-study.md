@@ -43,7 +43,8 @@ Two things go wrong:
 
 - Viewer for PDFs up to 100 pages on desktop and phones, with lazy page rendering to keep memory flat.
 - Drawing, moving and resizing boxes with mouse, touch, pen or keyboard; full undo/redo.
-- 29 kinds of suggestions, including Indian, US, UK and Canadian IDs, bank and demat details, medical record numbers, QR codes,
+- Find: type a word, name or number and redact it everywhere in the file.
+- 28 kinds of suggestions, including Indian, US, UK and Canadian IDs, bank and demat details, medical record numbers, QR codes,
   barcodes and photos.
 - PDFs, Word files and photos, one or up to 100 together. A photo comes back as a photo, without its location.
 - "Redact all files", and Saved Layouts: hide the details in one payslip, and the same spots are suggested in the rest.
@@ -72,5 +73,4 @@ Two things go wrong:
 ## What's next
 
 - Peek: press and hold to see under a box before exporting.
-- Search-and-redact for a word or phrase across all pages.
-- Smarter address and name detection with an on-device model, if it can stay offline and explainable.
+- Reading other Indian scripts, not just Hindi.
