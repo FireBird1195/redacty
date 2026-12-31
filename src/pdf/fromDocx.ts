@@ -1,3 +1,4 @@
+import { MAX_PAGES } from '../lib/limits';
 import { LoadError } from '../types/pdf';
 
 /**
@@ -61,6 +62,7 @@ export async function docxToPdf(bytes: Uint8Array, signal?: AbortSignal): Promis
     host.remove();
     throw new LoadError('docx-unreadable', err instanceof Error ? err.message : String(err));
   }
+  let fontsAdded = false;
   try {
     const sheet = new CSSStyleSheet();
     // The browser's own hyphens aren't in the text: a word cut by one would lose its place on the page.
@@ -70,7 +72,10 @@ export async function docxToPdf(bytes: Uint8Array, signal?: AbortSignal): Promis
     // same width family rather than the browser's default (often Times).
     // Font rules only work at the document level, so this sheet is added
     // there and removed when done.
+    // Each conversion adds and removes one, so an earlier one being cancelled
+    // doesn't take the fonts away from the next while it is being measured.
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, FALLBACK_FONTS];
+    fontsAdded = true;
     await waitForImages(root);
     if (signal?.aborted) throw new LoadError('cancelled');
 
@@ -78,14 +83,20 @@ export async function docxToPdf(bytes: Uint8Array, signal?: AbortSignal): Promis
     const fonts = new FontBox(pdf, lib);
     const sections = Array.from(root.querySelectorAll<HTMLElement>('section.docx'));
     if (sections.length === 0) throw new LoadError('docx-unreadable', 'no pages');
+    // Too long to open: said now, before every page is copied.
+    if (sections.length > MAX_PAGES) throw new LoadError('too-many-pages');
     for (const section of sections) {
       if (signal?.aborted) throw new LoadError('cancelled');
-      await copySection(section, pdf, lib, fonts);
+      await copySection(section, pdf, lib, fonts, signal);
     }
     return await pdf.save({ useObjectStreams: false });
   } finally {
     host.remove();
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== FALLBACK_FONTS);
+    if (fontsAdded) {
+      const sheets = [...document.adoptedStyleSheets];
+      sheets.splice(sheets.indexOf(FALLBACK_FONTS), 1);
+      document.adoptedStyleSheets = sheets;
+    }
   }
 }
 
@@ -226,7 +237,7 @@ function linesOf(word: Range, text: string): { text: string; rect: DOMRect }[] {
 const measure = document.createElement('canvas').getContext('2d')!;
 
 /** One laid-out page (or more, if it ran long) into the PDF. */
-async function copySection(section: HTMLElement, pdf: PDFDocument, lib: PdfLib, fonts: FontBox) {
+async function copySection(section: HTMLElement, pdf: PDFDocument, lib: PdfLib, fonts: FontBox, signal?: AbortSignal) {
   const box = section.getBoundingClientRect();
   const cs = getComputedStyle(section);
   const padTop = parseFloat(cs.paddingTop) || 0;
@@ -318,7 +329,9 @@ async function copySection(section: HTMLElement, pdf: PDFDocument, lib: PdfLib, 
     return p;
   };
 
+  if (pdf.getPageCount() + cuts.length - 1 > MAX_PAGES) throw new LoadError('too-many-pages');
   for (let i = 0; i + 1 < cuts.length; i++) {
+    if (signal?.aborted) throw new LoadError('cancelled');
     const from = cuts[i];
     const to = cuts[i + 1];
     const page = pdf.addPage([W * PX_TO_PT, paperH * PX_TO_PT]);

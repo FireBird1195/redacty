@@ -1,3 +1,4 @@
+import { oncePerPage } from './perPage';
 import { isRealPin } from './pincodes';
 
 /**
@@ -50,12 +51,8 @@ function addressEnd(text: string, from: number): { end: number; pin: boolean } {
   return { end: from + (line < 0 ? reach.length : line), pin: false };
 }
 
-let last: { text: string; hits: HindiAddressHit[] } | null = null;
-
-export function findHindiAddresses(text: string): HindiAddressHit[] {
-  if (last?.text === text) return last.hits;
+export const findHindiAddresses = oncePerPage((text: string): HindiAddressHit[] => {
   const hits: HindiAddressHit[] = [];
-  last = { text, hits };
   if (!HINDI.test(text)) return hits;
   const add = (from: number, to: number, how: HindiAddressHit['how']) => {
     const [start, end] = trimmed(text, from, to);
@@ -125,7 +122,7 @@ export function findHindiAddresses(text: string): HindiAddressHit[] {
     add(start, pinEnd, 'pin');
   }
   return hits;
-}
+});
 
 /** "<Hindi label> [: / English label] <value>", value on the same line or the next. Only the value is boxed. */
 export function hindiLabelled(labels: string, value: string): RegExp {

@@ -1,3 +1,4 @@
+import { downloadZip } from 'client-zip';
 import { expect, test, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { downloadOutput, exportAndPreview, openExport } from './exportHelpers.ts';
@@ -63,4 +64,23 @@ test('a broken Word file gets a clear message', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles({ name: 'broken.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 this is not really a word file') });
   await expect(page.getByRole('alert')).toContainText("This Word file can't be read");
+});
+
+test('a Word file with too many pages says so', async ({ page }) => {
+  // One with 120 page breaks, and one where the text just runs on.
+  const line = '<w:p><w:r><w:t>A line of an invented report.</w:t></w:r></w:p>';
+  const breaks = '<w:p><w:r><w:t>Page</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p>'.repeat(120);
+  for (const body of [breaks, line.repeat(6000)]) {
+    const files = {
+      '[Content_Types].xml':
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+      '_rels/.rels':
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+      'word/document.xml': `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`,
+    };
+    const zip = await downloadZip(Object.entries(files).map(([name, input]) => ({ name, input }))).arrayBuffer();
+    await page.goto('/');
+    await page.getByTestId('file-input').setInputFiles({ name: 'long.docx', mimeType: 'application/octet-stream', buffer: Buffer.from(zip) });
+    await expect(page.getByRole('alert')).toContainText('Too many pages', { timeout: 20_000 });
+  }
 });

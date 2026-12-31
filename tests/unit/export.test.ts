@@ -88,7 +88,7 @@ describe('structure scan edge cases', () => {
   });
 });
 
-import { verifyBurned } from '../../src/export/burn';
+import { mostlyBlack, verifyBurned } from '../../src/export/burn';
 
 describe('checking a burned box tolerates anti-fingerprinting noise', () => {
   // Safari 26, Brave and others add faint random noise to pixels read back by
@@ -110,4 +110,24 @@ describe('checking a burned box tolerates anti-fingerprinting noise', () => {
   it('fails if any pixel is paper-white', () => expect(verifyBurned(fakeCtx((p) => (p === 37 ? [250, 250, 250, 255] : [0, 0, 0, 255])), box)).toBe(false));
   it('fails grey text left visible', () => expect(verifyBurned(fakeCtx(() => [120, 120, 120, 255]), box)).toBe(false));
   it('fails a see-through fill', () => expect(verifyBurned(fakeCtx(() => [0, 0, 0, 120]), box)).toBe(false));
+});
+
+describe('checking the boxes in a saved JPG', () => {
+  const W = 200;
+  const box = [{ x: 21, y: 21, width: 98, height: 58 }]; // 100 x 60 with its margin
+  const saved = (value: (x: number, y: number) => number) =>
+    ({
+      canvas: { width: W, height: W },
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let p = 0; p < w * h; p++) data.set([...Array(3).fill(value(p % w, Math.floor(p / w))), 255], p * 4);
+        return { data };
+      },
+    }) as unknown as CanvasRenderingContext2D;
+
+  it('allows the shadow compression leaves near the edge', () => expect(mostlyBlack(saved((x) => (x < 4 ? 150 : 0)), box)).toBe(true));
+  it('fails a small bright patch inside a box, however black the rest is', () => {
+    expect(mostlyBlack(saved((x, y) => (x >= 45 && x < 53 && y >= 26 && y < 34 ? 255 : 0)), box)).toBe(false);
+  });
+  it('fails a box that was never painted', () => expect(mostlyBlack(saved(() => 255), box)).toBe(false));
 });

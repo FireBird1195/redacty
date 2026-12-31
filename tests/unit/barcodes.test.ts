@@ -107,4 +107,21 @@ describe('merging the extra reads of a page', () => {
     ]);
     expect(out.map((f) => f.text)).toEqual(['3261433366003', 'https://example.test', 'INV-1']);
   });
+
+  it('keeps the same code printed twice on a page as two', () => {
+    const code = { format: 'QRCode', text: 'ASHA|ABCPT1234Q' };
+    // Each is read twice, at full and at half size: a receipt and its counterfoil, then two side by side.
+    for (const other of [box(0.2, 0.8), box(0.301, 0.1)]) {
+      const reads = [box(0.2, 0.1), other, box(0.2, 0.1), other].map((rect) => ({ ...code, rect }));
+      expect(mergeReads(reads).map((f) => f.rect)).toEqual([box(0.2, 0.1), other]);
+    }
+  });
+
+  it('counts an upright and a looser, tilted read of one code once', () => {
+    const code = { format: 'Code128', text: 'INV-1' };
+    const upright = { x: 0.3, y: 0.3, width: 0.3, height: 0.05 };
+    const tilted = { x: 0.42, y: 0.2, width: 0.3, height: 0.25 };
+    expect(overlapShare(upright, tilted)).toBeGreaterThan(0.1);
+    expect(mergeReads([{ ...code, rect: upright }, { ...code, rect: tilted }])).toHaveLength(1);
+  });
 });

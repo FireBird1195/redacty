@@ -1,8 +1,10 @@
 import { newId } from '../lib/newId';
+import { COMMON_WORDS } from '../detect/commonWords';
 import { GLOBAL_GIVEN, GLOBAL_SURNAMES } from '../detect/globalNameList';
 import { GIVEN_NAMES, SURNAMES } from '../detect/indianNameList';
 import { looksLikeName } from '../detect/nameModel';
-import { FORM_WORDS } from './formWords';
+import { isPlaceName } from '../detect/pincodes';
+import { FORM_WORDS, HINDI_FORM_WORDS } from './formWords';
 import type { Layout, LayoutPage } from './types';
 
 /**
@@ -14,7 +16,9 @@ import type { Layout, LayoutPage } from './types';
  *
  * Which words are "the form's own"? A word is kept only if it is a common
  * form word (formWords.ts), or it was in the same place in at least two files
- * and isn't something that looks like a person's name.
+ * and is an everyday English word that isn't a person's or a place's name.
+ * Being in two files isn't enough by itself: in two payslips of one person,
+ * the employer, the branch and the manager are the same every month.
  */
 const KEY = 'redacty:layouts';
 export const MOST_LAYOUTS = 30;
@@ -30,7 +34,9 @@ function storage(): Storage | null {
 
 const nameLike = (t: string) => GIVEN_NAMES.has(t) || SURNAMES.has(t) || GLOBAL_GIVEN.has(t) || GLOBAL_SURNAMES.has(t) || looksLikeName(t);
 
-const mayKeep = (t: string, files: number) => FORM_WORDS.has(t) || (files >= 2 && !nameLike(t));
+const everyday = (t: string) => COMMON_WORDS.has(t) && !nameLike(t) && !isPlaceName(t);
+
+const mayKeep = (t: string, files: number) => FORM_WORDS.has(t) || HINDI_FORM_WORDS.has(t) || (files >= 2 && everyday(t));
 
 /** The layout with every word that could be somebody's detail taken out. */
 export function withoutDetails(layout: Layout): Layout {

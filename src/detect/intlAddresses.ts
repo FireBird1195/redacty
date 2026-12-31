@@ -1,3 +1,5 @@
+import { oncePerPage } from './perPage';
+
 /**
  * Finds US and UK postal addresses with no "Address" label, by the part
  * that only addresses have: a US state and ZIP code ("Austin, TX 78701") or
@@ -53,8 +55,6 @@ function streetLine(line: string): boolean {
   return partStart(t) === 0;
 }
 
-let last: { text: string; hits: IntlAddressHit[] } | null = null;
-
 /**
  * Running text wrapped in the middle of an address ("... of 18 Larkspur\n
  * Close, Bristol BS6 5QT"): a long line that doesn't end a sentence carries on
@@ -64,13 +64,11 @@ function unwrapped(text: string): string {
   return text.replace(/(?<=[^\n\t]{45}[^\n.:;!?])\n(?=[A-Z0-9])/g, ' ');
 }
 
-export function findIntlAddresses(text: string): IntlAddressHit[] {
-  if (last?.text === text) return last.hits;
+export const findIntlAddresses = oncePerPage((text: string): IntlAddressHit[] => {
   const joined = unwrapped(text);
   const hits = joined === text ? find(text) : longestOf([...find(text), ...find(joined)]);
-  last = { text, hits };
   return hits;
-}
+});
 
 /** Overlapping hits (a UK and a US reading of the same text) become one. */
 function longestOf(hits: IntlAddressHit[]): IntlAddressHit[] {

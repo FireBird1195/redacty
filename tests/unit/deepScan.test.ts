@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/batch/preview', () => ({ drawPreview: async () => ({ url: 'blob:preview', aspect: 0.7, rotation: 0, bytes: 8000 }) }));
 vi.mock('../../src/detect/barcodes', () => ({ findBarcodesOnPage: async () => [] }));
-vi.mock('../../src/ocr/ocr', () => ({ prepareReader: vi.fn(async () => 'main'), takeHindiMissing: () => false, readerComesEarly: vi.fn(() => true) }));
+vi.mock('../../src/ocr/ocr', () => ({ prepareReader: vi.fn(async () => 'main'), readerComesEarly: vi.fn(() => true) }));
 vi.mock('../../src/detect/ocrScan', () => ({ ocrDetect: vi.fn() }));
 
 import { Batch } from '../../src/batch/Batch';
@@ -47,7 +47,7 @@ beforeEach(() => {
     await new Promise((r) => setTimeout(r, 2));
     if (opts.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     looks.push({ page: page.index, size: opts.size! });
-    opts.onPage?.(finds(page.index, DEEP_SIZES.indexOf(opts.size!)).map((y, i) => spot(`${opts.idPrefix}-${page.index}-${i}`, page.index, y)), page.index, [], false);
+    opts.onPage?.(finds(page.index, DEEP_SIZES.indexOf(opts.size!)).map((y, i) => spot(`${opts.idPrefix}-${page.index}-${i}`, page.index, y)), page.index, [], false, false);
     return [];
   });
 });

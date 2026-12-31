@@ -60,9 +60,18 @@ export function verifyBurned(ctx: CanvasRenderingContext2D | OffscreenCanvasRend
 }
 
 /**
+ * How far into a box a JPG can carry the colour around it. Its compression
+ * works on squares of up to 16 pixels, so nothing further in than that is
+ * touched. (Measured in Chrome, 31 Dec 2026: up to 163 at the edge, 48 at 4
+ * pixels in, and 0 from 16 on.)
+ */
+const JPEG_REACH = 16;
+
+/**
  * A looser look at a saved JPG, opened again: its compression can leave a
  * slight shadow of a bright neighbour just inside a box's edge, so each box is
- * judged as a whole. (Every pixel was already checked before saving.)
+ * judged as a whole there. Further in, every pixel must be black. (Every pixel
+ * was already checked before saving.)
  */
 export function mostlyBlack(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, pixelRects: NormalizedRect[]): boolean {
   const { width, height } = ctx.canvas;
@@ -72,6 +81,9 @@ export function mostlyBlack(ctx: CanvasRenderingContext2D | OffscreenCanvasRende
     const data = ctx.getImageData(s.x, s.y, s.width, s.height).data;
     let sum = 0;
     for (let i = 0; i < data.length; i += 4) sum += Math.max(data[i], data[i + 1], data[i + 2]);
+    for (let y = JPEG_REACH; y < s.height - JPEG_REACH; y++) {
+      for (let x = JPEG_REACH; x < s.width - JPEG_REACH; x++) if (!nearBlack(data, (y * s.width + x) * 4)) return false;
+    }
     return sum / (data.length / 4) <= BLACK_TOLERANCE;
   });
 }

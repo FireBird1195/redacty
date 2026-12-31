@@ -32,6 +32,13 @@ export interface OcrWord {
   confidence: number;
 }
 
+/** What one picture says. */
+export interface PictureRead {
+  words: OcrWord[];
+  /** It seems to have Hindi that couldn't be read, because the Hindi reader didn't download. */
+  hindiMissing: boolean;
+}
+
 export type ReaderKind = 'main' | 'fallback';
 
 /** WebAssembly vector instructions (the main reader's runtime needs them). */
@@ -51,8 +58,7 @@ let lastDownload: [number, number] | null = null;
 let worker: Worker | null = null;
 let ready: Promise<ReaderKind> | null = null;
 let nextId = 1;
-let hindiMissing = false;
-const pending = new Map<number, { resolve: (w: OcrWord[]) => void; reject: (e: Error) => void; onProgress?: (f: number) => void }>();
+const pending = new Map<number, { resolve: (r: PictureRead) => void; reject: (e: Error) => void; onProgress?: (f: number) => void }>();
 
 /** For tests: which reader a browser gets. Set by ?reader=fallback on the page address. */
 function forcedFallback(): boolean {
@@ -65,6 +71,7 @@ function forcedFallback(): boolean {
 
 function startWorker(): Promise<void> {
   return new Promise((resolve, reject) => {
+    let started = false;
     const w = new Worker(new URL('./doctr/worker.ts', import.meta.url), { type: 'module', name: 'image-reader' });
     worker = w;
     w.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -72,15 +79,16 @@ function startWorker(): Promise<void> {
       if (m.type === 'download') {
         lastDownload = [m.loaded, m.total];
         for (const l of downloadListeners) l(m.loaded, m.total);
-      } else if (m.type === 'ready') resolve();
-      else if (m.type === 'load-failed') {
+      } else if (m.type === 'ready') {
+        started = true;
+        resolve();
+      } else if (m.type === 'load-failed') {
         const err = new Error(m.message) as Error & { network?: boolean };
         err.network = m.network;
         reject(err);
       } else if (m.type === 'progress') pending.get(m.id)?.onProgress?.(m.fraction);
       else if (m.type === 'words') {
-        hindiMissing ||= m.hindiMissing;
-        pending.get(m.id)?.resolve(m.words);
+        pending.get(m.id)?.resolve({ words: m.words, hindiMissing: m.hindiMissing });
         pending.delete(m.id);
       } else if (m.type === 'read-failed') {
         pending.get(m.id)?.reject(new Error(m.message));
@@ -92,7 +100,15 @@ function startWorker(): Promise<void> {
       const err = new Error(e.message || 'The image reader stopped.');
       for (const p of pending.values()) p.reject(err);
       pending.clear();
-      reject(err);
+      // Died while starting: prepareReader decides what happens next.
+      if (!started) return reject(err);
+      // Died later (a phone short of memory, usually). Reads sent to it would
+      // never be answered, so the next one starts a new reader.
+      w.terminate();
+      if (worker !== w) return;
+      worker = null;
+      ready = null;
+      lastDownload = null;
     };
     w.postMessage({ type: 'load' } satisfies ToWorker);
   });
@@ -157,13 +173,6 @@ export async function prepareHindiReader(): Promise<void> {
   if ((await prepareReader()) === 'main') worker?.postMessage({ type: 'load-hindi' } satisfies ToWorker);
 }
 
-/** True, once, if a page read since the last call seems to have Hindi that couldn't be read because its reader didn't download. */
-export function takeHindiMissing(): boolean {
-  const missing = hindiMissing;
-  hindiMissing = false;
-  return missing;
-}
-
 /**
  * Reads the words in an image. `sparse` asks for a more thorough read (the
  * deeper scan): the main reader also looks at a big image in tiles near
@@ -173,18 +182,18 @@ export function takeHindiMissing(): boolean {
 export async function recognizeWords(
   canvas: HTMLCanvasElement,
   opts: { sparse?: boolean; onProgress?: (fraction: number) => void } = {},
-): Promise<OcrWord[]> {
+): Promise<PictureRead> {
   const kind = await prepareReader();
   if (kind === 'fallback' || !worker) {
     const { recognizeWithTesseract } = await import('./tesseract');
     const words = await recognizeWithTesseract(canvas, { sparse: opts.sparse });
     opts.onProgress?.(1);
-    return words;
+    return { words, hindiMissing: false };
   }
   const image = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height);
   const id = nextId++;
   const w = worker;
-  return new Promise<OcrWord[]>((resolve, reject) => {
+  return new Promise<PictureRead>((resolve, reject) => {
     pending.set(id, { resolve, reject, onProgress: opts.onProgress });
     w.postMessage({ type: 'read', id, image, thorough: !!opts.sparse } satisfies ToWorker, [image.data.buffer]);
   });

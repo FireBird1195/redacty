@@ -1,4 +1,5 @@
 import { COMMON_WORDS } from './commonWords';
+import { oncePerPage } from './perPage';
 import { GLOBAL_GIVEN, GLOBAL_SURNAMES } from './globalNameList';
 import { GIVEN_NAMES, SURNAMES } from './indianNameList';
 
@@ -93,8 +94,6 @@ const legalWord = (t: Tok) => (isCap(t) || t.bare === 'plc') && isLegal(t);
 // "Center", "Clinic" and "System" name an organisation after a medical word ("Regional Medical Center").
 const CARE_END = new Set(['Center', 'Centre', 'Clinic', 'Clinics', 'System', 'Network', 'CENTER', 'CENTRE', 'CLINIC', 'SYSTEM']);
 const CARE_LEAD = /^(?:Medical|Health|Healthcare|Diagnostic|Eye|Dental|Cancer|Heart|Surgical|Rehabilitation|Fertility|Imaging|Trauma|MEDICAL|HEALTH|DENTAL|EYE)$/;
-let toksRef: Tok[] = [];
-const isOrgWord = (t: Tok) => ORG_WORDS.has(t.bare) || (CARE_END.has(t.bare) && t.k > 0 && CARE_LEAD.test(toksRef[t.k - 1].bare));
 
 const OF_FORM = /(?<![A-Za-z])(?:(?:[A-Z][a-z]+|[A-Z]{2,})[ \t]){0,3}(?:Bank|BANK|University|UNIVERSITY|College|Institute|Hospital|Corporation|CORPORATION|Company|COMPANY|Society|Trust)[ \t]+(?:of|OF)[ \t]+(?:the[ \t]+|THE[ \t]+)?(?:[A-Z][a-z]+|[A-Z]{2,})(?:[ \t](?:[A-Z][a-z]+|[A-Z]{2,})){0,2}(?![A-Za-z])/g;
 
@@ -110,10 +109,7 @@ function isPersonBefore(first: Tok, second: Tok): boolean {
   return isCap(first) && isCap(second) && (GLOBAL_GIVEN.has(given) || GIVEN_NAMES.has(given)) && !COMMON_WORDS.has(given) && !COMMON_WORDS.has(second.bare.toLowerCase());
 }
 
-let last: { text: string; hits: CompanyHit[] } | null = null;
-
-export function findCompanies(text: string): CompanyHit[] {
-  if (last?.text === text) return last.hits;
+export const findCompanies = oncePerPage((text: string): CompanyHit[] => {
   const toks: Tok[] = [];
   for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9'’&.-]*|&/g)) {
     const raw = m[0];
@@ -122,7 +118,7 @@ export function findCompanies(text: string): CompanyHit[] {
     const bare = raw.replace(/['’]s$/, '').replace(/\.+$/, '');
     toks.push({ k: toks.length, start: m.index, end: m.index + raw.length, raw, bare });
   }
-  toksRef = toks;
+  const isOrgWord = (t: Tok) => ORG_WORDS.has(t.bare) || (CARE_END.has(t.bare) && t.k > 0 && CARE_LEAD.test(toks[t.k - 1].bare));
   // Separator between token k-1 and k.
   const gap = (k: number) => text.slice(toks[k - 1].end, toks[k].start);
   const spaceGap = (k: number) => /^[ \t]{1,3}$/.test(gap(k));
@@ -215,9 +211,8 @@ export function findCompanies(text: string): CompanyHit[] {
       for (const h of hits) if (h.start < end && start < h.end) [h.start, h.end] = [Math.min(h.start, start), Math.max(h.end, end)];
     } else hits.push({ start, end, legal: false });
   }
-  last = { text, hits };
   return hits;
-}
+});
 
 /** True when a whole value reads as a company name (used to keep companies out of the name rules). */
 export function looksLikeCompany(value: string): boolean {

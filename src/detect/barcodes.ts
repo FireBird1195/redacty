@@ -129,14 +129,19 @@ export function overlapShare(a: NormalizedRect, b: NormalizedRect): number {
 }
 
 /**
- * Keeps one result per code. Earlier reads win: a later read of the same code
- * (same contents, or mostly the same place) is dropped, so a tilted read can't
- * add a second, garbled reading of a code that was already found.
+ * Keeps one result per code. Earlier reads win: a later read of the same place
+ * is dropped, so a tilted read can't add a second, garbled reading of a code
+ * that was already found.
+ *
+ * Reads that say the same thing need to share less of their place, because a
+ * tilted read's box is looser. (In our tests, 31 Dec 2026, two reads of one
+ * code shared 59% or more.) They do have to share some: the same code printed
+ * twice, on a receipt and its counterfoil, is two codes to hide.
  */
 export function mergeReads(reads: Found[]): Found[] {
   const kept: Found[] = [];
   for (const f of reads) {
-    if (kept.some((k) => (k.format === f.format && k.text === f.text) || overlapShare(k.rect, f.rect) > 0.5)) continue;
+    if (kept.some((k) => overlapShare(k.rect, f.rect) > (k.format === f.format && k.text === f.text ? 0.1 : 0.5))) continue;
     kept.push(f);
   }
   return kept;
