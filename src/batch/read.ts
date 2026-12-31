@@ -8,7 +8,7 @@ import { findBarcodesOnPage } from '../detect/barcodes';
 import { withoutDuplicates } from '../detect/dedupe';
 import { ocrDetect, type OcrTarget } from '../detect/ocrScan';
 import { scanDocument } from '../detect/scan';
-import { prepareReader, takeHindiMissing } from '../ocr/ocr';
+import { prepareReader } from '../ocr/ocr';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { backgroundTurn } from '../state/backgroundGate';
 import { scanEveryPage } from '../state/barcodeScan';
@@ -118,8 +118,7 @@ export async function readImages({ proxy, pages, get, set, signal }: ReadContext
         latest = { done, within };
         show();
       },
-      onPage: (found, page, words, unsure) => {
-        const missing = takeHindiMissing();
+      onPage: (found, page, words, unsure, missing) => {
         if (signal.aborted) return;
         // Whole-image suggestions are left out of the comparison: the details
         // found inside an image are what replaces them.
@@ -191,7 +190,6 @@ export async function lookDeeper({ proxy, pages, get, set, signal }: ReadContext
         signal,
         onPage: (found, _page, words, unsure) => {
           // Hindi that couldn't be read was already said by the first reading, with "Try again".
-          takeHindiMissing();
           if (signal.aborted) return;
           const now = get();
           const fresh = withoutDuplicates(found, detected(now).filter((c) => c.category !== 'image'));

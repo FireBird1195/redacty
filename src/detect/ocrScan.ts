@@ -1,5 +1,5 @@
 import { toUnrotatedRect, toDisplayedRect } from '../geometry/coords';
-import { recognizeWords, type OcrWord } from '../ocr/ocr';
+import { recognizeWords, type OcrWord, type PictureRead } from '../ocr/ocr';
 import type { PDFDocumentProxy } from '../pdf/pdfjs';
 import { RENDER_ANNOTATIONS } from '../pdf/render';
 import type { TextRun } from '../pdf/text';
@@ -67,12 +67,12 @@ export interface OcrTarget {
 }
 
 /** Reads one picture. The words come back in the picture's own pixels. */
-async function readPicture(picture: HTMLCanvasElement, sparse?: boolean, onProgress?: (f: number) => void): Promise<OcrWord[]> {
+async function readPicture(picture: HTMLCanvasElement, sparse?: boolean, onProgress?: (f: number) => void): Promise<PictureRead> {
   const prepared = prepareForOcr(picture);
   try {
-    const raw = await recognizeWords(prepared.canvas, { sparse, onProgress });
+    const { words, hindiMissing } = await recognizeWords(prepared.canvas, { sparse, onProgress });
     // Back to the picture's own pixels if it was enlarged or straightened.
-    return raw.map((w) => ({ ...w, ...prepared.toSource(w) }));
+    return { words: words.map((w) => ({ ...w, ...prepared.toSource(w) })), hindiMissing };
   } finally {
     if (prepared.canvas !== picture) letGo(prepared.canvas);
   }
@@ -80,18 +80,21 @@ async function readPicture(picture: HTMLCanvasElement, sparse?: boolean, onProgr
 
 /** Reads a picture the right way up: if it reads badly, the other ways up are tried too. */
 async function readUpright(picture: HTMLCanvasElement, opts: { sparse?: boolean; onProgress?: (f: number) => void; signal?: AbortSignal }) {
-  let best = { words: await readPicture(picture, opts.sparse, opts.onProgress), turn: 0 as Rotation, width: picture.width, height: picture.height };
+  const first = await readPicture(picture, opts.sparse, opts.onProgress);
+  let hindiMissing = first.hindiMissing;
+  let best = { words: first.words, turn: 0 as Rotation, width: picture.width, height: picture.height };
   for (const turn of turnsToTry(best.words)) {
     if (opts.signal?.aborted) break;
     const turned = turnedCopy(picture, turn);
     try {
-      const words = await readPicture(turned, opts.sparse);
+      const { words, hindiMissing: missing } = await readPicture(turned, opts.sparse);
+      hindiMissing ||= missing;
       if (isClearlyBetter(words, best.words)) best = { words, turn, width: turned.width, height: turned.height };
     } finally {
       letGo(turned);
     }
   }
-  return best;
+  return { ...best, hindiMissing };
 }
 
 /** Gives a canvas's memory back at once (phones run out otherwise). */
@@ -112,7 +115,7 @@ export async function ocrDetect(
     /** `within`: how far into page `done` (0-1), for a bar that moves while a page is read. */
     onProgress?: (done: number, total: number, within?: number) => void;
     /** Each page's finds and words as soon as that page is read, so they can be shown right away. */
-    onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[], /** There is writing the reader couldn't make out. */ unsure: boolean) => void;
+    onPage?: (found: DetectionCandidate[], page: number, words: SelectableWord[], /** There is writing the reader couldn't make out. */ unsure: boolean, /** Some of it is Hindi, and the Hindi reader didn't download. */ hindiMissing: boolean) => void;
     /** Look harder: small print too, and text the reader finds in no particular order. */
     deep?: boolean;
     /** Draw the page at this share of the usual size. The reader makes out different things at different sizes. */
@@ -155,6 +158,7 @@ export async function ocrDetect(
       const pageFound: DetectionCandidate[] = [];
       const words: SelectableWord[] = [];
       let unsure = false;
+      let hindiMissing = false;
       const idPrefix = opts.idPrefix ?? 'ocr';
       /** Runs the rules on text whose places are in `view`, and puts what they find where it is on the stored page. */
       const check = (text: TextRun[], width: number, height: number, prefix: string, toPage: (r: NormalizedRect) => NormalizedRect) => {
@@ -183,6 +187,7 @@ export async function ocrDetect(
         try {
           const read = await readUpright(crop, { sparse: opts.deep, signal: opts.signal, onProgress: (f) => opts.onProgress?.(t, targets.length, (ai + f) / areas.length) });
           unsure ||= isUnreadable(read.words);
+          hindiMissing ||= read.hindiMissing;
           if (read.turn === 0) {
             runs.push(...wordsToRuns(read.words, H, sx, sy));
             if (runs.length) runs[runs.length - 1].hasEOL = true;
@@ -199,7 +204,7 @@ export async function ocrDetect(
       }
       check(runs, W, H, idPrefix, (r) => r);
       out.push(...pageFound);
-      if (!opts.signal?.aborted) opts.onPage?.(pageFound, page.index, words, unsure);
+      if (!opts.signal?.aborted) opts.onPage?.(pageFound, page.index, words, unsure, hindiMissing);
     } finally {
       letGo(canvas);
       pdfPage.cleanup();

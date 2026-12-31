@@ -4,7 +4,7 @@
  * to any other origin, never sends data (no POST/PUT), and the browser's
  * Content Security Policy blocks any attempt to do so.
  */
-import { expect, test, type Request } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { FAKE } from '../../scripts/fixture-values.ts';
 import { openExport } from './exportHelpers.ts';
 import { collectCspViolations, expectPageRendered, openFixture } from './helpers.ts';
@@ -170,4 +170,35 @@ test('React sets style values in a way the security policy allows (the export ba
   expect(result[0]).toBe(37);
   // If the second were 37 too, the policy would not be enforced at all.
   expect(result[1]).not.toBe(37);
+});
+
+/** Everything the page holds in memory, after the browser has cleared out what nothing uses any more. */
+async function memory(page: Page): Promise<string> {
+  const devtools = await page.context().newCDPSession(page);
+  const parts: string[] = [];
+  devtools.on('HeapProfiler.addHeapSnapshotChunk', (e) => parts.push(e.chunk));
+  await devtools.send('HeapProfiler.collectGarbage');
+  await devtools.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  await devtools.detach();
+  return parts.join('');
+}
+
+test('a closed file is gone from memory: its text, and what was found in it', async ({ page }) => {
+  test.setTimeout(120_000);
+  // The start of the page's text as one piece, and a detail found in it.
+  const pageText = 'Synthetic payslip (fake data)';
+  await openFixture(page, '05-fake-pii.pdf');
+  await expectPageRendered(page, 1);
+  await expect(page.getByTestId('suggestions-panel').locator('[data-testid=suggestion]', { hasText: FAKE.email }).first()).toBeVisible();
+  expect(await memory(page)).toContain(FAKE.email);
+
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByTestId('suggestions-panel')).toHaveCount(0);
+  // A page the image reader is halfway through is let go of when it's done with it.
+  await expect
+    .poll(async () => {
+      const held = await memory(page);
+      return [pageText, FAKE.email].filter((s) => held.includes(s));
+    }, { timeout: 90_000, intervals: [1000, 5000] })
+    .toEqual([]);
 });

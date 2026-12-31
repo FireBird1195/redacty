@@ -9,6 +9,7 @@ import type { DetectionCandidate } from '../types/detection';
 import type { NormalizedRect } from '../types/redaction';
 import { buildPageText, type CharSource } from './normalize';
 import { findNameMentions, type KnownName } from './nameMentions';
+import { letGoOfPage } from './perPage';
 import { RULES } from './rules';
 import { conservativeCharSpan } from './charWidths';
 
@@ -41,6 +42,14 @@ export function isEmptyFieldWord(value: string): boolean {
 
 /** Runs every rule over the page text; resolves overlaps by rule priority. */
 export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatch[] {
+  try {
+    return settleOverlaps(runRules(text, opts));
+  } finally {
+    letGoOfPage();
+  }
+}
+
+function runRules(text: string, opts: { ocr?: boolean }): RawMatch[] {
   const all: RawMatch[] = [];
   for (const rule of RULES) {
     if (rule.ocrOnly && !opts.ocr) continue;
@@ -58,6 +67,10 @@ export function findMatches(text: string, opts: { ocr?: boolean } = {}): RawMatc
       if (validation) all.push({ start, end, text: value, rule, validation });
     }
   }
+  return all;
+}
+
+function settleOverlaps(all: RawMatch[]): RawMatch[] {
   // A name or company inside an address ("8370 Thomas Mall, Kelseymouth",
   // "c/o Ward Ltd, 9386 Campbell Way") is part of the address: keep the
   // whole address instead of letting the name cut it short.

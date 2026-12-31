@@ -1,3 +1,4 @@
+import { oncePerPage } from './perPage';
 import { BIAS, BUCKETS, MAX_N, SCALE, WEIGHTS_B64 } from './hindiNameWeights';
 
 /**
@@ -254,11 +255,7 @@ function byTitle(text: string): HindiNameHit[] {
   return out;
 }
 
-let last: { text: string; hits: HindiNameHit[] } | null = null;
-
-export function findHindiNames(text: string): HindiNameHit[] {
-  // Several rules ask for the same page in a row; work it out once.
-  if (last?.text === text) return last.hits;
+export const findHindiNames = oncePerPage((text: string): HindiNameHit[] => {
   const hits: HindiNameHit[] = [];
   if (HAS_HINDI.test(text)) {
     for (const h of [...byLabel(text), ...byTitle(text), ...byModel(text)]) {
@@ -268,6 +265,5 @@ export function findHindiNames(text: string): HindiNameHit[] {
       else if (hits[clash].how === 'title' && h.start <= hits[clash].start && h.end > hits[clash].end) hits[clash] = { ...h, how: 'title' };
     }
   }
-  last = { text, hits };
   return hits;
-}
+});

@@ -1,3 +1,4 @@
+import { oncePerPage } from './perPage';
 import { isRealPin, placeForPin } from './pincodes';
 
 /**
@@ -111,13 +112,8 @@ function looksLikeAddressLine(seg: string, pin: string): boolean {
   );
 }
 
-let last: { text: string; hits: AddressHit[] } | null = null;
-
-export function findAddresses(text: string): AddressHit[] {
-  // Two rules ask for the same page in a row; work it out once.
-  if (last?.text === text) return last.hits;
+export const findAddresses = oncePerPage((text: string): AddressHit[] => {
   const hits: AddressHit[] = [];
-  last = { text, hits };
   for (const m of text.matchAll(PIN)) {
     const pin = m[0];
     const pinStart = m.index;
@@ -181,4 +177,4 @@ export function findAddresses(text: string): AddressHit[] {
     else for (const [a, b] of ranges) if (text.slice(a, b).trim()) hits.push({ start: a, end: b, place });
   }
   return hits;
-}
+});

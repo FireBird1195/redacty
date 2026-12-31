@@ -31,7 +31,7 @@ export async function readSource(file: File, signal: AbortSignal): Promise<Sourc
     try {
       return { bytes: await docxToPdf(bytes, signal), convertedFrom: 'word' };
     } catch (err) {
-      if (err instanceof LoadError && err.kind === 'cancelled') throw err;
+      if (err instanceof LoadError) throw err;
       throw new LoadError('docx-unreadable', why(err));
     }
   }

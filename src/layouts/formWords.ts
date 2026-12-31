@@ -1,3 +1,5 @@
+import { clean } from './words';
+
 /**
  * Words printed on forms, payslips, bills, statements and letters. A saved
  * layout may always keep these, because they say what a field is, never whose
@@ -33,4 +35,19 @@ export const FORM_WORDS = new Set(
   wife with withdrawal work worked working year yearly you your zip ytd`
     .split(/\s+/)
     .filter(Boolean),
+);
+
+/**
+ * The same for forms in Hindi: labels, never a value. Kept the way words on a
+ * page are compared (words.ts), which drops a vowel sign at a word's end.
+ */
+export const HINDI_FORM_WORDS = new Set(
+  `नाम पूरा पिता माता पति पत्नी का की के को से में और या एवं तथा हेतु द्वारा पता स्थायी वर्तमान निवास जन्म तिथि दिनांक आयु उम्र लिंग
+  पुरुष महिला मोबाइल फोन फ़ोन दूरभाष संपर्क ईमेल संख्या नंबर नम्बर क्रमांक क्रम अनुक्रमांक आधार पैन कार्ड राशन बैंक खाता खाताधारक धारक
+  शाखा कोड राशि रुपये कुल भुगतान शुल्क ब्याज जमा शेष वेतन भत्ता कटौती मूल माह वर्ष दिन पर्ची रसीद बिल पंजीकरण पंजीयन नामांकन आवेदन आवेदक
+  प्रमाण पत्र प्रमाणपत्र ग्राहक उपभोक्ता सदस्य कर्मचारी पदनाम विभाग कार्यालय अधिकारी हस्ताक्षर मुहर सील जिला ज़िला राज्य तहसील ग्राम
+  गांव गाँव डाकघर थाना ब्लॉक वार्ड मकान पिन पिनकोड जाति वर्ग धर्म व्यवसाय शिक्षा विद्यालय परिवार मुखिया संरक्षक अभिभावक नामिनी नॉमिनी विवरण
+  टिप्पणी प्रकार स्थान भारत सरकार पहचान मतदाता निर्वाचक मीटर कनेक्शन पॉलिसी पासबुक पेंशन लाइसेंस`
+    .split(/\s+/)
+    .map(clean),
 );

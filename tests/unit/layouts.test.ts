@@ -123,13 +123,39 @@ describe('saving a layout', () => {
     expect(raw).toContain('employee name');
   });
 
-  it('keeps a word seen in two files only if it cannot be a person', () => {
+  it('keeps a word seen in two files only if it is an everyday one', () => {
     const s = fakeStorage();
     const ravi = [slip('Meera Joshi', 'ABCPJ1234Q', { boss: 'Ravi' }), slip('Li Wu', 'CDEPW3456S', { boss: 'Ravi' })];
     saveLayout('Acme', learnFrom([], [teach('a', ravi[0], ['Meera Joshi']), teach('b', ravi[1], ['Li Wu'])])[0], 1, s);
     const raw = s.getItem('redacty:layouts')!;
-    expect(raw).toContain('widgets');
     expect(raw).not.toContain('ravi');
+    expect(raw).not.toContain('widgets');
+  });
+
+  it('leaves out an employer, a town and names that are in every file, in English and Hindi', () => {
+    const s = fakeStorage();
+    const month = (day: string): Item[] => [
+      ['Zyntrixa Payslip', 0.1, 0.05],
+      ['Please keep this with your records', 0.1, 0.1],
+      ['Employee Name', 0.1, 0.2],
+      ['Meera Joshi', 0.4, 0.2],
+      ['Branch', 0.1, 0.25],
+      ['Nagpur', 0.4, 0.25],
+      ['Approved by', 0.1, 0.3],
+      ['Zorvath', 0.4, 0.3],
+      ['पिता का नाम', 0.1, 0.35],
+      ['रमेश गहलोत', 0.4, 0.35],
+      ['Pay date', 0.1, 0.4],
+      [day, 0.4, 0.4],
+    ];
+    const [layout] = learnFrom([], [teach('a', month('31/01/2026'), ['Meera Joshi']), teach('b', month('28/02/2026'), ['Meera Joshi'])]);
+    expect(layout.files).toBe(2);
+    saveLayout('Mine', layout, 1, s);
+    const kept = new Set(loadLayouts(s)[0].pages[0].marks.map((m) => m.t));
+    const raw = s.getItem('redacty:layouts')!.toLowerCase();
+    for (const secret of ['zyntrixa', 'nagpur', 'zorvath', 'meera', 'joshi', 'रमेश', 'गहलोत']) expect(raw, secret).not.toContain(secret);
+    // What says which form it is stays: form words in both languages, and everyday words.
+    for (const word of ['payslip', 'employee', 'branch', 'keep', 'पित', 'नाम']) expect(kept, word).toContain(word);
   });
 
   it('still works once saved and loaded', () => {
